@@ -39,6 +39,21 @@ Items: {
 		DisplayName: smg
 		Tooltip: ""
 	}
+
+	Snipergun: {
+		DisplayName: Snipergun
+		Tooltip: ""
+	}
+
+	Smg: {
+		DisplayName: Smg
+		Tooltip: ""
+	}
+
+	Spas12: {
+		DisplayName: Spas12
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -107,4 +122,5 @@ Projectiles: {
 	MuzzleFlash.DisplayName: Muzzle Flash
 	gunflash01.DisplayName: gunflash01
 	WhiteCrossProjectile.DisplayName: White Cross Projectile
+	LowCalBullet.DisplayName: Low Cal Bullet
 }
