@@ -75,8 +75,9 @@ public sealed class AbsoluteAtmosphere : ModSystem
         var batch = Main.spriteBatch;
         using var saved = new WorldDrawBindings(Main.instance.GraphicsDevice,true);
         batch.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend);
-        batch.Draw(TextureAssets.MagicPixel.Value,new Rectangle(0,0,Main.screenWidth,Main.screenHeight),
-            new Color(12,9,22)*darkness);
+        var viewport = Main.instance.GraphicsDevice.Viewport;
+        batch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, viewport.Width, viewport.Height),
+            new Rectangle(0, 0, 1, 1), new Color(12,9,22)*darkness);
         batch.End();
     }
     public override void OnWorldUnload()

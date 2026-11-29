@@ -86,7 +86,6 @@ public sealed class AbsoluteThrone : ModProjectile
         AbsoluteArt.Blade(bladeOrigin,-MathHelper.PiOver2,.86f,t,spread,opacity:1-spread);
         if (t < 30) return false;
 
-        AbsoluteArt.Draw("Environment/LightCurtain", crown + Vector2.UnitY * 37, new(480,350),0,AbsoluteArt.Gold,.19f*appear*remain);
         AbsoluteArt.Draw("Seraph/Presence_Full", crown - Vector2.UnitY * 22, new(528,352),0,
             AbsoluteArt.Ivory,.57f*appear*remain);
         for (int i=0;i<8;i++)
@@ -125,8 +124,6 @@ public sealed class AbsoluteThrone : ModProjectile
             float height = Math.Max(1,bottom - top);
             Vector2 mid = new(floor.X, top + height * .5f);
             float flare = AbsoluteArt.Ramp(t,108,120);
-            AbsoluteArt.Draw("Environment/LightCurtain",mid,new(viewWidth*1.24f,height*1.6f),0,
-                AbsoluteArt.Gold,beam*flare*.16f,emission:true);
             AbsoluteArt.Draw("Throne/Effects/BeamBody_Tile",mid,new(BeamWidth*2.15f,height+4),0,
                 AbsoluteArt.Gold,beam*.30f,source:new Rectangle(32,0,60,256));
             AbsoluteArt.Draw("Throne/Effects/BeamBody_Tile",mid,new(BeamWidth*1.62f,height+4),0,

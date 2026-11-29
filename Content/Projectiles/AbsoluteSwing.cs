@@ -13,14 +13,16 @@ public sealed class AbsoluteSwing : BladeSwing
     {
         float opening = Stroke == 2 ? AbsoluteArt.Ramp(Progress, .22f, .53f) * (1 - AbsoluteArt.Ramp(Progress,.84f,1)) :
             (Stroke + 1) * .22f * MathF.Sin(Progress * MathHelper.Pi);
-        if (Cutting && Stroke == 0)
+        float wake = AbsoluteArt.Ramp(Progress, Move.Start, Move.Start + .18f) *
+            (1 - AbsoluteArt.Ramp(Progress, Move.End - .08f, Move.End + .14f));
+        if (wake > 0 && Stroke == 0)
         {
             for (int i = 1; i <= 2; i++)
             {
-                float angle = AngleAt(Math.Max(Move.Start, Progress - i * .026f));
+                float angle = AngleAt(Math.Clamp(Progress - i * .026f, Move.Start, Move.End));
                 Vector2 at = HandAt(angle) + angle.ToRotationVector2() * EdgeLength * .58f;
                 AbsoluteArt.Draw(i % 2 == 0 ? "Sword/Layers/FragmentHelixA" : "Sword/Layers/FragmentHelixB",
-                    at, new Vector2(102) * Projectile.scale, angle + 1.02f, AbsoluteArt.Lilac, .22f / i);
+                    at, new Vector2(102) * Projectile.scale, angle + 1.02f, AbsoluteArt.Lilac, .18f * wake / i);
             }
         }
         AbsoluteArt.Blade(Projectile.Center, Projectile.rotation, Projectile.scale,
@@ -30,10 +32,14 @@ public sealed class AbsoluteSwing : BladeSwing
     protected override void DrawBehindBlade()
     {
         // The rift carries the second stroke's silhouette. Give its opening the full beat.
-        if (Stroke == 1) return;
+        if (Stroke != 2)
+        {
+            base.DrawBehindBlade();
+            return;
+        }
         float sweep = AbsoluteArt.Ramp(Progress, Move.Start, Move.End);
         float arc = AbsoluteArt.Ramp(Progress, Move.Start, Move.Start + .13f) *
-            (1 - AbsoluteArt.Ramp(Progress, Stroke == 2 ? .52f : .65f, Stroke == 2 ? .73f : .90f));
+            (1 - AbsoluteArt.Ramp(Progress, .52f, .73f));
         if (arc <= 0) return;
         Vector2 center = Owner.MountedCenter + AimAngle.ToRotationVector2() * (28f + 34f * sweep);
         float rot = AimAngle + MathHelper.Lerp(.62f,-.34f,sweep) * Handedness;

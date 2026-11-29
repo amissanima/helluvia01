@@ -20,7 +20,12 @@ public sealed class Absolute : CustomMeleeWeapon
         Value = Terraria.Item.sellPrice(gold: 25), Rarity = ItemRarityID.Red,
         Length = 105, Scale = 1.05f, ComboWindowTicks = 52,
         Combo = new MeleeStroke[] {
-            new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f),
+            new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
+                Arcs: new BladeArc[] {
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Outer", new(163,110), new(84,388), 560, .040f, 1.04f, .42f, AbsoluteArt.Lilac),
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Middle", new(163,110), new(84,388), 560, .018f, 1.01f, .55f, new Color(238,213,248)),
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Core", new(163,110), new(84,388), 560, 0, 1f, .66f, AbsoluteArt.Ivory)
+                }),
             new(-.9f, -1.48f, 1.22f, 1.25f, WindupEnd: .33f, CutEnd: .59f, ActionTime: .50f),
             new(1.25f, 2f, -2.1f, -.15f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .57f) },
         Alternate = new(ContactDamage: false),
@@ -28,7 +33,8 @@ public sealed class Absolute : CustomMeleeWeapon
             TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient", MaxLength = 125,
             RadiusAt = static (t, _) => 3.3f * (1 - t),
             ColorAt = static (t, _) => Color.Lerp(Color.Ivory, new Color(166, 130, 235, 0), t) },
-        SwingSound = SoundID.Item1, BladeLight = new(.65f,.46f,.67f)
+        SwingSound = SoundID.Item1, BladeLight = new(.65f,.46f,.67f),
+        SheenColor = AbsoluteArt.Ivory, ChargeTexture = AbsoluteArt.Root + "Particles/Star"
     };
 
     public override bool CanUseItem(Player player) => base.CanUseItem(player) &&

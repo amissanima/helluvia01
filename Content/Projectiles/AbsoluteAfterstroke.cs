@@ -71,16 +71,18 @@ public sealed class AbsoluteAfterstroke : ModProjectile
             AbsoluteArt.Draw("Combo/03_Revelation/Revelation_Full", center, new Vector2(475,309)*( .88f+.12f*reveal),
                 .08f * MathF.Sin(Angle(Age)), Color.White, reveal*fade);
         }
-        else if (Age < 15)
-            AbsoluteArt.Draw(AbsoluteArt.Charge[Math.Min(5,Age*6/15)], at, new(115,86), Aim+.42f, Color.White);
         else
         {
-            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, new(190,124), Aim+.65f, Color.White, fade);
+            float opening = AbsoluteArt.Ramp(Age,12,19);
+            AbsoluteArt.Draw(AbsoluteArt.Charge[Math.Min(5,Age*6/15)], at, new(115,86), Aim+.42f, Color.White,
+                AbsoluteArt.Ramp(Age,0,4)*(1-opening));
+            if (opening == 0) return false;
+            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, new(190,124), Aim+.65f, Color.White, opening*fade);
             for (int i=-2; i<=2; i++)
             {
                 float angle=Aim+i*.275f;
                 AbsoluteArt.Draw("Particles/SpearA", at + angle.ToRotationVector2()*52,
-                    new(14,106), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, fade*(1-AbsoluteArt.Ramp(Age,17,25)));
+                    new(14,106), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, opening*fade*(1-AbsoluteArt.Ramp(Age,17,25)));
             }
         }
         return false;

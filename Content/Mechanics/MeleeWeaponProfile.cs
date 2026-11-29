@@ -68,7 +68,7 @@ public sealed record BloomProfile(int? Radius = null, int? Lifetime = null, stri
 
 public sealed record MeleeStroke(float? Ready = null, float? Drawn = null, float? Follow = null, float? Rest = null,
     float? WindupEnd = null, float? CutEnd = null, bool? ContactDamage = null, float? ActionTime = null,
-    int? ParticleCount = null)
+    int? ParticleCount = null, IReadOnlyList<BladeArc?>? Arcs = null)
 {
     internal float Start => Math.Clamp(WindupEnd ?? .22f, .001f, .998f);
     internal float End => Math.Clamp(CutEnd ?? .73f, Start + .001f, .999f);

@@ -133,8 +133,9 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
 
     protected override void DrawBehindBlade()
     {
-        if (!(Move.ContactDamage ?? true) || Profile.Arcs == null) return;
-        foreach (var arc in Profile.Arcs)
+        var arcs = Move.Arcs ?? Profile.Arcs;
+        if (!(Move.ContactDamage ?? true) || arcs == null) return;
+        foreach (var arc in arcs)
         {
             if (arc?.Texture == null) continue;
             var texture = EffectDrawing.Texture(arc.Texture).Value;
