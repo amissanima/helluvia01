@@ -16,7 +16,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
     private float Aim => Projectile.ai[1];
     private Vector2 floor;
     private float Light => AbsoluteArt.Ramp(Age, 0, 5) * (1 - AbsoluteArt.Ramp(Age, 28, 38));
-    private float RayLength => 305 * AbsoluteArt.Ramp(Age, 3, 8);
+    private float RayLength => 550 * AbsoluteArt.Ramp(Age, 3, 8);
     private Vector2 Ray(int index) => (Aim + index * .22f).ToRotationVector2();
     private Vector2 Top => new(Projectile.Center.X, Math.Min(Projectile.Center.Y, floor.Y) - 370);
     public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 700;
@@ -87,7 +87,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         if (!Pillar && Age == 37)
             for (int i = -1; i <= 1; i++)
                 for (int j = 0; j < 2; j++)
-                    BladeParticles.FallingPetal(Projectile.Center + Ray(i) * Main.rand.NextFloat(48 + j * 110, 140 + j * 110));
+                    BladeParticles.FallingPetal(Projectile.Center + Ray(i) * RayLength * Main.rand.NextFloat(.15f + j * .4f, .48f + j * .4f));
     }
 
     public override bool PreDraw(ref Color lightColor)

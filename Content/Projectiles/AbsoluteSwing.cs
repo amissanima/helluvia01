@@ -11,6 +11,7 @@ public sealed class AbsoluteSwing : BladeSwing
 {
     public override string Name => nameof(AbsoluteSwing);
     private float? entryAngle;
+    private readonly Vector2[] eyePositions = new Vector2[3];
     public override void AI()
     {
         var pose = Owner.GetModPlayer<AbsolutePresence>();
@@ -27,6 +28,13 @@ public sealed class AbsoluteSwing : BladeSwing
     {
         base.UpdateEffects();
         if (!Cutting || Stroke == 1) return;
+        for (int i = 0; i < eyePositions.Length; i++)
+        {
+            float t = EyeStart(i);
+            if (PreviousProgress >= t || Progress < t) continue;
+            float angle = AngleAt(t);
+            eyePositions[i] = HandAt(angle) + angle.ToRotationVector2() * EdgeLength * .89f;
+        }
         for (int i = 0; i < 4; i++)
         {
             float t = MathHelper.Lerp(Move.Start, Move.End, (i + .5f) / 4);
@@ -35,6 +43,21 @@ public sealed class AbsoluteSwing : BladeSwing
             Vector2 radial = angle.ToRotationVector2();
             Vector2 tangent = new Vector2(-radial.Y, radial.X) * Math.Sign(AngleAt(Move.End) - AngleAt(Move.Start));
             BladeParticles.SwingFeather(HandAt(angle) + radial * EdgeLength * (.80f + .04f * i), tangent, i);
+        }
+    }
+    private float EyeStart(int i) => MathHelper.Lerp(Move.Start, Move.End, .18f + i * .28f);
+
+    private void DrawEyes()
+    {
+        for (int i = 0; i < eyePositions.Length; i++)
+        {
+            float age = Progress - EyeStart(i);
+            if (age <= 0 || age >= .34f) continue;
+            float opacity = AbsoluteArt.Ramp(age, 0, .04f) * (1 - AbsoluteArt.Ramp(age, .24f, .34f));
+            float blink = 1 - AbsoluteArt.Ramp(age, .08f, .15f) + AbsoluteArt.Ramp(age, .15f, .22f);
+            float tilt = .22f * MathF.Sin(AngleAt(EyeStart(i)));
+            AbsoluteArt.Draw(AbsoluteArt.Eyes[(int)MathF.Round(blink * 5)], eyePositions[i], new(34, 23),
+                tilt, AbsoluteArt.Ivory, opacity);
         }
     }
     private float Extension => AbsoluteArt.Ramp(Progress, Move.Start, .49f) *
@@ -85,6 +108,7 @@ public sealed class AbsoluteSwing : BladeSwing
             }
         }
         if (Stroke == 1 || Progress <= Move.Start) return;
+        DrawEyes();
         float spacing = (Move.End - Move.Start) * .13f;
         float fade = 1 - AbsoluteArt.Ramp(Progress, Move.End, Move.End + .17f);
         if (fade <= 0) return;
