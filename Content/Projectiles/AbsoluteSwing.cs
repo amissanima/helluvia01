@@ -71,23 +71,27 @@ public sealed class AbsoluteSwing : BladeSwing
             }
         }
         if (Stroke == 1 || Progress <= Move.Start) return;
-        float phase = 2 * AbsoluteArt.Ramp(Progress, Move.Start, Move.End - .035f)
-            + AbsoluteArt.Ramp(Progress, Move.End - .035f, Move.End + .12f);
-        int frame = (int)phase;
-        DrawSlashFrame(frame, 1 - (phase - frame));
-        if (frame < 3) DrawSlashFrame(frame + 1, phase - frame);
+        float spacing = (Move.End - Move.Start) * .13f;
+        float fade = 1 - AbsoluteArt.Ramp(Progress, Move.End, Move.End + .17f);
+        if (fade <= 0) return;
+        for (int i = SlashLayers.Length - 1; i >= 0; i--)
+        {
+            float lag = i * spacing;
+            if (Progress <= Move.Start + lag) continue;
+            var layer = SlashLayers[i];
+            var texture = EffectDrawing.Texture(layer.Path).Value;
+            DrawArc(texture, new Vector2(166 + layer.Offset, 120), new Vector2(154 + layer.Offset, 411),
+                407, lag, 1, layer.Opacity * fade, Color.White, emission: true);
+        }
     }
 
-    private static readonly string[] SlashFrames = { "swing_01_start", "swing_02_extend", "swing_03_peak", "swing_04_fade" };
-
-    private void DrawSlashFrame(int frame, float weight)
-    {
-        if (weight <= .001f) return;
-        var texture = EffectDrawing.Texture(AbsoluteArt.Root + "Slash/" + SlashFrames[frame]).Value;
-        float offset = frame is 0 or 2 ? 76 : 0;
-        DrawArc(texture, new Vector2(166 + offset, 120), new Vector2(154 + offset, 411),
-            407, 0, 1, .58f * weight, Color.White, emission: true);
-    }
+    private const string SlashPath = AbsoluteArt.Root + "Slash/";
+    private static readonly (string Path, float Offset, float Opacity)[] SlashLayers = {
+        (SlashPath + "swing_01_start", 76, .52f),
+        (SlashPath + "swing_02_extend", 0, .30f),
+        (SlashPath + "swing_03_peak", 76, .17f),
+        (SlashPath + "swing_04_fade", 0, .085f)
+    };
 
     protected override void OnAction()
     {
