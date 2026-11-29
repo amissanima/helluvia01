@@ -18,11 +18,11 @@ internal static class AbsoluteArt
         MathHelper.SmoothStep(0, 1, Math.Clamp((value - start) / (end - start), 0f, 1f));
 
     internal static void Glow(Vector2 center, Vector2 size, float angle, float opacity,
-        List<DrawData> layer = null)
+        List<DrawData> layer = null, Color? tint = null)
     {
         if (opacity <= .001f || size.X <= 0 || size.Y <= 0) return;
         var spot = EffectDrawing.SoftSpot;
-        var data = new DrawData(spot, center - Main.screenPosition, null, EffectDrawing.Emission(Gold, opacity),
+        var data = new DrawData(spot, center - Main.screenPosition, null, EffectDrawing.Emission(tint ?? Gold, opacity),
             angle, spot.Size() * .5f, size / spot.Size(), SpriteEffects.None, 0);
         if (layer == null) Main.EntitySpriteDraw(data);
         else layer.Add(data);

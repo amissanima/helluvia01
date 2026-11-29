@@ -139,11 +139,14 @@ public sealed class AbsoluteThrone : ModProjectile
             }
             AbsoluteArt.Draw("Throne/Effects/BeamColumn",floor-Vector2.UnitY*83,new(BeamWidth*1.86f,175),0,
                 Color.White,beam,source:new Rectangle(66,79,61,99));
-            Vector2 burstSize = new(BeamWidth * 4.1f, BeamWidth * 1.65f);
-            // The painted star sits 40% down the canvas. Place it at the foot of the shaft.
-            Vector2 burstCenter = floor + Vector2.UnitY * (burstSize.Y * .1f - 5);
+            Vector2 burstSize = new(BeamWidth * 1.9f, BeamWidth * 1.05f);
+            Vector2 burstCenter = floor - Vector2.UnitY * burstSize.Y * .5f;
+            // The base touches the terrain; the painted star is 40% down from the top.
+            Vector2 star = floor - Vector2.UnitY * burstSize.Y * .6f;
             AbsoluteArt.Draw("Throne/Effects/GroundBurst", burstCenter, burstSize, 0,
                 AbsoluteArt.Ivory, beam * .32f, emission: true);
+            AbsoluteArt.Glow(star, burstSize * .32f, 0, beam * .65f, tint: AbsoluteArt.Ivory);
+            AbsoluteArt.Glow(star, burstSize * .15f, 0, beam, tint: Color.White);
             AbsoluteArt.Draw("Throne/Effects/CrossFlash",crown,new(285,78),0,Color.White,
                 beam*(1-AbsoluteArt.Ramp(t,112,125)));
         }
