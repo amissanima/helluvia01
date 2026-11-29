@@ -18,7 +18,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
     private float Light => AbsoluteArt.Ramp(Age, 0, 5) * (1 - AbsoluteArt.Ramp(Age, 28, 38));
     private float RayLength => 305 * AbsoluteArt.Ramp(Age, 3, 8);
     private Vector2 Ray(int index) => (Aim + index * .22f).ToRotationVector2();
-    private Vector2 Top => new(Projectile.Center.X, Math.Min(Projectile.Center.Y, floor.Y) - 185);
+    private Vector2 Top => new(Projectile.Center.X, Math.Min(Projectile.Center.Y, floor.Y) - 370);
     public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 700;
 
     public override void SetDefaults()

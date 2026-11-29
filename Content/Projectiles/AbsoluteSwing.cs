@@ -70,7 +70,23 @@ public sealed class AbsoluteSwing : BladeSwing
                     new Vector2(37, 61) * Projectile.scale, angle, glow * (.25f - .035f * i));
             }
         }
-        base.DrawBehindBlade();
+        if (Stroke == 1 || Progress <= Move.Start) return;
+        float phase = 2 * AbsoluteArt.Ramp(Progress, Move.Start, Move.End - .035f)
+            + AbsoluteArt.Ramp(Progress, Move.End - .035f, Move.End + .12f);
+        int frame = (int)phase;
+        DrawSlashFrame(frame, 1 - (phase - frame));
+        if (frame < 3) DrawSlashFrame(frame + 1, phase - frame);
+    }
+
+    private static readonly string[] SlashFrames = { "swing_01_start", "swing_02_extend", "swing_03_peak", "swing_04_fade" };
+
+    private void DrawSlashFrame(int frame, float weight)
+    {
+        if (weight <= .001f) return;
+        var texture = EffectDrawing.Texture(AbsoluteArt.Root + "Slash/" + SlashFrames[frame]).Value;
+        float offset = frame is 0 or 2 ? 76 : 0;
+        DrawArc(texture, new Vector2(166 + offset, 120), new Vector2(154 + offset, 411),
+            407, 0, 1, .58f * weight, Color.White, emission: true);
     }
 
     protected override void OnAction()

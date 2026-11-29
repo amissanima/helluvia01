@@ -174,8 +174,8 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
         }
     }
 
-    private void DrawArc(Texture2D texture, Vector2 top, Vector2 bottom, float sourceDepth, float lag, float radiusScale,
-        float opacity, Color tint)
+    protected void DrawArc(Texture2D texture, Vector2 top, Vector2 bottom, float sourceDepth, float lag, float radiusScale,
+        float opacity, Color tint, bool emission = false)
     {
         float t = Math.Clamp(Progress - lag, Move.Start, Move.End);
         float leading = AngleAt(t);
@@ -198,7 +198,7 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
         float dy = MathF.Sqrt(Math.Max(0f, chord * chord - dx * dx));
         float rotation = middle + MathHelper.PiOver2 - MathF.Atan2(dy, dx);
         Main.EntitySpriteDraw(texture, topPosition - Main.screenPosition, null,
-            EffectDrawing.Surface(tint, strength), rotation, top,
+            (emission ? EffectDrawing.Emission(tint, strength) : EffectDrawing.Surface(tint, strength)), rotation, top,
             new Vector2(scaleX, dy / (bottom.Y - top.Y)), SpriteEffects.None);
     }
 }
