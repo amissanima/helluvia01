@@ -11,22 +11,20 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.Projectiles;
 
-public sealed class SakuraCrescent : ModProjectile
+public sealed class BladeCrescent : ModProjectile
 {
-    private const int Lifetime = 84;
+    // Preserve the registered projectile ID used by existing content and scenarios.
+    public override string Name => "SakuraCrescent";
+
+    private MeleeWeaponProfile Profile => MeleeWeaponProfile.For((int)Projectile.ai[2]);
+    private CrescentProfile Shot => Profile?.Crescent;
+    private int Lifetime => Math.Max(1, Shot?.Lifetime ?? 84);
+    private bool started;
     private const int TrailSamples = 7;
-    private static Asset<Texture2D> stream;
+
     private bool bloomed;
 
     public override string Texture => "helluvia01/Content/Assets/Sakura/SlashMain";
-
-    public override void Load()
-    {
-        if (!Main.dedServ)
-            stream = ModContent.Request<Texture2D>("helluvia01/Content/Assets/Sakura/Ranged");
-    }
-
-    public override void Unload() => stream = null;
 
     public override void SetStaticDefaults()
     {
@@ -42,17 +40,26 @@ public sealed class SakuraCrescent : ModProjectile
         Projectile.penetrate = 1;
         Projectile.ignoreWater = true;
         Projectile.tileCollide = true;
-        Projectile.timeLeft = Lifetime;
+        Projectile.timeLeft = 84;
     }
 
     public override void AI()
     {
+        if (Shot == null) { Projectile.Kill(); return; }
+        if (!started)
+        {
+            Projectile.timeLeft = Lifetime;
+            Projectile.tileCollide = Shot.TileCollision ?? true;
+            started = true;
+        }
+        Projectile.velocity += Shot.Acceleration ?? Vector2.Zero;
         Projectile.rotation = Projectile.velocity.ToRotation();
         if (Main.dedServ)
             return;
 
-        Lighting.AddLight(Projectile.Center, .57f, .17f, .37f);
-        SakuraParticles.Flight(Projectile.Center, Projectile.velocity);
+        if (Shot.Light is Vector3 light) Lighting.AddLight(Projectile.Center, light);
+        using var style = BladeParticles.Use(Profile.Particles);
+        if (Profile.Particles != null) BladeParticles.Flight(Projectile.Center, Projectile.velocity);
     }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
@@ -71,14 +78,14 @@ public sealed class SakuraCrescent : ModProjectile
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
-        SakuraHits.OnHit(Projectile, target, hit);
+        MeleeHitEffects.OnHit(Projectile, target, hit, (int)Projectile.ai[2]);
         Vector2 contact = Vector2.Clamp(Projectile.Center, target.Hitbox.TopLeft(), target.Hitbox.BottomRight());
-        Bloom(contact, target.whoAmI + 1);
+        if (Shot?.BloomOnHit == true) Bloom(contact, target.whoAmI + 1);
     }
 
     public override bool OnTileCollide(Vector2 oldVelocity)
     {
-        Bloom(Projectile.Center + Projectile.velocity, 0);
+        if (Shot?.BloomOnTile == true) Bloom(Projectile.Center + Projectile.velocity, 0);
         return true;
     }
 
@@ -89,25 +96,27 @@ public sealed class SakuraCrescent : ModProjectile
 
         bloomed = true;
         Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero,
-            ModContent.ProjectileType<SakuraBloom>(), (int)(Projectile.damage * .8f),
-            Projectile.knockBack, Projectile.owner, struckNpc, Projectile.rotation);
+            ModContent.ProjectileType<BladeBloom>(), (int)(Projectile.damage * (Shot.BloomDamage ?? 1f)),
+            Projectile.knockBack, Projectile.owner, struckNpc, Projectile.rotation, Projectile.ai[2]);
     }
 
     public override void OnKill(int timeLeft)
     {
-        if (timeLeft <= 0 && !Main.dedServ)
-            SakuraParticles.Burst(Projectile.Center, 8);
+        using var style = BladeParticles.Use(Profile?.Particles);
+        if (Profile?.Particles != null && timeLeft <= 0 && !Main.dedServ)
+            BladeParticles.Burst(Projectile.Center, 8);
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        Texture2D crescent = TextureAssets.Projectile[Type].Value;
-        Texture2D ribbon = stream.Value;
+        Texture2D crescent = Shot?.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+        Texture2D ribbon = Shot?.Ribbon is string ribbonPath ? EffectDrawing.Texture(ribbonPath).Value : null;
         Vector2 direction = Projectile.rotation.ToRotationVector2();
         Vector2 normal = new(-direction.Y, direction.X);
         Vector2 head = Projectile.Center - Main.screenPosition;
         Vector2 origin = new(crescent.Width * .85f, crescent.Height * .5f);
-        Vector2 scale = new(46f / crescent.Width, 49f / crescent.Height);
+        float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f);
+        Vector2 scale = new Vector2(46f / crescent.Width, 49f / crescent.Height) * arcScale;
         int age = Lifetime - Projectile.timeLeft;
         float phase = age * .27f + Projectile.identity;
 
@@ -119,19 +128,19 @@ public sealed class SakuraCrescent : ModProjectile
             float strength = 1f - i / (float)(TrailSamples + 1);
             Vector2 echo = Projectile.oldPos[i] + Projectile.Size * .5f - Main.screenPosition;
             echo += normal * (3.5f * MathF.Sin(phase - i * .5f));
-            Main.EntitySpriteDraw(crescent, echo, null, new Color(199, 139, 238, 30) * (.25f * strength),
+            Main.EntitySpriteDraw(crescent, echo, null, EffectDrawing.Emission(Profile?.SheenColor ?? new Color(199, 139, 238), .25f * strength),
                 Projectile.rotation, origin, scale * (.52f + .4f * strength), SpriteEffects.None);
         }
 
         // The flower in the supplied horizontal ribbon sits at its leading (right) end.
-        Vector2 ribbonOrigin = new(ribbon.Width * .91f, ribbon.Height * .50f);
+
         float length = 38f + 81f * MathHelper.Clamp(age / 6f, 0f, 1f);
         Main.EntitySpriteDraw(crescent, head, null, new Color(243, 144, 215, 0) * .19f,
             Projectile.rotation, origin, scale * 1.1f, SpriteEffects.None);
         Main.EntitySpriteDraw(crescent, head, null, new Color(232, 186, 242) * .76f,
             Projectile.rotation, origin, scale, SpriteEffects.None);
-        Main.EntitySpriteDraw(ribbon, head + direction * 3f, null, Color.White,
-            Projectile.rotation, ribbonOrigin, new Vector2(length / ribbon.Width, 35f / ribbon.Height),
+        if (ribbon != null) Main.EntitySpriteDraw(ribbon, head + direction * 3f, null, Color.White,
+            Projectile.rotation, ribbon.Size() * new Vector2(.91f, .50f), new Vector2(length / ribbon.Width, 35f / ribbon.Height),
             SpriteEffects.None);
         return false;
     }

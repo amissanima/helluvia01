@@ -11,26 +11,22 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.Projectiles;
 
-public sealed class SakuraBloom : ModProjectile
+public sealed class BladeBloom : ModProjectile
 {
-    private const int Radius = 55;
-    private const int Duration = 39;
-    private static Asset<Texture2D> spark;
+    // Preserve the registered projectile ID used by existing content and scenarios.
+    public override string Name => "SakuraBloom";
+
+    private BloomProfile Style => MeleeWeaponProfile.For((int)Projectile.ai[2])?.Crescent?.Bloom;
+    private int Radius => System.Math.Clamp(Style?.Radius ?? 55, 1, 2048);
+    private int Duration => System.Math.Max(1, Style?.Lifetime ?? 39);
+    private bool started;
     private int Age => Duration - Projectile.timeLeft;
 
     public override string Texture => "helluvia01/Content/Assets/Sakura/Bloom";
 
-    public override void Load()
-    {
-        if (!Main.dedServ)
-            spark = ModContent.Request<Texture2D>("helluvia01/Content/Assets/Sakura/Spark");
-    }
-
-    public override void Unload() => spark = null;
-
     public override void SetDefaults()
     {
-        Projectile.width = Projectile.height = 2 * Radius;
+        Projectile.width = Projectile.height = 2;
         Projectile.DamageType = DamageClass.Melee;
         Projectile.friendly = true;
         Projectile.penetrate = -1;
@@ -38,7 +34,7 @@ public sealed class SakuraBloom : ModProjectile
         Projectile.localNPCHitCooldown = -1;
         Projectile.ignoreWater = true;
         Projectile.tileCollide = false;
-        Projectile.timeLeft = Duration;
+        Projectile.timeLeft = 39;
     }
 
     public override bool? CanDamage() => Age == 0 ? null : false;
@@ -54,40 +50,48 @@ public sealed class SakuraBloom : ModProjectile
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
-        => SakuraHits.OnHit(Projectile, target, hit);
+        => MeleeHitEffects.OnHit(Projectile, target, hit, (int)Projectile.ai[2]);
 
     public override void AI()
     {
+        if (!started)
+        {
+            Projectile.Resize(2 * Radius, 2 * Radius);
+            Projectile.timeLeft = Duration;
+            started = true;
+        }
         if (Main.dedServ)
             return;
 
+        var particles = MeleeWeaponProfile.For((int)Projectile.ai[2])?.Particles;
+        using var style = BladeParticles.Use(particles);
         switch (Age)
         {
             case 0:
-                SoundEngine.PlaySound(SoundID.Item29 with { Volume = .65f, Pitch = .23f }, Projectile.Center);
-                SakuraParticles.Burst(Projectile.Center, 12);
+                if (Style?.Sound is { } sound) SoundEngine.PlaySound(sound, Projectile.Center);
+                if (particles != null) BladeParticles.Burst(Projectile.Center, 12);
                 break;
             case 3:
-                SakuraParticles.Burst(Projectile.Center, 66);
+                if (particles != null) BladeParticles.Burst(Projectile.Center, 66);
                 break;
             case 8:
-                SakuraParticles.Burst(Projectile.Center, 18);
+                if (particles != null) BladeParticles.Burst(Projectile.Center, 18);
                 break;
         }
 
         float light = Projectile.timeLeft / (float)Duration;
-        Lighting.AddLight(Projectile.Center, .9f * light, .36f * light, .58f * light);
+        if (Style?.Light is Vector3 color) Lighting.AddLight(Projectile.Center, color * light);
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        Texture2D bloom = TextureAssets.Projectile[Type].Value;
-        Texture2D glint = spark.Value;
+        Texture2D bloom = Style?.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+
         Vector2 center = Projectile.Center - Main.screenPosition;
         Vector2 origin = new(bloom.Width * .51f, bloom.Height * .51f);
         float opening = MathHelper.Clamp((Age + 1) / 9f, 0f, 1f);
         float unfurl = 1f - (1f - opening) * (1f - opening);
-        float decay = MathHelper.Clamp((Age - 8f) / (Duration - 8f), 0f, 1f);
+        float decay = MathHelper.Clamp((Age - 8f) / System.Math.Max(1f, Duration - 8f), 0f, 1f);
         float opacity = (1f - decay * decay) * MathHelper.Lerp(.28f, .92f, unfurl);
         float scale = (24f + 83f * unfurl + 22f * decay) / bloom.Width;
         float twist = MathHelper.Lerp(-.27f, .03f, unfurl) + .14f * decay + Projectile.ai[1] * .12f;
@@ -98,9 +102,12 @@ public sealed class SakuraBloom : ModProjectile
             scale, SpriteEffects.None);
 
         float flash = MathHelper.Clamp(1f - Age / 10f, 0f, 1f);
-        if (flash > 0f)
+        if (flash > 0f && Style?.Spark is string sparkPath)
+        {
+            Texture2D glint = EffectDrawing.Texture(sparkPath).Value;
             Main.EntitySpriteDraw(glint, center, null, new Color(255, 229, 196, 0) * flash,
                 twist + .1f, glint.Size() * .5f, (18f + 36f * flash) / glint.Width, SpriteEffects.None);
+        }
         return false;
     }
 }

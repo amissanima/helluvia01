@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using helluvia01.Content.Mechanics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
@@ -13,7 +14,7 @@ using Terraria.Utilities;
 namespace helluvia01.Content.Particles;
 
 [Autoload(Side = ModSide.Client)]
-public sealed class SakuraParticles : ModSystem
+public sealed class BladeParticles : ModSystem
 {
     private enum Sprite { PetalSmall, PetalLarge, Flower, Spark, Crit }
     private enum Priority { Ambient, Trail, Burst, Flash }
@@ -24,13 +25,27 @@ public sealed class SakuraParticles : ModSystem
         public float Rotation, Spin, Size, Phase, FlutterRate, Wave, Gravity, Opacity;
         public int Age, Life, Owner;
         public Color Tint;
+        public Asset<Texture2D> CustomTexture;
         public Sprite Sprite;
         public Priority Priority;
         public float Swirl;
+        public float? AuraRadius;
         public bool Distant;
     }
 
-    private static SakuraParticles instance;
+    private static ParticleStyle currentStyle;
+    internal readonly struct StyleScope : IDisposable
+    {
+        private readonly ParticleStyle previous;
+        internal StyleScope(ParticleStyle style)
+        {
+            previous = currentStyle;
+            currentStyle = style;
+        }
+        public void Dispose() => currentStyle = previous;
+    }
+    internal static StyleScope Use(ParticleStyle style) => new(style);
+    private static BladeParticles instance;
     private readonly UnifiedRandom random = new(Environment.TickCount);
     // The active prefix is packed. Expiration swaps in the last slot in constant time.
     private readonly Particle[] pool = new Particle[SakuraVisualConfig.MaximumParticles];
@@ -68,6 +83,7 @@ public sealed class SakuraParticles : ModSystem
     public override void Unload()
     {
         instance = null;
+        EffectDrawing.Clear();
         Array.Clear(textures);
         diagnosticsLayer = null;
     }
@@ -76,7 +92,7 @@ public sealed class SakuraParticles : ModSystem
         instance?.EmitDirectional(position, tangent, Math.Clamp(count, 0, 60), false);
 
     internal static void Launch(Vector2 position, Vector2 direction) =>
-        instance?.EmitDirectional(position, direction, 14, true);
+        instance?.EmitDirectional(position, direction, currentStyle?.LaunchCount ?? 14, true);
 
     internal static void Flight(Vector2 position, Vector2 velocity) => instance?.EmitFlight(position, velocity);
 
@@ -91,7 +107,7 @@ public sealed class SakuraParticles : ModSystem
     {
         if (!Visible(center, 120f))
             return;
-        int amount = Grant(48, Priority.Burst);
+        int amount = Grant(currentStyle?.DefeatCount ?? 48, Priority.Burst);
         float phase = random.NextFloat(MathHelper.TwoPi);
         float spin = random.NextBool() ? .24f : -.24f;
         for (int i = 0; i < amount; i++)
@@ -128,6 +144,7 @@ public sealed class SakuraParticles : ModSystem
 
     private int Grant(int wanted, Priority priority)
     {
+        wanted = Math.Clamp(wanted, 0, pool.Length);
         if (priority != Priority.Flash) {
             float density = Density * performance;
             if (priority == Priority.Burst)
@@ -166,15 +183,22 @@ public sealed class SakuraParticles : ModSystem
             Sprite.Spark => random.NextFloat(5f, 12f),
             _ => random.NextFloat(43f, 53f)
         };
+        string path = sprite switch {
+            Sprite.PetalSmall => currentStyle?.SmallPetal, Sprite.PetalLarge => currentStyle?.LargePetal,
+            Sprite.Flower => currentStyle?.Flower, Sprite.Spark => currentStyle?.Spark, _ => currentStyle?.CriticalSprite
+        };
+        path ??= currentStyle?.Texture;
         pool[count++] = new Particle {
+            AuraRadius = owner >= 0 ? currentStyle?.AuraRadius : null,
             Sprite = sprite, Priority = priority, Owner = owner, Position = position, Velocity = velocity,
             Anchor = owner >= 0 ? Main.player[owner].Center : default,
             Rotation = random.NextFloat(MathHelper.TwoPi), Spin = random.NextFloat(-.065f, .065f) * (glow ? .36f : 1f),
-            Size = size * sizeFactor, Phase = random.NextFloat(MathHelper.TwoPi), FlutterRate = random.NextFloat(.037f, .091f),
+            Size = size * sizeFactor * (currentStyle?.Scale ?? 1f), Phase = random.NextFloat(MathHelper.TwoPi), FlutterRate = random.NextFloat(.037f, .091f),
             Gravity = glow ? .018f : random.NextFloat(.018f, .049f),
             Opacity = glow ? 1f : random.NextFloat(.67f, .97f),
-            Tint = glow ? new Color(255, 247, 222, 0) : Color.Lerp(Color.White, new Color(235, 186, 245), random.NextFloat()),
-            Life = Math.Max(3, life)
+            CustomTexture = path != null ? EffectDrawing.Texture(path) : null,
+            Tint = currentStyle?.Tint ?? (glow ? new Color(255, 216, 206) : Color.Lerp(Color.White, new Color(250, 181, 213), random.NextFloat())),
+            Life = Math.Max(3, (int)(life * (currentStyle?.Lifetime ?? 1f)))
         };
         if (owner >= 0)
             auraCounts[owner]++;
@@ -237,9 +261,9 @@ public sealed class SakuraParticles : ModSystem
         if (critical) {
             if (Grant(1, Priority.Flash) != 0)
                 Add(Sprite.Crit, Priority.Flash, position, Vector2.Zero, 18);
-            EmitRadial(position, 12, Priority.Burst);
+            EmitRadial(position, currentStyle?.CriticalBurst ?? 12, Priority.Burst);
         }
-        int sparks = Grant(critical ? 5 : 3, critical ? Priority.Burst : Priority.Trail);
+        int sparks = Grant(critical ? currentStyle?.CriticalSparks ?? 5 : currentStyle?.HitSparks ?? 3, critical ? Priority.Burst : Priority.Trail);
         for (int i = 0; i < sparks; i++)
             Add(Sprite.Spark, critical ? Priority.Burst : Priority.Trail, position, random.NextVector2Circular(3f, 3f), random.Next(8, 16));
     }
@@ -247,21 +271,24 @@ public sealed class SakuraParticles : ModSystem
     private void EmitAura(Player player)
     {
         int owner = player.whoAmI;
-        if ((uint)owner >= auraCounts.Length || !Visible(player.Center, 72f))
+        float radius = Math.Max(0f, currentStyle?.AuraRadius ?? 26f);
+        if ((uint)owner >= auraCounts.Length || !Visible(player.Center, radius + 46f))
             return;
         int interval = Config.Quality switch {
             SakuraQuality.Low => 5, SakuraQuality.Medium => 4, SakuraQuality.Ultra => 2, _ => 3
         };
-        if ((Main.GameUpdateCount + (uint)owner) % (uint)interval != 0)
+        if ((Main.GameUpdateCount + (uint)owner) % (uint)Math.Max(1, currentStyle?.AuraInterval ?? interval) != 0)
             return;
-        if (auraCounts[owner] >= Math.Clamp(Config.AuraLimit, 4, 48)) {
+        int clientLimit = Math.Clamp(Config.AuraLimit, 4, 48);
+        int limit = Math.Clamp(currentStyle?.AuraCount ?? clientLimit, 0, clientLimit);
+        if (auraCounts[owner] >= limit) {
             skipped++;
             return;
         }
         if (Grant(1, Priority.Ambient) == 0)
             return;
         Vector2 orbit = random.NextFloat(MathHelper.TwoPi).ToRotationVector2();
-        Vector2 offset = orbit * new Vector2(random.NextFloat(12f, 26f), random.NextFloat(13f, 25f));
+        Vector2 offset = orbit * new Vector2(random.NextFloat(12f, 26f), random.NextFloat(13f, 25f)) * (radius / 26f);
         Vector2 velocity = new(-orbit.Y * .43f, orbit.X * .45f - .16f);
         Sprite sprite = random.Next(32) switch {
             0 => Sprite.Flower, 1 or 2 => Sprite.Spark, < 11 => Sprite.PetalLarge, _ => Sprite.PetalSmall
@@ -349,6 +376,13 @@ public sealed class SakuraParticles : ModSystem
             }
             p.Rotation += p.Spin;
             p.Position += p.Velocity;
+            if (p.Owner >= 0 && p.AuraRadius is float maxRadius)
+            {
+                Vector2 offset = p.Position - p.Anchor;
+                maxRadius = Math.Max(0f, maxRadius);
+                if (offset.LengthSquared() > maxRadius * maxRadius)
+                    p.Position = p.Anchor + offset.SafeNormalize(Vector2.Zero) * maxRadius;
+            }
         }
         if (measure)
             updateMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
@@ -418,11 +452,11 @@ public sealed class SakuraParticles : ModSystem
             for (int kind = 0; kind < firstVisible.Length; kind++) {
                 if (firstVisible[kind] < 0)
                     continue;
-                Texture2D texture = textures[kind].Value;
-                Vector2 origin = texture.Size() * .5f;
-                float unit = 1f / Math.Max(texture.Width, texture.Height);
                 for (int i = firstVisible[kind]; i >= 0; i = nextVisible[i]) {
                     ref Particle p = ref pool[i];
+                    Texture2D texture = (p.CustomTexture ?? textures[kind]).Value;
+                    Vector2 origin = texture.Size() * .5f;
+                    float unit = 1f / Math.Max(texture.Width, texture.Height);
                     float t = (float)p.Age / p.Life;
                     float opacity = p.Opacity * Math.Min(1f, (p.Life - p.Age) / (p.Life * .38f));
                     Vector2 scale = new(p.Size * unit);
@@ -438,7 +472,8 @@ public sealed class SakuraParticles : ModSystem
                         scale.Y *= .98f + .07f * p.Wave;
                         opacity *= Math.Min(1f, (p.Age + 1) * .26f);
                     }
-                    batch.Draw(texture, p.Position - Main.screenPosition, null, p.Tint * opacity, p.Rotation,
+                    Color tint = p.Sprite >= Sprite.Spark ? EffectDrawing.Emission(p.Tint, opacity) : EffectDrawing.Surface(p.Tint, opacity);
+                    batch.Draw(texture, p.Position - Main.screenPosition, null, tint, p.Rotation,
                         origin, scale, SpriteEffects.None, 0f);
                 }
             }

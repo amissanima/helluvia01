@@ -12,11 +12,17 @@ namespace helluvia01
 {
     public class helluvia01 : Mod
     {
+        public override ReLogic.Content.Sources.IContentSource CreateDefaultContentSource()
+        {
+            var source = base.CreateDefaultContentSource();
+            return Main.dedServ ? source : new PremultipliedContentSource(source);
+        }
+
         public override void HandlePacket(BinaryReader reader, int whoAmI)
         {
             byte kind = reader.ReadByte();
-            if (kind is SakuraHits.Hotbar or SakuraHits.Critical or SakuraHits.Defeat)
-                SakuraHits.Receive(kind, reader, whoAmI);
+            if (kind is MeleeHitEffects.Hotbar or MeleeHitEffects.Critical or MeleeHitEffects.Defeat or MeleeHitEffects.Hit)
+                MeleeHitEffects.Receive(kind, reader, whoAmI);
             else
                 ShotPackets.Receive(kind, reader, whoAmI);
         }

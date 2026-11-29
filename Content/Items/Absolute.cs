@@ -1,0 +1,74 @@
+using System;
+using helluvia01.Content.Mechanics;
+using helluvia01.Content.Particles;
+using helluvia01.Content.Projectiles;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.DataStructures;
+using Terraria.ID;
+using Terraria.ModLoader;
+
+namespace helluvia01.Content.Items;
+
+public sealed class Absolute : CustomMeleeWeapon
+{
+    protected override int SwingType => ModContent.ProjectileType<AbsoluteSwing>();
+    public override MeleeWeaponProfile Profile { get; } = new()
+    {
+        Texture = AbsoluteArt.Root + "Sword/Item", ItemSize = new(46, 66),
+        Damage = 195, Crit = 9, Knockback = 6, UseTicks = 49, AutoReuse = true,
+        Value = Terraria.Item.sellPrice(gold: 25), Rarity = ItemRarityID.Red,
+        Length = 105, Scale = 1.05f, ComboWindowTicks = 52,
+        Combo = new MeleeStroke[] {
+            new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f),
+            new(-.9f, -1.48f, 1.22f, 1.25f, WindupEnd: .33f, CutEnd: .59f, ActionTime: .50f),
+            new(1.25f, 2f, -2.1f, -.15f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .57f) },
+        Alternate = new(ContactDamage: false),
+        TipTrail = new TrailSettings {
+            TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient", MaxLength = 125,
+            RadiusAt = static (t, _) => 3.3f * (1 - t),
+            ColorAt = static (t, _) => Color.Lerp(Color.Ivory, new Color(166, 130, 235, 0), t) },
+        SwingSound = SoundID.Item1, BladeLight = new(.65f,.46f,.67f)
+    };
+
+    public override bool CanUseItem(Player player) => base.CanUseItem(player) &&
+        player.ownedProjectileCounts[ModContent.ProjectileType<AbsoluteAfterstroke>()] == 0 &&
+        player.ownedProjectileCounts[ModContent.ProjectileType<AbsoluteThrone>()] == 0;
+
+    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position,
+        Vector2 velocity, int type, int damage, float knockback)
+    {
+        if (player.altFunctionUse != 2)
+            return base.Shoot(player, source, position, velocity, type, damage, knockback);
+        if (player.whoAmI == Main.myPlayer)
+        {
+            player.GetModPlayer<MeleeComboPlayer>().Begin(true, Math.Max(1, player.itemAnimationMax), Profile);
+            Vector2 delta = Main.MouseWorld - player.Center;
+            Vector2 target = player.Center + delta.SafeNormalize(Vector2.UnitX * player.direction) * Math.Min(delta.Length(), 520f);
+            target.X = Math.Clamp(target.X, 32, Main.maxTilesX * 16 - 32);
+            target.Y = Math.Clamp(target.Y, 32, Main.maxTilesY * 16 - 32);
+            // Keep the crown near the chosen target even when casting over an abyss.
+            float groundY = (Main.maxTilesY - 1) * 16;
+            for (int tileY = (int)(target.Y / 16); tileY < Main.maxTilesY - 1; tileY++)
+            {
+                if (!WorldGen.SolidTile((int)(target.X / 16), tileY)) continue;
+                groundY = tileY * 16;
+                if (groundY - target.Y < 192) target.Y = groundY;
+                break;
+            }
+            Projectile.NewProjectile(source, target, Vector2.Zero, ModContent.ProjectileType<AbsoluteThrone>(),
+                damage, knockback, player.whoAmI, groundY);
+        }
+        return false;
+    }
+
+    public override void HoldItem(Player player)
+    {
+        if (!player.ItemAnimationActive && !player.dead)
+            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, -1.08f * player.direction * player.gravDir);
+    }
+
+    public override void AddRecipes() => CreateRecipe().AddIngredient(ItemID.Meowmere)
+        .AddIngredient(ItemID.FragmentNebula, 18).AddIngredient(ItemID.LunarBar, 12)
+        .AddTile(TileID.LunarCraftingStation).Register();
+}

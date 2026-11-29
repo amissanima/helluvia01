@@ -322,6 +322,8 @@ namespace helluvia01.Content.Particles
         private const int QuadVertices = 6;
         private const int BatchQuads = 512;
         private readonly VertexPositionColorTexture[] vertices = new VertexPositionColorTexture[BatchQuads * QuadVertices];
+        private Vector2[] points = new Vector2[64];
+        private float[] distances = new float[64];
         private BasicEffect effect;
 
         public void Dispose() => effect?.Dispose();
@@ -344,13 +346,25 @@ namespace helluvia01.Content.Particles
                         continue;
 
                     TrailSettings settings = trailProj.TrailSettings;
-                    if (settings.Texture == null || !settings.Texture.IsLoaded)
+                    if (!(settings.MaxLength > 0f))
                         continue;
 
-                    Vector2 offset = proj.Center - Main.Camera.Center;
+                    ReadOnlyMemory<Vector2>? custom = trailProj.TrailPoints;
+                    if (custom.HasValue && custom.Value.Length < 2)
+                        continue;
+                    Vector2 head = custom.HasValue ? custom.Value.Span[0] : proj.Center;
+                    Vector2 offset = head - Main.Camera.Center;
                     if (Math.Abs(offset.X) > Main.screenWidth + settings.MaxLength ||
                         Math.Abs(offset.Y) > Main.screenHeight + settings.MaxLength)
                         continue;
+
+                    var asset = settings.Texture ?? (settings.TexturePath == null ? null : EffectDrawing.Texture(settings.TexturePath));
+                    if (asset == null || !asset.IsLoaded)
+                        continue;
+                    ReadOnlySpan<Vector2> history = custom.HasValue ? custom.Value.Span.Slice(1) : proj.oldPos;
+                    int size = BuildPath(head, history, custom.HasValue ? Vector2.Zero : proj.Size * .5f,
+                        settings.MaxLength, projectileHistory: !custom.HasValue);
+                    if (size < 2) continue;
 
                     if (!began)
                     {
@@ -365,7 +379,7 @@ namespace helluvia01.Content.Particles
                         device.SamplerStates[0] = SamplerState.LinearClamp;
                     }
 
-                    Texture2D tex = settings.Texture.Value;
+                    Texture2D tex = asset.Value;
                     BlendState blend = settings.EffectiveBlendState;
 
                     if (currentTexture != tex || currentBlend != blend)
@@ -374,12 +388,13 @@ namespace helluvia01.Content.Particles
                         currentTexture = tex;
                         currentBlend = blend;
 
-                        device.BlendState = currentBlend;
+                        // Premultiplied emission uses One/One via AlphaBlend with zero vertex alpha.
+                        device.BlendState = currentBlend == BlendState.Additive ? BlendState.AlphaBlend : currentBlend;
                         effect.Texture = currentTexture;
                         effect.CurrentTechnique.Passes[0].Apply();
                     }
 
-                    AppendRibbon(device, proj, settings, ref count);
+                    AppendRibbon(device, size, settings, ref count);
                 }
                 Flush(device, ref count);
             }
@@ -390,24 +405,30 @@ namespace helluvia01.Content.Particles
             }
         }
 
-        private static void GetPath(Projectile proj, float maxLength, Span<Vector2> points, Span<float> distances, out int size)
+        private int BuildPath(Vector2 head, ReadOnlySpan<Vector2> history, Vector2 offset, float maxLength, bool projectileHistory)
         {
-            points[0] = proj.Center - Main.screenPosition;
-            distances[0] = 0f;
-            size = 1;
-            Vector2 centerOffset = proj.Size * .5f - Main.screenPosition;
-
-            foreach (Vector2 history in proj.oldPos)
+            if (!float.IsFinite(head.X) || !float.IsFinite(head.Y)) return 0;
+            if (points.Length <= history.Length)
             {
-                if (history == Vector2.Zero)
+                int capacity = Math.Max(points.Length * 2, history.Length + 1);
+                points = new Vector2[capacity];
+                distances = new float[capacity];
+            }
+            points[0] = head;
+            distances[0] = 0f;
+            int size = 1;
+
+            foreach (Vector2 sample in history)
+            {
+                if (projectileHistory && sample == Vector2.Zero)
                     break;
 
                 int last = size - 1;
-                Vector2 delta = history + centerOffset - points[last];
+                Vector2 delta = sample + offset - points[last];
                 float length = delta.Length();
                 if (length < .015f)
                     continue;
-                if (length > maxLength)
+                if (!float.IsFinite(length) || (projectileHistory && length > maxLength))
                     break;
 
                 float step = Math.Min(length, maxLength - distances[last]);
@@ -416,29 +437,35 @@ namespace helluvia01.Content.Particles
                 if (step < length || distances[size - 1] >= maxLength)
                     break;
             }
+            return size;
         }
 
-        private void AppendRibbon(GraphicsDevice device, Projectile proj, in TrailSettings settings, ref int count)
+        private void AppendRibbon(GraphicsDevice device, int size, in TrailSettings settings, ref int count)
         {
-            Span<Vector2> points = stackalloc Vector2[proj.oldPos.Length + 1];
-            Span<float> distances = stackalloc float[points.Length];
-            GetPath(proj, settings.MaxLength, points, distances, out int size);
-            if (size < 2)
-                return;
-
             VertexPositionColorTexture prevL = default, prevR = default;
+            Vector2 incoming = (points[1] - points[0]).SafeNormalize(Vector2.UnitX);
             for (int i = 0; i < size; i++)
             {
-                Vector2 tangent = points[Math.Min(i + 1, size - 1)] - points[Math.Max(0, i - 1)];
-                tangent = tangent.SafeNormalize(Vector2.UnitX);
+                Vector2 outgoing = i + 1 < size ? (points[i + 1] - points[i]).SafeNormalize(incoming) : incoming;
+                // Bisect unit segment directions so an uneven sampling rate does not tilt the join.
+                Vector2 tangent = (incoming + outgoing).SafeNormalize(outgoing);
+                float joinScale = 1f / Math.Max(.5f, Vector2.Dot(tangent, outgoing));
+                incoming = outgoing;
 
-                float remaining = 1f - distances[i] / distances[size - 1];
-                Vector2 normal = new Vector2(-tangent.Y, tangent.X) * (settings.HeadRadius * remaining);
-                Color tint = Color.Lerp(settings.TailColor, settings.HeadColor, remaining) * remaining;
+                float u = distances[i] / distances[size - 1];
+                float remaining = 1f - u;
+                float radius = settings.RadiusAt?.Invoke(u, points[i]) ?? settings.HeadRadius * remaining;
+                Vector2 normal = new Vector2(-tangent.Y, tangent.X) * (Math.Max(0f, radius) * joinScale);
+                Color tint = settings.ColorAt == null ? Color.Lerp(settings.TailColor, settings.HeadColor, remaining) * remaining
+                    : EffectDrawing.Surface(settings.ColorAt(u, points[i]), 1f);
+                if (settings.Opacity is float opacity)
+                    tint *= Math.Clamp(opacity, 0f, 1f);
+                if (settings.EffectiveBlendState == BlendState.Additive)
+                    tint.A = 0;
 
-                float u = 1f - remaining;
-                VertexPositionColorTexture nextL = new(new Vector3(points[i] + normal, 0f), tint, new Vector2(u, 0f));
-                VertexPositionColorTexture nextR = new(new Vector3(points[i] - normal, 0f), tint, new Vector2(u, 1f));
+                Vector2 screen = points[i] - Main.screenPosition;
+                VertexPositionColorTexture nextL = new(new Vector3(screen + normal, 0f), tint, new Vector2(u, 0f));
+                VertexPositionColorTexture nextR = new(new Vector3(screen - normal, 0f), tint, new Vector2(u, 1f));
 
                 if (i > 0)
                 {

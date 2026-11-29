@@ -2,6 +2,11 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
+	Absolute: {
+		DisplayName: The Absolute
+		Tooltip: Hold left click for Severance, Rift and Revelation. Right click marks the descent of the Throne.
+	}
+
 	SakuraKatana: {
 		DisplayName: Sakura Katana
 		Tooltip:
@@ -114,7 +119,11 @@ Configs: {
 }
 
 Projectiles: {
-	SakuraSwing.DisplayName: Sakura slash
+	AbsoluteSwing.DisplayName: Severance
+	AbsoluteAfterstroke.DisplayName: Seraphic echo
+	AbsoluteShard.DisplayName: Radiant fragment
+	AbsoluteThrone.DisplayName: Descent of the Throne
+	SakuraSwing.DisplayName: Blade swing
 	SakuraCrescent.DisplayName: Flowering crescent
 	SakuraBloom.DisplayName: Sakura bloom
 	EmberRound.DisplayName: Ember round

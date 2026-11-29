@@ -16,9 +16,11 @@
     {"op": "press", "button": "primary", "aimOffset": [24, -6], "ticks": 1},
     {"op": "capture", "name": "swing"},
     {"op": "await", "metric": "target.hits", "min": 1, "timeout": 30},
+    {"op": "assert", "metric": "spawned/helluvia01/SakuraSwing", "eq": 1},
     {"op": "assert", "metric": "target.damage", "min": 1},
     {"op": "assert", "metric": "target.life", "max": 999},
-    {"op": "await", "metric": "animation", "eq": 0, "timeout": 60}
+    {"op": "await", "metric": "animation", "eq": 0, "timeout": 60},
+    {"op": "assert", "metric": "target.hits", "eq": 1}
   ],
   "timeoutTicks": 600
 }

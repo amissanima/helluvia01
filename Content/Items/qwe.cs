@@ -1,38 +1,26 @@
+using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
-using Terraria.ModLoader;
+using helluvia01.Content.Mechanics;
 
-namespace helluvia01.Content.Items
+namespace helluvia01.Content.Items;
+
+public class qwe : CustomMeleeWeapon
 {
-	// This is a basic item template.
-	// Please see tModLoader's ExampleMod for every other example:
-	// https://github.com/tModLoader/tModLoader/tree/stable/ExampleMod
-	public class qwe : ModItem
-	{
-		// The Display Name and Tooltip of this item can be edited in the 'Localization/en-US_Mods.helluvia01.hjson' file.
-		public override void SetDefaults()
-		{
-			Item.damage = 50;
-			Item.DamageType = DamageClass.Melee;
-			Item.width = 40;
-			Item.height = 40;
-			Item.useTime = 20;
-			Item.useAnimation = 20;
-			Item.useStyle = ItemUseStyleID.Swing;
-			Item.knockBack = 6;
-			Item.value = Item.buyPrice(silver: 1);
-			Item.rare = ItemRarityID.Blue;
-			Item.UseSound = SoundID.Item1;
-			Item.autoReuse = true;
-		}
+    public override MeleeWeaponProfile Profile { get; } = new()
+    {
+        Damage = 50,
+        Knockback = 6,
+        UseTicks = 20,
+        AutoReuse = true,
+        Rarity = ItemRarityID.Blue,
+        Value = Terraria.Item.buyPrice(silver: 1),
+        Grip = new Vector2(4, 36),
+        TipAngle = -MathHelper.PiOver4,
+        Length = 45,
+        SwingSound = SoundID.Item1
+    };
 
-		public override void AddRecipes()
-		{
-			Recipe recipe = CreateRecipe();
-			recipe.AddIngredient(ItemID.DirtBlock, 10);
-			recipe.AddTile(TileID.WorkBenches);
-			recipe.Register();
-
-		}
-	}
+    public override void AddRecipes() => CreateRecipe().AddIngredient(ItemID.DirtBlock, 10)
+        .AddTile(TileID.WorkBenches).Register();
 }
