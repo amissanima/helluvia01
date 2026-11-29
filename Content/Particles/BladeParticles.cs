@@ -96,6 +96,18 @@ public sealed class BladeParticles : ModSystem
 
     internal static void Flight(Vector2 position, Vector2 velocity) => instance?.EmitFlight(position, velocity);
 
+    internal static void SwingFeather(Vector2 position, Vector2 tangent, int index)
+    {
+        if (instance == null || !Visible(position, 40) || instance.Grant(1, Priority.Trail) == 0) return;
+        instance.Add(Sprite.PetalLarge, Priority.Trail, position, tangent * 1.5f, 38);
+        ref Particle feather = ref instance.pool[instance.count - 1];
+        feather.CustomTexture = EffectDrawing.Texture(AbsoluteArt.Root +
+            (index % 2 == 0 ? "Particles/FeatherA" : "Particles/FeatherB"));
+        feather.Tint = AbsoluteArt.Ivory;
+        feather.Size = 19 + index;
+        feather.Rotation = tangent.ToRotation() + MathHelper.PiOver2;
+    }
+
     internal static void FallingPetal(Vector2 position)
     {
         if (instance == null || !Visible(position, 40) || instance.Grant(1, Priority.Burst) == 0) return;

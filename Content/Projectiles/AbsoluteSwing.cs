@@ -19,8 +19,22 @@ public sealed class AbsoluteSwing : BladeSwing
         if (Projectile.active)
         {
             pose.RememberSwing(Projectile.rotation, Projectile.scale, Profile.ComboWindowTicks ?? 24);
-            pose.Wings = Stroke == 2 ? AbsoluteArt.Ramp(Progress, .15f, .48f) *
-                (1 - AbsoluteArt.Ramp(Progress, .69f, .98f)) : 0;
+            if (Stroke == 2)
+                pose.Wings = AbsoluteArt.Ramp(Progress, .08f, .52f);
+        }
+    }
+    protected override void UpdateEffects()
+    {
+        base.UpdateEffects();
+        if (!Cutting || Stroke == 1) return;
+        for (int i = 0; i < 4; i++)
+        {
+            float t = MathHelper.Lerp(Move.Start, Move.End, (i + .5f) / 4);
+            if (PreviousProgress >= t || Progress < t) continue;
+            float angle = AngleAt(t);
+            Vector2 radial = angle.ToRotationVector2();
+            Vector2 tangent = new Vector2(-radial.Y, radial.X) * Math.Sign(AngleAt(Move.End) - AngleAt(Move.Start));
+            BladeParticles.SwingFeather(HandAt(angle) + radial * EdgeLength * (.80f + .04f * i), tangent, i);
         }
     }
     private float Extension => AbsoluteArt.Ramp(Progress, Move.Start, .49f) *

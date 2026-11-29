@@ -30,14 +30,14 @@ public sealed class AbsolutePresence : ModPlayer
     internal static bool Held(Player p) => p.active && !p.dead && !p.invis && p.HeldItem.ModItem is Absolute;
     public override void PostUpdate()
     {
-        if (!Held(Player)) { Still = poseTicks = 0; return; }
+        if (!Held(Player)) { Still = poseTicks = 0; Wings = 0; return; }
+        Wings = Math.Max(0, Wings - 1f / 22);
         if (Player.ownedProjectileCounts[ModContent.ProjectileType<AbsoluteThrone>()] > 0) poseTicks = 0;
         else if (poseTicks > 0) poseTicks--;
         if (Main.dedServ) return;
         if (AbsoluteAtmosphere.AgeFor(Player) is not (>= 0 and < 30)) Clock++;
         Still = Player.velocity.LengthSquared() < .04f && !Player.ItemAnimationActive ? Still + 1 : 0;
     }
-    public override void ResetEffects() => Wings = 0;
 }
 
 public sealed class AbsolutePresenceLayer : PlayerDrawLayer
