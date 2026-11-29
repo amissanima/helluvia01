@@ -18,8 +18,9 @@ public sealed class AbsoluteAfterstroke : ModProjectile
     private float Light => AbsoluteArt.Ramp(Age, 0, 5) * (1 - AbsoluteArt.Ramp(Age, 28, 38));
     private float RayLength => 550 * AbsoluteArt.Ramp(Age, 3, 8);
     private Vector2 Ray(int index) => (Aim + index * .22f).ToRotationVector2();
-    private Vector2 Top => new(Projectile.Center.X, Math.Min(Projectile.Center.Y, floor.Y) - 370);
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 700;
+    private float PillarHeight => 740f + 2f * Math.Max(0f, floor.Y - Projectile.Center.Y);
+    private Vector2 Top => floor - Vector2.UnitY * PillarHeight;
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1000;
 
     public override void SetDefaults()
     {
@@ -39,7 +40,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
     {
         float hit = 0;
         if (Pillar)
-            return Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(), Top, floor, 25, ref hit);
+            return Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(), Top, floor, 29, ref hit);
         if (Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(),
             Projectile.Center - Ray(0) * 62, Projectile.Center + Ray(0) * 62, 18, ref hit)) return true;
         for (int i = -1; i <= 1; i++)
@@ -98,10 +99,10 @@ public sealed class AbsoluteAfterstroke : ModProjectile
             float height = floor.Y - Top.Y;
             if (height <= 0) return false;
             Vector2 mid = Top + Vector2.UnitY * (height * .5f);
-            AbsoluteArt.Glow(mid, new(98, height), 0, .69f * Light);
-            AbsoluteArt.Draw("Throne/Effects/BeamColumn", mid, new(68, height), 0, AbsoluteArt.Ivory,
+            AbsoluteArt.Glow(mid, new(113, height), 0, .69f * Light);
+            AbsoluteArt.Draw("Throne/Effects/BeamColumn", mid, new(78, height), 0, AbsoluteArt.Ivory,
                 .82f * Light, source: new Rectangle(66, 79, 61, 96), emission: true);
-            AbsoluteArt.Glow(floor, new(94, 25), 0, .85f * Light);
+            AbsoluteArt.Glow(floor, new(108, 25), 0, .85f * Light);
         }
         else
         {
