@@ -17,6 +17,30 @@ internal static class AbsoluteArt
     internal static float Ramp(float value, float start, float end) =>
         MathHelper.SmoothStep(0, 1, Math.Clamp((value - start) / (end - start), 0f, 1f));
 
+    internal static void Glow(Vector2 center, Vector2 size, float angle, float opacity,
+        List<DrawData> layer = null)
+    {
+        if (opacity <= .001f || size.X <= 0 || size.Y <= 0) return;
+        var spot = EffectDrawing.SoftSpot;
+        var data = new DrawData(spot, center - Main.screenPosition, null, EffectDrawing.Emission(Gold, opacity),
+            angle, spot.Size() * .5f, size / spot.Size(), SpriteEffects.None, 0);
+        if (layer == null) Main.EntitySpriteDraw(data);
+        else layer.Add(data);
+    }
+
+    internal static void Laser(Vector2 origin, Vector2 direction, float length, float opacity)
+    {
+        if (length <= 0 || opacity <= 0) return;
+        // This soft, white spot tapers in both axes, including at the end of the ray.
+        var spot = EffectDrawing.SoftSpot;
+        Vector2 center = origin + direction * (length * .5f) - Main.screenPosition;
+        float angle = direction.ToRotation();
+        Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Ivory, .75f * opacity),
+            angle, spot.Size() * .5f, new Vector2(length, 27) / spot.Size(), SpriteEffects.None);
+        Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Color.White, opacity),
+            angle, spot.Size() * .5f, new Vector2(length, 8) / spot.Size(), SpriteEffects.None);
+    }
+
     internal static void Draw(string sprite, Vector2 world, Vector2 size, float rotation, Color tint,
         float opacity = 1f, List<DrawData> layer = null, Rectangle? source = null, bool emission = false)
     {
@@ -39,6 +63,7 @@ internal static class AbsoluteArt
         float rotation = angle + 1.02f;
         Vector2 center = grip + new Vector2(23,-35).RotatedBy(rotation) * scale;
         float split = Ramp(open,.32f,.96f);
+        Glow(center, new Vector2(111, 36) * scale, angle, opacity * (.18f + .1f * breath), layer);
         Draw("Sword/Item",center,new Vector2(80,112)*scale,rotation,Color.White,opacity*(1-split),layer);
         Draw("Sword/Glow/Item",center, new Vector2(80,112)*scale,rotation,Ivory,
             opacity*(.05f + breath*.13f)*(1-split),layer);

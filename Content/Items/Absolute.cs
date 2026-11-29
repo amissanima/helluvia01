@@ -22,16 +22,21 @@ public sealed class Absolute : CustomMeleeWeapon
         Combo = new MeleeStroke[] {
             new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
                 Arcs: new BladeArc[] {
-                    new("helluvia01/Content/Assets/Sakura/SlashMid", new(26,4), new(36,107),
-                        Depth: 120, Lag: .025f, Radius: .93f, Opacity: .46f, Tint: AbsoluteArt.Gold) },
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Core", new(210,98), new(102,410),
+                        Depth: 486, Lag: .012f, Radius: .98f, Opacity: .38f, Tint: AbsoluteArt.Ivory) },
                 TipTrail: new TrailSettings {
                     TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient",
                     MaxLength = 165f,
                     RadiusAt = static (t, _) => (2f + 16f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
                     ColorAt = static (t, _) => Color.Lerp(new Color(255, 217, 146, 211), new Color(213, 123, 46, 0), t)
                 }),
-            new(-.9f, -1.48f, 1.22f, 1.25f, WindupEnd: .33f, CutEnd: .59f, ActionTime: .50f),
-            new(1.25f, 2f, -2.1f, -.15f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .46f) },
+            new(-.9f, 0, 0, 0, WindupEnd: .30f, CutEnd: .56f, ActionTime: .49f),
+            new(0, 2f, -2.1f, -1.8f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .53f,
+                Arcs: new BladeArc[] {
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Outer", new(210,98), new(102,410),
+                        Depth: 486, Lag: .024f, Radius: 1.06f, Opacity: .32f, Tint: AbsoluteArt.Gold),
+                    new(AbsoluteArt.Root + "Slash/Exclusive/Core", new(210,98), new(102,410),
+                        Depth: 486, Radius: 1f, Opacity: .48f, Tint: AbsoluteArt.Ivory) }) },
         Alternate = new(ContactDamage: false),
         TipTrail = new TrailSettings {
             TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient", MaxLength = 125,

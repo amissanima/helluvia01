@@ -1,11 +1,9 @@
 using System;
-using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
-using helluvia01.Content.Items;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.Projectiles;
@@ -13,11 +11,15 @@ namespace helluvia01.Content.Projectiles;
 public sealed class AbsoluteAfterstroke : ModProjectile
 {
     public override string Texture => AbsoluteArt.Root + "Particles/Star";
-    private bool Echo => Projectile.ai[0] == 2;
+    private bool Pillar => Projectile.ai[0] == 2;
     private int Age => 42 - Projectile.timeLeft;
     private float Aim => Projectile.ai[1];
-    private float Angle(int tick) => Aim + ModContent.GetInstance<Absolute>().Profile.Combo[2].AngleAt(
-        Math.Clamp((tick - 7) / 31f, 0f, 1f)) * Projectile.ai[2];
+    private Vector2 floor;
+    private float Light => AbsoluteArt.Ramp(Age, 0, 5) * (1 - AbsoluteArt.Ramp(Age, 28, 38));
+    private float RayLength => 305 * AbsoluteArt.Ramp(Age, 3, 8);
+    private Vector2 Ray(int index) => (Aim + index * .22f).ToRotationVector2();
+    private Vector2 Top => new(Projectile.Center.X, Math.Min(Projectile.Center.Y, floor.Y) - 185);
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 700;
 
     public override void SetDefaults()
     {
@@ -27,74 +29,94 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         Projectile.DamageType = DamageClass.Melee;
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
+        Projectile.ignoreWater = true;
         Projectile.usesLocalNPCImmunity = true;
         Projectile.localNPCHitCooldown = -1;
     }
-    public override bool? CanDamage() => (Echo ? Age >= 18 && Age <= 29 : Age >= 15 && Age <= 20) ? null : false;
-    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+
+    public override bool? CanDamage() => Age >= 4 && Age <= 33 ? null : false;
+    public override bool? Colliding(Rectangle box, Rectangle target)
     {
-        for (int i = 0; i <= 4; i++)
-        {
-            float a = Echo ? MathHelper.Lerp(Angle(Age-1), Angle(Age), i / 4f) : Aim - .55f + i * .275f;
-            Vector2 ray = a.ToRotationVector2();
-            float hit = 0;
-            if (Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(),
-                Projectile.Center - ray * (Echo ? 0 : 45), Projectile.Center + ray * (Echo ? 238 : 94),
-                Echo ? 36 : 14, ref hit)) return true;
-        }
+        float hit = 0;
+        if (Pillar)
+            return Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(), Top, floor, 25, ref hit);
+        if (Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(),
+            Projectile.Center - Ray(0) * 62, Projectile.Center + Ray(0) * 62, 18, ref hit)) return true;
+        for (int i = -1; i <= 1; i++)
+            if (Collision.CheckAABBvLineCollision(target.TopLeft(), target.Size(), Projectile.Center,
+                Projectile.Center + Ray(i) * RayLength, 8, ref hit)) return true;
         return false;
+    }
+
+    public override bool ShouldUpdatePosition() => false;
+
+    private Vector2 FindFloor()
+    {
+        float x = Projectile.Center.X;
+        int column = Math.Clamp((int)(x / 16), 1, Main.maxTilesX - 2);
+        int start = Math.Clamp((int)(Projectile.Center.Y / 16), 1, Main.maxTilesY - 2);
+        while (start > 1 && WorldGen.SolidTile(column, start) && WorldGen.SolidTile(column, start - 1))
+            start--;
+        for (int row = start; row < Main.maxTilesY - 1; row++)
+        {
+            Tile tile = Main.tile[column, row];
+            if (!tile.HasUnactuatedTile || !(Main.tileSolidTop[tile.TileType]
+                ? tile.TileFrameY == 0 : Main.tileSolid[tile.TileType])) continue;
+            float localX = x - column * 16;
+            float surface = tile.IsHalfBlock ? 8 : (int)tile.Slope switch { 1 => localX, 2 => 16 - localX, _ => 0 };
+            return new Vector2(x, row * 16 + surface);
+        }
+        return new Vector2(x, (Main.maxTilesY - 1) * 16);
     }
 
     public override void AI()
     {
-        Projectile.hide = Echo;
-        if (Age == 15)
+        if (Pillar)
         {
-            if (!Main.dedServ) SoundEngine.PlaySound(Echo ? SoundID.Item122 : SoundID.Shatter, Projectile.Center);
-            if (!Echo && Projectile.owner == Main.myPlayer)
-                for (int i = -2; i <= 2; i++)
-                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center,
-                        (Aim + i * .23f).ToRotationVector2() * 9f, ModContent.ProjectileType<AbsoluteShard>(),
-                        Projectile.damage / 3, 1, Projectile.owner);
+            Projectile.Center += Ray(0) * Math.Min(22, 1 + .72f * Age);
+            if (!WorldGen.InWorld((int)(Projectile.Center.X / 16), (int)(Projectile.Center.Y / 16), 2))
+            {
+                Projectile.Kill();
+                return;
+            }
+            floor = FindFloor();
         }
-    }
-
-    public override void DrawBehind(int index, List<int> behindNPCsAndTiles, List<int> behindNPCs,
-        List<int> behindProjectiles, List<int> overPlayers, List<int> overWiresUI)
-    {
-        if (Echo) behindNPCs.Add(index);
+        if (Main.dedServ) return;
+        if (Age == 3) SoundEngine.PlaySound(Pillar ? SoundID.Item122 : SoundID.Shatter, Projectile.Center);
+        Lighting.AddLight(Projectile.Center, new Vector3(.85f, .58f, .25f) * Light);
+        if (!Pillar && Age == 37)
+            for (int i = -1; i <= 1; i++)
+                for (int j = 0; j < 2; j++)
+                    BladeParticles.FallingPetal(Projectile.Center + Ray(i) * Main.rand.NextFloat(48 + j * 110, 140 + j * 110));
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        var at = Projectile.Center;
-        float fade = 1 - AbsoluteArt.Ramp(Age,26,42);
-        if (Echo)
+        Vector2 at = Projectile.Center;
+        if (Pillar)
         {
-            float reveal = AbsoluteArt.Ramp(Age, 0, 18);
-            Player owner = Main.player[Projectile.owner];
-            Vector2 center = owner.MountedCenter + new Vector2(-8 * owner.direction, -(10 + 4 * reveal) * owner.gravDir);
-            AbsoluteArt.Draw("Seraph/Presence_Faint", center, new(82,56),0,Color.White,
-                AbsoluteArt.Ramp(Age,0,5)*(1-reveal));
-            AbsoluteArt.Draw("Combo/03_Revelation/Revelation_Full", center, new Vector2(92,60)*(.88f+.12f*reveal),
-                .08f * MathF.Sin(Angle(Age)), new Color(224, 206, 222), .55f*reveal*fade);
+            float height = floor.Y - Top.Y;
+            if (height <= 0) return false;
+            Vector2 mid = Top + Vector2.UnitY * (height * .5f);
+            AbsoluteArt.Glow(mid, new(98, height), 0, .69f * Light);
+            AbsoluteArt.Draw("Throne/Effects/BeamColumn", mid, new(68, height), 0, AbsoluteArt.Ivory,
+                .82f * Light, source: new Rectangle(66, 79, 61, 96), emission: true);
+            AbsoluteArt.Glow(floor, new(94, 25), 0, .85f * Light);
         }
         else
         {
-            float cut = AbsoluteArt.Ramp(Age, 0, 9);
-            float opening = AbsoluteArt.Ramp(Age, 7, 21);
-            Vector2 size = new(28 + 112 * cut + 50 * opening, 4 + 6 * cut + 114 * opening);
-            // Keep the painted diagonal on the cut axis as the sides move apart.
+            float open = AbsoluteArt.Ramp(Age, 1, 8);
+            Vector2 size = new(48 + 177 * open, 5 + 145 * open);
             float tilt = MathF.Atan2(size.Y, size.X) + .07f;
-            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt,
-                Color.Lerp(AbsoluteArt.Ivory, Color.White, opening), AbsoluteArt.Ramp(Age, 0, 5) * fade);
-            float burst = AbsoluteArt.Ramp(Age, 13, 20);
-            for (int i=-2; i<=2; i++)
+            AbsoluteArt.Glow(at, size * 1.4f, Aim, Light);
+            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt, AbsoluteArt.Ivory, .76f * Light);
+            for (int i = -1; i <= 1; i++)
             {
-                float angle=Aim+i*.275f;
-                float length = 106 * burst;
-                AbsoluteArt.Draw("Particles/SpearA", at + angle.ToRotationVector2() * (length * .5f),
-                    new(14 * burst, length), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, burst*(1-AbsoluteArt.Ramp(Age,20,27)));
+                Vector2 ray = Ray(i);
+                Vector2 mid = at + ray * RayLength * .5f;
+                float angle = ray.ToRotation();
+                AbsoluteArt.Glow(mid, new(RayLength * 1.08f, 34), angle, .8f * Light);
+                AbsoluteArt.Laser(at, ray, RayLength, Light);
             }
         }
         return false;

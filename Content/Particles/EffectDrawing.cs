@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
+using Terraria;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.Particles;
@@ -23,7 +24,34 @@ internal static class EffectDrawing
         return asset;
     }
 
-    internal static void Clear() => textures.Clear();
+    private static Texture2D softSpot;
+    internal static Texture2D SoftSpot
+    {
+        get
+        {
+            if (softSpot != null) return softSpot;
+            const int size = 96;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x, y) * (2f / (size - 1)) - Vector2.One;
+                    float weight = Math.Max(0, 1 - p.LengthSquared());
+                    pixels[y * size + x] = Color.White * (weight * weight * weight);
+                }
+            softSpot = new Texture2D(Main.instance.GraphicsDevice, size, size);
+            softSpot.SetData(pixels);
+            return softSpot;
+        }
+    }
+
+    internal static void Clear()
+    {
+        textures.Clear();
+        var owned = softSpot;
+        softSpot = null;
+        if (owned != null) Main.QueueMainThreadAction(owned.Dispose);
+    }
 
     internal static Color Surface(Color straight, float opacity) =>
         Color.FromNonPremultiplied(straight.R, straight.G, straight.B, straight.A) * Math.Clamp(opacity, 0f, 1f);

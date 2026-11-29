@@ -17,7 +17,24 @@ public sealed class AbsoluteSwing : BladeSwing
         entryAngle ??= pose.BladeAngle;
         base.AI();
         if (Projectile.active)
+        {
             pose.RememberSwing(Projectile.rotation, Projectile.scale, Profile.ComboWindowTicks ?? 24);
+            pose.Wings = Stroke == 2 ? AbsoluteArt.Ramp(Progress, .15f, .48f) *
+                (1 - AbsoluteArt.Ramp(Progress, .69f, .98f)) : 0;
+        }
+    }
+    private float Extension => AbsoluteArt.Ramp(Progress, Move.Start, .49f) *
+        (1 - AbsoluteArt.Ramp(Progress, .56f, .85f));
+    protected override Player.CompositeArmStretchAmount ArmStretch => Stroke != 1 || Extension > .64f
+        ? Player.CompositeArmStretchAmount.Full : Extension > .25f
+        ? Player.CompositeArmStretchAmount.ThreeQuarters : Player.CompositeArmStretchAmount.Quarter;
+
+    protected override Vector2 HandAt(float angle)
+    {
+        Vector2 hand = base.HandAt(angle);
+        if (Stroke != 1) return hand;
+        float drawBack = AbsoluteArt.Ramp(Progress, 0, Move.Start) * (1 - AbsoluteArt.Ramp(Progress, .56f, .9f));
+        return hand + angle.ToRotationVector2() * (5 * Extension - 19 * drawBack * (1 - Extension)) * Projectile.scale;
     }
 
     protected override float AngleAt(float t)
@@ -43,29 +60,24 @@ public sealed class AbsoluteSwing : BladeSwing
         Vector2 blade = Projectile.rotation.ToRotationVector2();
         AbsoluteArt.Glow(Projectile.Center + blade * EdgeLength * .62f,
             new Vector2(EdgeLength * 1.2f, 45 * Projectile.scale), Projectile.rotation, .48f * glow);
-        if (Stroke != 2)
+        if (Stroke != 1 && glow > 0)
         {
-            base.DrawBehindBlade();
-            return;
+            for (int i = 1; i <= 4; i++)
+            {
+                float t = Math.Clamp(Progress - i * .022f, Move.Start, Move.End);
+                float angle = AngleAt(t);
+                AbsoluteArt.Glow(HandAt(angle) + angle.ToRotationVector2() * EdgeLength * .92f,
+                    new Vector2(37, 61) * Projectile.scale, angle, glow * (.25f - .035f * i));
+            }
         }
-        float sweep = AbsoluteArt.Ramp(Progress, Move.Start, Move.End);
-        float arc = AbsoluteArt.Ramp(Progress, Move.Start, Move.Start + .13f) *
-            (1 - AbsoluteArt.Ramp(Progress, .52f, .73f));
-        if (arc <= 0) return;
-        Vector2 center = Owner.MountedCenter + AimAngle.ToRotationVector2() * (28f + 34f * sweep);
-        float rot = AimAngle + MathHelper.Lerp(.62f,-.34f,sweep) * Handedness;
-        Vector2 size = new Vector2(145 + 100*sweep, 58 + 95*sweep) * Projectile.scale;
-        AbsoluteArt.Draw("Slash/Exclusive/Outer", center, size * 1.045f, rot - .018f * Handedness, AbsoluteArt.Gold, arc, emission: true);
-        AbsoluteArt.Draw("Slash/Exclusive/Middle", center, size * 1.01f, rot, new(226,210,255), arc);
-        AbsoluteArt.Draw("Slash/Exclusive/Core", center, size, rot, Color.White, arc);
+        base.DrawBehindBlade();
     }
 
     protected override void OnAction()
     {
         if (Projectile.owner != Main.myPlayer) return;
-        Vector2 center = Owner.MountedCenter;
-        if (Stroke == 1)
-            center += AimAngle.ToRotationVector2() * EdgeLength * .82f;
+        Vector2 center = Stroke == 1 ? Projectile.Center + AimAngle.ToRotationVector2() * EdgeLength * .88f :
+            Owner.MountedCenter + AimAngle.ToRotationVector2() * 52;
         Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero, ModContent.ProjectileType<AbsoluteAfterstroke>(),
             Projectile.damage, Projectile.knockBack, Projectile.owner, Stroke, AimAngle, Handedness);
     }

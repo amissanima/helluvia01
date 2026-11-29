@@ -96,6 +96,13 @@ public sealed class BladeParticles : ModSystem
 
     internal static void Flight(Vector2 position, Vector2 velocity) => instance?.EmitFlight(position, velocity);
 
+    internal static void FallingPetal(Vector2 position)
+    {
+        if (instance == null || !Visible(position, 40) || instance.Grant(1, Priority.Burst) == 0) return;
+        instance.Add(Sprite.PetalSmall, Priority.Burst, position,
+            new Vector2(instance.random.NextFloat(-.7f, .7f), .6f), 53);
+    }
+
     internal static void Burst(Vector2 position, int count) =>
         instance?.EmitRadial(position, Math.Clamp(count, 0, 100), Priority.Burst);
 

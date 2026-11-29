@@ -12,6 +12,7 @@ namespace helluvia01.Content.Mechanics;
 public sealed class AbsolutePresence : ModPlayer
 {
     internal int Clock, Still;
+    internal float Wings;
     private int poseTicks;
     private float lastAngle, lastScale;
     internal float IdleAngle => new Vector2(.68f * Player.direction, -.78f * Player.gravDir).ToRotation();
@@ -36,6 +37,7 @@ public sealed class AbsolutePresence : ModPlayer
         if (AbsoluteAtmosphere.AgeFor(Player) is not (>= 0 and < 30)) Clock++;
         Still = Player.velocity.LengthSquared() < .04f && !Player.ItemAnimationActive ? Still + 1 : 0;
     }
+    public override void ResetEffects() => Wings = 0;
 }
 
 public sealed class AbsolutePresenceLayer : PlayerDrawLayer
@@ -47,6 +49,21 @@ public sealed class AbsolutePresenceLayer : PlayerDrawLayer
         var p = info.drawPlayer;
         var state = p.GetModPlayer<AbsolutePresence>();
         Vector2 center = info.Position + p.Size * .5f;
+        if (state.Wings > 0)
+        {
+            Vector2 back = center + new Vector2(-4 * p.direction, -8 * p.gravDir);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // Use just the upper wing on either side of the original seraph sheet.
+                Rectangle wing = new(side < 0 ? 45 : 410, 33, 313, 125);
+                Vector2 size = new(43 + 20 * state.Wings, 18 + 8 * state.Wings);
+                float angle = side * (.42f - .66f * state.Wings) * p.gravDir;
+                Vector2 at = back + new Vector2(side * size.X * .48f, -size.Y * .24f * p.gravDir).RotatedBy(angle);
+                AbsoluteArt.Glow(at, size * 1.4f, angle, .4f * state.Wings, info.DrawDataCache);
+                AbsoluteArt.Draw("Seraph/Presence_Full", at, size, angle, AbsoluteArt.Ivory,
+                    .85f * state.Wings, info.DrawDataCache, wing);
+            }
+        }
         float still = AbsoluteArt.Ramp(state.Still, 60, 100);
         float apparition = still * MathF.Pow(.5f + .5f * MathF.Cos((state.Still - 120) * .023f), 10);
         AbsoluteArt.Draw("Seraph/Presence_Faint", center - Vector2.UnitY * 82, new(370, 245), 0,
