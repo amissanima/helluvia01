@@ -96,7 +96,7 @@ public abstract class MeleeSwingProjectile : ModProjectile
     protected virtual void DrawBehindBlade() { }
     protected virtual void DrawOverBlade() { }
 
-    protected float AngleAt(float t) => AimAngle + Move.AngleAt(t) * Handedness;
+    protected virtual float AngleAt(float t) => AimAngle + Move.AngleAt(t) * Handedness;
 
     private float ArmRotation(float worldAngle) => (worldAngle - Owner.fullRotation) * Owner.gravDir - MathHelper.PiOver2;
 

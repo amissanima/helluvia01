@@ -23,12 +23,12 @@ public sealed class Absolute : CustomMeleeWeapon
             new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
                 Arcs: new BladeArc[] {
                     new("helluvia01/Content/Assets/Sakura/SlashMid", new(26,4), new(36,107),
-                        Depth: 120, Lag: .025f, Radius: .93f, Opacity: .46f, Tint: AbsoluteArt.Lilac) },
+                        Depth: 120, Lag: .025f, Radius: .93f, Opacity: .46f, Tint: AbsoluteArt.Gold) },
                 TipTrail: new TrailSettings {
                     TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient",
                     MaxLength = 165f,
                     RadiusAt = static (t, _) => (2f + 16f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
-                    ColorAt = static (t, _) => Color.Lerp(new Color(255, 234, 205, 211), new Color(153, 126, 217, 0), t)
+                    ColorAt = static (t, _) => Color.Lerp(new Color(255, 217, 146, 211), new Color(213, 123, 46, 0), t)
                 }),
             new(-.9f, -1.48f, 1.22f, 1.25f, WindupEnd: .33f, CutEnd: .59f, ActionTime: .50f),
             new(1.25f, 2f, -2.1f, -.15f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .46f) },
@@ -36,8 +36,8 @@ public sealed class Absolute : CustomMeleeWeapon
         TipTrail = new TrailSettings {
             TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient", MaxLength = 125,
             RadiusAt = static (t, _) => 3.3f * (1 - t),
-            ColorAt = static (t, _) => Color.Lerp(Color.Ivory, new Color(166, 130, 235, 0), t) },
-        SwingSound = SoundID.Item1, BladeLight = new(.65f,.46f,.67f),
+            ColorAt = static (t, _) => Color.Lerp(AbsoluteArt.Gold, new Color(213, 123, 46, 0), t) },
+        SwingSound = SoundID.Item1, BladeLight = new(.85f,.50f,.15f),
         SheenColor = AbsoluteArt.Ivory, ChargeTexture = AbsoluteArt.Root + "Particles/Star"
     };
 
@@ -75,7 +75,7 @@ public sealed class Absolute : CustomMeleeWeapon
     public override void HoldItem(Player player)
     {
         if (!player.ItemAnimationActive && !player.dead)
-            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, -1.08f * player.direction * player.gravDir);
+            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, player.GetModPlayer<AbsolutePresence>().ArmAngle);
     }
 
     public override void AddRecipes() => CreateRecipe().AddIngredient(ItemID.Meowmere)

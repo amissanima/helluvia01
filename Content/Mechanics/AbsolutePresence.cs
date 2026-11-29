@@ -12,10 +12,27 @@ namespace helluvia01.Content.Mechanics;
 public sealed class AbsolutePresence : ModPlayer
 {
     internal int Clock, Still;
+    private int poseTicks;
+    private float lastAngle, lastScale;
+    internal float IdleAngle => new Vector2(.68f * Player.direction, -.78f * Player.gravDir).ToRotation();
+    private float PoseWeight => AbsoluteArt.Ramp(poseTicks, 0, 14);
+    internal float BladeAngle => IdleAngle + MathHelper.WrapAngle(lastAngle - IdleAngle) * PoseWeight;
+    internal float BladeScale => MathHelper.Lerp(.76f, lastScale, PoseWeight);
+    internal float ArmAngle => MathHelper.Lerp(-1.08f * Player.direction * Player.gravDir,
+        (BladeAngle - Player.fullRotation) * Player.gravDir - MathHelper.PiOver2, PoseWeight);
+    internal void RememberSwing(float angle, float scale, int window)
+    {
+        lastAngle = angle;
+        lastScale = scale;
+        poseTicks = window + 14;
+    }
     internal static bool Held(Player p) => p.active && !p.dead && !p.invis && p.HeldItem.ModItem is Absolute;
     public override void PostUpdate()
     {
-        if (Main.dedServ || !Held(Player)) { Still = 0; return; }
+        if (!Held(Player)) { Still = poseTicks = 0; return; }
+        if (Player.ownedProjectileCounts[ModContent.ProjectileType<AbsoluteThrone>()] > 0) poseTicks = 0;
+        else if (poseTicks > 0) poseTicks--;
+        if (Main.dedServ) return;
         if (AbsoluteAtmosphere.AgeFor(Player) is not (>= 0 and < 30)) Clock++;
         Still = Player.velocity.LengthSquared() < .04f && !Player.ItemAnimationActive ? Still + 1 : 0;
     }
@@ -59,9 +76,10 @@ public sealed class AbsoluteIdleBlade : PlayerDrawLayer
     protected override void Draw(ref PlayerDrawSet info)
     {
         var p = info.drawPlayer;
-        Vector2 grip = p.GetFrontHandPosition(Player.CompositeArmStretchAmount.Full, -1.08f * p.direction * p.gravDir)
-            + info.Position - p.position;
-        float angle = new Vector2(.68f * p.direction, -.78f * p.gravDir).ToRotation();
-        AbsoluteArt.Blade(grip, angle, .76f, p.GetModPlayer<AbsolutePresence>().Clock, .06f, info.DrawDataCache);
+        var pose = p.GetModPlayer<AbsolutePresence>();
+        Vector2 grip = p.GetFrontHandPosition(Player.CompositeArmStretchAmount.Full, pose.ArmAngle);
+        if (p.gravDir < 0) grip.Y = 2 * p.Center.Y - grip.Y;
+        grip = p.RotatedRelativePoint(grip) + info.Position - p.position;
+        AbsoluteArt.Blade(grip, pose.BladeAngle, pose.BladeScale, pose.Clock, .06f, info.DrawDataCache);
     }
 }
