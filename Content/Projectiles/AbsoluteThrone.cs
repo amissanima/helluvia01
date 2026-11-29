@@ -148,8 +148,8 @@ public sealed class AbsoluteThrone : ModProjectile
                 float length = (49 + 9 * MathF.Sin(phase)) * flare;
                 AbsoluteArt.Laser(contact, angle.ToRotationVector2(), length, impact * .85f);
             }
-            AbsoluteArt.Glow(contact, new Vector2(112, 28) * flare, 0, impact, tint: AbsoluteArt.Ivory);
-            AbsoluteArt.Glow(contact, new Vector2(48, 12) * flare, 0, impact, tint: Color.White);
+            AbsoluteArt.Glow(contact, new Vector2(224, 56) * flare, 0, impact, tint: AbsoluteArt.Ivory);
+            AbsoluteArt.Glow(contact, new Vector2(96, 24) * flare, 0, impact, tint: Color.White);
             AbsoluteArt.Draw("Throne/Effects/CrossFlash",crown,new(285,78),0,Color.White,
                 beam*(1-AbsoluteArt.Ramp(t,112,125)));
         }
