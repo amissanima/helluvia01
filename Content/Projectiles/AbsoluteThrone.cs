@@ -139,14 +139,17 @@ public sealed class AbsoluteThrone : ModProjectile
             }
             AbsoluteArt.Draw("Throne/Effects/BeamColumn",floor-Vector2.UnitY*83,new(BeamWidth*1.86f,175),0,
                 Color.White,beam,source:new Rectangle(66,79,61,99));
-            Vector2 burstSize = new(BeamWidth * 1.9f, BeamWidth * 1.05f);
-            Vector2 burstCenter = floor - Vector2.UnitY * burstSize.Y * .5f;
-            // The base touches the terrain; the painted star is 40% down from the top.
-            Vector2 star = floor - Vector2.UnitY * burstSize.Y * .6f;
-            AbsoluteArt.Draw("Throne/Effects/GroundBurst", burstCenter, burstSize, 0,
-                AbsoluteArt.Ivory, beam * .32f, emission: true);
-            AbsoluteArt.Glow(star, burstSize * .32f, 0, beam * .65f, tint: AbsoluteArt.Ivory);
-            AbsoluteArt.Glow(star, burstSize * .15f, 0, beam, tint: Color.White);
+            float impact = beam * AbsoluteArt.Ramp(t, 108, 114);
+            Vector2 contact = floor - Vector2.UnitY * 3;
+            for (int i = -2; i <= 2; i++)
+            {
+                float phase = (t - 108) * .16f + i * 2.1f;
+                float angle = -MathHelper.PiOver2 + i * .48f + .05f * MathF.Sin(phase);
+                float length = (49 + 9 * MathF.Sin(phase)) * flare;
+                AbsoluteArt.Laser(contact, angle.ToRotationVector2(), length, impact * .85f);
+            }
+            AbsoluteArt.Glow(contact, new Vector2(112, 28) * flare, 0, impact, tint: AbsoluteArt.Ivory);
+            AbsoluteArt.Glow(contact, new Vector2(48, 12) * flare, 0, impact, tint: Color.White);
             AbsoluteArt.Draw("Throne/Effects/CrossFlash",crown,new(285,78),0,Color.White,
                 beam*(1-AbsoluteArt.Ramp(t,112,125)));
         }
