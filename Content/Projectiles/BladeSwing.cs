@@ -20,7 +20,8 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
     private int tipCount;
     private float tipOpacity;
 
-    public TrailSettings TrailSettings => tipCount >= 2 && Profile?.TipTrail is { } trail
+    private TrailSettings? ActiveTrail => Move.TipTrail ?? Profile.TipTrail;
+    public TrailSettings TrailSettings => tipCount >= 2 && ActiveTrail is { } trail
         ? trail with { Opacity = (trail.Opacity ?? 1f) * tipOpacity } : default;
     public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
 
@@ -59,7 +60,7 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
 
     protected override void UpdateEffects()
     {
-        if (Profile.TipTrail is { } trail)
+        if (ActiveTrail is { } trail)
             UpdateTipTrail(trail);
         using var style = BladeParticles.Use(Profile.Particles);
         if (Cutting && Profile.Particles != null)

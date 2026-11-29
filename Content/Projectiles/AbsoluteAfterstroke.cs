@@ -63,13 +63,13 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         float fade = 1 - AbsoluteArt.Ramp(Age,26,42);
         if (Echo)
         {
-            float reveal = AbsoluteArt.Ramp(Age, 8, 21);
+            float reveal = AbsoluteArt.Ramp(Age, 0, 18);
             Vector2 direction = Aim.ToRotationVector2();
             Vector2 center = at - Vector2.UnitY * (79 + 16 * reveal) + direction * (28 * reveal);
             AbsoluteArt.Draw("Seraph/Presence_Faint", center, new(420,280),0,Color.White,
-                AbsoluteArt.Ramp(Age,1,9)*(1-reveal));
+                AbsoluteArt.Ramp(Age,0,5)*(1-reveal));
             AbsoluteArt.Draw("Combo/03_Revelation/Revelation_Full", center, new Vector2(475,309)*( .88f+.12f*reveal),
-                .08f * MathF.Sin(Angle(Age)), Color.White, reveal*fade);
+                .08f * MathF.Sin(Angle(Age)), new Color(224, 206, 222), .55f*reveal*fade);
         }
         else
         {

@@ -13,18 +13,6 @@ public sealed class AbsoluteSwing : BladeSwing
     {
         float opening = Stroke == 2 ? AbsoluteArt.Ramp(Progress, .22f, .53f) * (1 - AbsoluteArt.Ramp(Progress,.84f,1)) :
             (Stroke + 1) * .22f * MathF.Sin(Progress * MathHelper.Pi);
-        float wake = AbsoluteArt.Ramp(Progress, Move.Start, Move.Start + .18f) *
-            (1 - AbsoluteArt.Ramp(Progress, Move.End - .08f, Move.End + .14f));
-        if (wake > 0 && Stroke == 0)
-        {
-            for (int i = 1; i <= 2; i++)
-            {
-                float angle = AngleAt(Math.Clamp(Progress - i * .026f, Move.Start, Move.End));
-                Vector2 at = HandAt(angle) + angle.ToRotationVector2() * EdgeLength * .58f;
-                AbsoluteArt.Draw(i % 2 == 0 ? "Sword/Layers/FragmentHelixA" : "Sword/Layers/FragmentHelixB",
-                    at, new Vector2(102) * Projectile.scale, angle + 1.02f, AbsoluteArt.Lilac, .18f * wake / i);
-            }
-        }
         AbsoluteArt.Blade(Projectile.Center, Projectile.rotation, Projectile.scale,
             (float)Main.GameUpdateCount, opening);
     }
