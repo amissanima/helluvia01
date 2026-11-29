@@ -12,7 +12,6 @@ internal static class AbsoluteArt
     internal const string Root = "helluvia01/Content/Assets/Absolute/";
     internal static readonly Color Ivory = new(255, 239, 206), Gold = new(248, 193, 126), Lilac = new(183, 159, 243);
     internal static readonly string[] Feathers = { "Particles/FeatherA", "Particles/FeatherB", "Particles/ShardA" };
-    internal static readonly string[] Charge = Frames("Combo/02_Rift/Charge/");
     internal static readonly string[] Eyes = Frames("Eyes/Blink/");
     private static string[] Frames(string folder) => new[] { folder+"00", folder+"01", folder+"02", folder+"03", folder+"04", folder+"05" };
     internal static float Ramp(float value, float start, float end) =>

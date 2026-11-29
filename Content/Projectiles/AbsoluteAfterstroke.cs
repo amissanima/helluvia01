@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
@@ -46,6 +47,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
 
     public override void AI()
     {
+        Projectile.hide = Echo;
         if (Age == 15)
         {
             if (!Main.dedServ) SoundEngine.PlaySound(Echo ? SoundID.Item122 : SoundID.Shatter, Projectile.Center);
@@ -57,6 +59,12 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         }
     }
 
+    public override void DrawBehind(int index, List<int> behindNPCsAndTiles, List<int> behindNPCs,
+        List<int> behindProjectiles, List<int> overPlayers, List<int> overWiresUI)
+    {
+        if (Echo) behindNPCs.Add(index);
+    }
+
     public override bool PreDraw(ref Color lightColor)
     {
         var at = Projectile.Center;
@@ -64,25 +72,29 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         if (Echo)
         {
             float reveal = AbsoluteArt.Ramp(Age, 0, 18);
-            Vector2 direction = Aim.ToRotationVector2();
-            Vector2 center = at - Vector2.UnitY * (79 + 16 * reveal) + direction * (28 * reveal);
-            AbsoluteArt.Draw("Seraph/Presence_Faint", center, new(420,280),0,Color.White,
+            Player owner = Main.player[Projectile.owner];
+            Vector2 center = owner.MountedCenter + new Vector2(-8 * owner.direction, -(10 + 4 * reveal) * owner.gravDir);
+            AbsoluteArt.Draw("Seraph/Presence_Faint", center, new(82,56),0,Color.White,
                 AbsoluteArt.Ramp(Age,0,5)*(1-reveal));
-            AbsoluteArt.Draw("Combo/03_Revelation/Revelation_Full", center, new Vector2(475,309)*( .88f+.12f*reveal),
+            AbsoluteArt.Draw("Combo/03_Revelation/Revelation_Full", center, new Vector2(92,60)*(.88f+.12f*reveal),
                 .08f * MathF.Sin(Angle(Age)), new Color(224, 206, 222), .55f*reveal*fade);
         }
         else
         {
-            float opening = AbsoluteArt.Ramp(Age,12,19);
-            AbsoluteArt.Draw(AbsoluteArt.Charge[Math.Min(5,Age*6/15)], at, new(115,86), Aim+.42f, Color.White,
-                AbsoluteArt.Ramp(Age,0,4)*(1-opening));
-            if (opening == 0) return false;
-            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, new(190,124), Aim+.65f, Color.White, opening*fade);
+            float cut = AbsoluteArt.Ramp(Age, 0, 9);
+            float opening = AbsoluteArt.Ramp(Age, 7, 21);
+            Vector2 size = new(28 + 112 * cut + 50 * opening, 4 + 6 * cut + 114 * opening);
+            // Keep the painted diagonal on the cut axis as the sides move apart.
+            float tilt = MathF.Atan2(size.Y, size.X) + .07f;
+            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt,
+                Color.Lerp(AbsoluteArt.Ivory, Color.White, opening), AbsoluteArt.Ramp(Age, 0, 5) * fade);
+            float burst = AbsoluteArt.Ramp(Age, 13, 20);
             for (int i=-2; i<=2; i++)
             {
                 float angle=Aim+i*.275f;
-                AbsoluteArt.Draw("Particles/SpearA", at + angle.ToRotationVector2()*52,
-                    new(14,106), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, opening*fade*(1-AbsoluteArt.Ramp(Age,17,25)));
+                float length = 106 * burst;
+                AbsoluteArt.Draw("Particles/SpearA", at + angle.ToRotationVector2() * (length * .5f),
+                    new(14 * burst, length), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, burst*(1-AbsoluteArt.Ramp(Age,20,27)));
             }
         }
         return false;

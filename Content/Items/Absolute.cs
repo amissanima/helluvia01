@@ -21,11 +21,14 @@ public sealed class Absolute : CustomMeleeWeapon
         Length = 105, Scale = 1.05f, ComboWindowTicks = 52,
         Combo = new MeleeStroke[] {
             new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
+                Arcs: new BladeArc[] {
+                    new("helluvia01/Content/Assets/Sakura/SlashMid", new(26,4), new(36,107),
+                        Depth: 120, Lag: .025f, Radius: .93f, Opacity: .46f, Tint: AbsoluteArt.Lilac) },
                 TipTrail: new TrailSettings {
                     TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient",
-                    MaxLength = 96f,
-                    RadiusAt = static (t, _) => (1.4f + 4f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
-                    ColorAt = static (t, _) => Color.Lerp(new Color(255, 224, 182, 190), new Color(173, 146, 219, 0), t)
+                    MaxLength = 165f,
+                    RadiusAt = static (t, _) => (2f + 16f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
+                    ColorAt = static (t, _) => Color.Lerp(new Color(255, 234, 205, 211), new Color(153, 126, 217, 0), t)
                 }),
             new(-.9f, -1.48f, 1.22f, 1.25f, WindupEnd: .33f, CutEnd: .59f, ActionTime: .50f),
             new(1.25f, 2f, -2.1f, -.15f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .46f) },
