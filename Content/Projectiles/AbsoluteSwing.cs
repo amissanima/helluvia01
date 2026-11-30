@@ -9,32 +9,19 @@ namespace helluvia01.Content.Projectiles;
 public sealed class AbsoluteSwing : BladeSwing
 {
     public override string Name => nameof(AbsoluteSwing);
+
     protected override void DrawBlade(Color lightColor)
     {
-        float opening = Stroke == 2 ? AbsoluteArt.Ramp(Progress, .22f, .53f) * (1 - AbsoluteArt.Ramp(Progress,.84f,1)) :
-            (Stroke + 1) * .22f * MathF.Sin(Progress * MathHelper.Pi);
-        AbsoluteArt.Blade(Projectile.Center, Projectile.rotation, Projectile.scale,
-            (float)Main.GameUpdateCount, opening);
-    }
-
-    protected override void DrawBehindBlade()
-    {
-        // The rift carries the second stroke's silhouette. Give its opening the full beat.
-        if (Stroke != 2)
+        float cutPulse = MathF.Sin(MathHelper.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f) * MathHelper.Pi);
+        float opening = Stroke switch
         {
-            base.DrawBehindBlade();
-            return;
-        }
-        float sweep = AbsoluteArt.Ramp(Progress, Move.Start, Move.End);
-        float arc = AbsoluteArt.Ramp(Progress, Move.Start, Move.Start + .13f) *
-            (1 - AbsoluteArt.Ramp(Progress, .52f, .73f));
-        if (arc <= 0) return;
-        Vector2 center = Owner.MountedCenter + AimAngle.ToRotationVector2() * (28f + 34f * sweep);
-        float rot = AimAngle + MathHelper.Lerp(.62f,-.34f,sweep) * Handedness;
-        Vector2 size = new Vector2(145 + 100*sweep, 58 + 95*sweep) * Projectile.scale;
-        AbsoluteArt.Draw("Slash/Exclusive/Outer", center, size * 1.025f, rot - .018f * Handedness, AbsoluteArt.Lilac, arc);
-        AbsoluteArt.Draw("Slash/Exclusive/Middle", center, size * 1.01f, rot, new(226,210,255), arc);
-        AbsoluteArt.Draw("Slash/Exclusive/Core", center, size, rot, Color.White, arc);
+            0 => 0.18f * cutPulse,
+            1 => 0.48f * cutPulse,
+            _ => AbsoluteArt.Ramp(Progress, .18f, .48f) * (1f - AbsoluteArt.Ramp(Progress, .82f, 1f))
+        };
+
+        AbsoluteArt.Blade(Projectile.Center, Projectile.rotation, Projectile.scale,
+            (float)Main.GameUpdateCount, opening, flip: Handedness < 0);
     }
 
     protected override void OnAction()
@@ -43,7 +30,8 @@ public sealed class AbsoluteSwing : BladeSwing
         Vector2 center = Owner.MountedCenter;
         if (Stroke == 1)
             center += AimAngle.ToRotationVector2() * EdgeLength * .82f;
-        Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero, ModContent.ProjectileType<AbsoluteAfterstroke>(),
+        Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero,
+            ModContent.ProjectileType<AbsoluteAfterstroke>(),
             Projectile.damage, Projectile.knockBack, Projectile.owner, Stroke, AimAngle, Handedness);
     }
 }

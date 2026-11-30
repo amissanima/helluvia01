@@ -19,6 +19,8 @@ public sealed class AbsoluteAfterstroke : ModProjectile
     private float Angle(int tick) => Aim + ModContent.GetInstance<Absolute>().Profile.Combo[2].AngleAt(
         Math.Clamp((tick - 7) / 31f, 0f, 1f)) * Projectile.ai[2];
 
+        
+
     public override void SetDefaults()
     {
         Projectile.width = Projectile.height = 12;
@@ -67,6 +69,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
 
     public override bool PreDraw(ref Color lightColor)
     {
+        
         var at = Projectile.Center;
         float fade = 1 - AbsoluteArt.Ramp(Age,26,42);
         if (Echo)
@@ -81,20 +84,24 @@ public sealed class AbsoluteAfterstroke : ModProjectile
         }
         else
         {
+            
             float cut = AbsoluteArt.Ramp(Age, 0, 9);
             float opening = AbsoluteArt.Ramp(Age, 7, 21);
             Vector2 size = new(28 + 112 * cut + 50 * opening, 4 + 6 * cut + 114 * opening);
-            // Keep the painted diagonal on the cut axis as the sides move apart.
+
+            // Наклоняем разлом вдоль восходящего разреза второго удара
+            float slashAngle = Aim - 0.35f * Projectile.ai[2];
             float tilt = MathF.Atan2(size.Y, size.X) + .07f;
-            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt,
+            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, slashAngle + tilt,
                 Color.Lerp(AbsoluteArt.Ivory, Color.White, opening), AbsoluteArt.Ramp(Age, 0, 5) * fade);
+
             float burst = AbsoluteArt.Ramp(Age, 13, 20);
-            for (int i=-2; i<=2; i++)
+            for (int i = -2; i <= 2; i++)
             {
-                float angle=Aim+i*.275f;
+                float angle = Aim + i * .275f;
                 float length = 106 * burst;
                 AbsoluteArt.Draw("Particles/SpearA", at + angle.ToRotationVector2() * (length * .5f),
-                    new(14 * burst, length), angle+MathHelper.PiOver2, AbsoluteArt.Ivory, burst*(1-AbsoluteArt.Ramp(Age,20,27)));
+                    new(14 * burst, length), angle + MathHelper.PiOver2, AbsoluteArt.Ivory, burst * (1 - AbsoluteArt.Ramp(Age, 20, 27)));
             }
         }
         return false;
