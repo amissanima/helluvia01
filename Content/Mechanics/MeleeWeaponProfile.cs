@@ -188,15 +188,21 @@ public sealed record MeleeStroke(float? Ready = null, float? Drawn = null, float
     bool SecondaryNoGravity = false
 );
 public sealed record LaunchEffectProfile(
-    float PunchStrength = 0f,            // Сила тряски камеры (0 = без тряски)
-    int PunchFrames = 10,                // Длительность тряски в тиках
-    float FlashScale = 0f,               // Размер крестовой вспышки на острие (0 = без вспышки)
-    Color? FlashColor = null,            // Ореол вспышки (если null — берётся SheenColor)
-    Color? FlashCoreColor = null,        // Ядро вспышки
-    int? DustType = null,                // Тип искр при вылете снаряда
+    string? FlashTexture = null,
+    float PunchStrength = 0f,
+    int PunchFrames = 10,
+    float FlashOpacity = 1f,
+    float FlashScale = 0f,
+    int FlashDuration = 16,              // Общая длительность жизни креста в тиках
+    Color? FlashColor = null,            // Основной кроваво-красный цвет лучей
+    Color? FlashDarkColor = null,        // Тёмно-бордовый/чёрный оттенок подложки креста
+    Color? FlashCoreColor = null,        // Яркая сердцевина
+    int? DustType = null,
     int DustCount = 14,
     float DustSpeed = 6.5f,
-    float DustScale = 1.4f
+    float DustScale = 1.4f,
+    float TipSparkOpacity = 1f,
+    float TipSparkScale = 1f
 );
     
 }

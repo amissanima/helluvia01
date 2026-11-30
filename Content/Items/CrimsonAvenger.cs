@@ -67,11 +67,17 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         ),
 
         LaunchEffect = new(
-            PunchStrength: 3.2f,
+            FlashOpacity: 0.15f,
+            TipSparkOpacity: 0.95f,
+            PunchStrength: 3.4f,
             PunchFrames: 10,
-            FlashScale: 1.0f,
-            FlashColor: new Color(220, 20, 45),
-            FlashCoreColor: new Color(255, 190, 200),
+            FlashScale: 4.25f,
+            TipSparkScale: 3.4f,                     // Возвращает прошлую искру на кончике самого топора
+            FlashTexture: null,      // Своя текстура креста (или null, чтобы взять ChargeTexture)
+            FlashDuration: 18,
+            FlashDarkColor: new Color(35, 3, 8),
+            FlashColor: new Color(195, 14, 34),
+            FlashCoreColor: new Color(255, 145, 160),
             DustType: DustID.CrimsonTorch,
             DustCount: 16,
             DustSpeed: 6.5f,
@@ -93,6 +99,7 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             HitSparks: 4,
             CriticalSparks: 7
         ),
+  
         Aura = BladeParticles.Aura,
         Hit = p => BladeParticles.Hit(p, false),
         Critical = p => BladeParticles.Hit(p, true),
