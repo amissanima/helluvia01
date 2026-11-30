@@ -103,13 +103,14 @@ public sealed class AbsoluteAfterstroke : ModProjectile
             AbsoluteArt.Draw("Throne/Effects/BeamColumn", mid, new(78, height), 0, AbsoluteArt.Ivory,
                 .82f * Light, source: new Rectangle(66, 79, 61, 96), emission: true);
             AbsoluteArt.Glow(floor, new(108, 25), 0, .85f * Light);
+            AbsoluteArt.Lightning(floor, -Vector2.UnitY, height, 41, Age * .38f, Light);
         }
         else
         {
             float open = AbsoluteArt.Ramp(Age, 1, 8);
             Vector2 size = new(48 + 177 * open, 5 + 145 * open);
             float tilt = MathF.Atan2(size.Y, size.X) + .07f;
-            AbsoluteArt.Glow(at, size * 1.4f, Aim, Light);
+            AbsoluteArt.Glow(at, size * 1.25f, Aim, Light * .68f);
             AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt, AbsoluteArt.Ivory, .76f * Light);
             for (int i = -1; i <= 1; i++)
             {
@@ -118,6 +119,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
                 float angle = ray.ToRotation();
                 AbsoluteArt.Glow(mid, new(RayLength * 1.08f, 34), angle, .8f * Light);
                 AbsoluteArt.Laser(at, ray, RayLength, Light);
+                AbsoluteArt.Lightning(at, ray, RayLength, 10, Age * .42f + i * 2, Light);
             }
         }
         return false;

@@ -31,14 +31,33 @@ internal static class AbsoluteArt
     internal static void Laser(Vector2 origin, Vector2 direction, float length, float opacity)
     {
         if (length <= 0 || opacity <= 0) return;
-        // This soft, white spot tapers in both axes, including at the end of the ray.
-        var spot = EffectDrawing.SoftSpot;
-        Vector2 center = origin + direction * (length * .5f) - Main.screenPosition;
+        var spot = EffectDrawing.TaperedRay;
+        Vector2 center = origin - Main.screenPosition;
+        Vector2 root = new(0, spot.Height * .5f);
         float angle = direction.ToRotation();
         Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Ivory, .75f * opacity),
-            angle, spot.Size() * .5f, new Vector2(length, 27) / spot.Size(), SpriteEffects.None);
+            angle, root, new Vector2(length, 27) / spot.Size(), SpriteEffects.None);
         Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Color.White, opacity),
-            angle, spot.Size() * .5f, new Vector2(length, 8) / spot.Size(), SpriteEffects.None);
+            angle, root, new Vector2(length, 8) / spot.Size(), SpriteEffects.None);
+    }
+
+    internal static void Lightning(Vector2 origin, Vector2 direction, float length, float radius, float phase, float opacity)
+    {
+        if (opacity <= .01f || length < 2) return;
+        Vector2 normal = new(-direction.Y, direction.X);
+        int steps = Math.Clamp((int)(length / 16), 4, 80);
+        Vector2 previous = origin;
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            float coil = MathF.Sin(t * 21 + phase) + .27f * MathF.Sin(i * 13.7f + MathF.Floor(phase * 2));
+            Vector2 next = origin + direction * (length * t) + normal * (radius * coil * MathF.Sin(MathHelper.Pi * t));
+            Vector2 segment = next - previous;
+            Main.EntitySpriteDraw(Terraria.GameContent.TextureAssets.MagicPixel.Value, previous - Main.screenPosition,
+                new Rectangle(0, 0, 1, 1), EffectDrawing.Emission(Color.White, opacity), segment.ToRotation(),
+                new Vector2(0, .5f), new Vector2(segment.Length() + 1, 1.8f), SpriteEffects.None);
+            previous = next;
+        }
     }
 
     internal static void Draw(string sprite, Vector2 world, Vector2 size, float rotation, Color tint,

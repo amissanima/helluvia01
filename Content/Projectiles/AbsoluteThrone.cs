@@ -66,6 +66,12 @@ public sealed class AbsoluteThrone : ModProjectile
         }
         if (!Main.dedServ && Age >= 108 && Age < 150)
             Lighting.AddLight(Projectile.Center - Vector2.UnitY*30, 1.4f,.97f,.64f);
+        if (!Main.dedServ && Age >= 124 && Age <= 160 && Age % 3 == 1)
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = -MathHelper.PiOver2 + Main.rand.NextFloat(-1.24f, 1.24f);
+                BladeParticles.SwingFeather(Ground, angle.ToRotationVector2() * Main.rand.NextFloat(3, 8), i);
+            }
     }
     public override void OnKill(int timeLeft)
     {
@@ -141,12 +147,24 @@ public sealed class AbsoluteThrone : ModProjectile
                 Color.White,beam,source:new Rectangle(66,79,61,99));
             float impact = beam * AbsoluteArt.Ramp(t, 108, 114);
             Vector2 contact = floor - Vector2.UnitY * 3;
-            for (int i = -2; i <= 2; i++)
+            float flash = impact * (1 - AbsoluteArt.Ramp(t, 125, 145));
+            for (int i = -3; i <= 3; i++)
             {
                 float phase = (t - 108) * .16f + i * 2.1f;
-                float angle = -MathHelper.PiOver2 + i * .48f + .05f * MathF.Sin(phase);
-                float length = (49 + 9 * MathF.Sin(phase)) * flare;
-                AbsoluteArt.Laser(contact, angle.ToRotationVector2(), length, impact * .85f);
+                float angle = -MathHelper.PiOver2 + i * .43f;
+                float length = Main.screenHeight / Main.GameViewMatrix.Zoom.Y * (.49f + .045f * MathF.Sin(phase)) * flare;
+                AbsoluteArt.Laser(contact, angle.ToRotationVector2(), length, flash);
+            }
+            for (int i = 0; i < 28; i++)
+            {
+                float angle = i * 2.4f + t * .009f;
+                Vector2 orbit = i % 2 == 0
+                    ? new Vector2(MathF.Cos(angle) * (105 + i * 3), -Math.Abs(MathF.Sin(angle)) * 110)
+                    : new Vector2(MathF.Cos(angle) * 96, -height * (i / 28f));
+                Vector2 point = contact + orbit;
+                float pulse = .5f + .5f * MathF.Sin(t * .13f + i);
+                AbsoluteArt.Draw(i % 3 == 0 ? "Particles/Star" : AbsoluteArt.Eyes[(int)(5 * pulse)],
+                    point, i % 3 == 0 ? new Vector2(25) : new Vector2(37, 24), 0, AbsoluteArt.Ivory, impact);
             }
             AbsoluteArt.Glow(contact, new Vector2(224, 56) * flare, 0, impact, tint: AbsoluteArt.Ivory);
             AbsoluteArt.Glow(contact, new Vector2(96, 24) * flare, 0, impact, tint: Color.White);

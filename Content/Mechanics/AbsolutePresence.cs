@@ -28,6 +28,14 @@ public sealed class AbsolutePresence : ModPlayer
         poseTicks = window + 14;
     }
     internal static bool Held(Player p) => p.active && !p.dead && !p.invis && p.HeldItem.ModItem is Absolute;
+    public override void OnHitNPCWithProj(Projectile proj, NPC target, NPC.HitInfo hit, int damageDone)
+    {
+        if (Player.whoAmI != Main.myPlayer || target.life > 0 || target.friendly || target.lifeMax <= 1 ||
+            proj.ModProjectile is not (AbsoluteSwing or AbsoluteAfterstroke or AbsoluteThrone or AbsoluteShard or AbsoluteDeathBurst)) return;
+        Projectile.NewProjectile(proj.GetSource_FromThis(), target.Center, Vector2.Zero,
+            ModContent.ProjectileType<AbsoluteDeathBurst>(), Math.Max(1, proj.damage / 2), 2,
+            Player.whoAmI, Main.rand.NextFloat(MathHelper.TwoPi));
+    }
     public override void PostUpdate()
     {
         if (!Held(Player)) { Still = poseTicks = 0; Wings = 0; return; }
