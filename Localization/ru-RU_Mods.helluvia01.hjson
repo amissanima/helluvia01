@@ -59,6 +59,11 @@ Items: {
 		// DisplayName: Spas12
 		// Tooltip: ""
 	}
+
+	CrimsonAvenger: {
+		// DisplayName: Crimson Avenger
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -132,4 +137,6 @@ Projectiles: {
 	// gunflash01.DisplayName: gunflash01
 	// WhiteCrossProjectile.DisplayName: White Cross Projectile
 	// LowCalBullet.DisplayName: Low Cal Bullet
+	// CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
+	// CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
 }

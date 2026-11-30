@@ -93,20 +93,25 @@ public sealed class BladeBloom : ModProjectile
         float unfurl = 1f - (1f - opening) * (1f - opening);
         float decay = MathHelper.Clamp((Age - 8f) / System.Math.Max(1f, Duration - 8f), 0f, 1f);
         float opacity = (1f - decay * decay) * MathHelper.Lerp(.28f, .92f, unfurl);
-        float scale = (24f + 83f * unfurl + 22f * decay) / bloom.Width;
+        float sizeMult = Style?.Scale ?? 1f;
+        float scale = ((24f + 83f * unfurl + 22f * decay) / bloom.Width) * sizeMult;
         float twist = MathHelper.Lerp(-.27f, .03f, unfurl) + .14f * decay + Projectile.ai[1] * .12f;
 
-        Main.EntitySpriteDraw(bloom, center, null, new Color(255, 142, 205, 0) * (.28f * opacity),
+        Color glowColor = Style?.GlowTint is Color gt ? gt with { A = 0 } : new Color(255, 142, 205, 0);
+        Color mainColor = Style?.Tint ?? Color.White;
+
+        Main.EntitySpriteDraw(bloom, center, null, glowColor * (.28f * opacity),
             twist - .08f, origin, scale * 1.08f, SpriteEffects.None);
-        Main.EntitySpriteDraw(bloom, center, null, Color.White * opacity, twist, origin,
+        Main.EntitySpriteDraw(bloom, center, null, mainColor * opacity, twist, origin,
             scale, SpriteEffects.None);
 
         float flash = MathHelper.Clamp(1f - Age / 10f, 0f, 1f);
         if (flash > 0f && Style?.Spark is string sparkPath)
         {
             Texture2D glint = EffectDrawing.Texture(sparkPath).Value;
-            Main.EntitySpriteDraw(glint, center, null, new Color(255, 229, 196, 0) * flash,
-                twist + .1f, glint.Size() * .5f, (18f + 36f * flash) / glint.Width, SpriteEffects.None);
+            Color sparkColor = Style?.GlowTint is Color st ? st with { A = 0 } : new Color(255, 229, 196, 0);
+            Main.EntitySpriteDraw(glint, center, null, sparkColor * flash,
+                twist + .1f, glint.Size() * .5f, ((18f + 36f * flash) / glint.Width) * sizeMult, SpriteEffects.None);
         }
         return false;
     }

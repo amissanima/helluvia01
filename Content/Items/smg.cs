@@ -12,7 +12,7 @@ namespace helluvia01.Content.Items
 {
     public sealed class Smg : CustomFireGun
     {
-        public override string Texture => "helluvia01/Content/Items/smg";
+        public override string Texture => "helluvia01/Content/Items/Smg";
 
         public static readonly Vector2 GripPixel = new(45, 21);
         public static readonly Vector2 MuzzleFromGrip = new(44, -8);
