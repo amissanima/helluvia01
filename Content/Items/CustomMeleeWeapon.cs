@@ -1,3 +1,4 @@
+#nullable enable
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
@@ -5,14 +6,18 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Projectiles;
+using helluvia01.Content.UI;
 
 namespace helluvia01.Content.Items;
 
-public abstract class CustomMeleeWeapon : ModItem
+public abstract class CustomMeleeWeapon : ModItem, ICustomTooltipItem
 {
     public abstract MeleeWeaponProfile Profile { get; }
+    TooltipProfile? ICustomTooltipItem.Tooltip => Profile?.Tooltip;
     protected virtual int SwingType => ModContent.ProjectileType<BladeSwing>();
     public override string Texture => Profile.Texture ?? base.Texture;
+    
+
 
     public override void SetStaticDefaults() =>
         ItemID.Sets.ItemsThatAllowRepeatedRightClick[Type] = Profile.Alternate != null;

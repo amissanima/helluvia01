@@ -7,15 +7,34 @@ using Terraria.ModLoader;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
+using Terraria.Audio;
+using System.Collections.Generic;
 
 namespace helluvia01.Content.Items;
 
 public sealed class CrimsonAvenger : CustomMeleeWeapon
 {
+
     private const string Art = "helluvia01/Content/Assets/CrimsonAvenger/";
+
+    
 
     public override MeleeWeaponProfile Profile { get; } = new()
     {
+        Tooltip = new(
+            PrimaryColor: new Color(215, 20, 44),    // Насыщенный кроваво-красный перелив
+            DarkColor: new Color(115, 8, 22),       // Глубокий черно-бордовый оттенок в тени волны
+            HighlightColor: new Color(255, 115, 135), // Яркий алый блик по буквам и ромбу разделителя
+            AuraColor: new Color(220, 18, 42),      // Пульсирующее багровое свечение позади названия
+            OutlineColor: new Color(22, 2, 6),      // Тёмная обводка букв для контраста
+            WaveSpeed: 4.8f,
+            BobAmplitude: 0.8f,
+            EmberCount: 12,                          // 6 парящих алых искр над названием
+            ShowDivider: true,                      // Градиентная линия с ромбом сразу после цитаты
+            DividerWidth: 520f,                     // Ширина разделителя под длинные строки описания
+            AbilityMarker: "❖"                      // Мягкая подсветка строк способностей
+        ),
+
         Texture = Art + "CrimsonAvenger",
         ItemSize = new(140, 104), // Подставь размер PNG самого топора
         Rarity = ItemRarityID.Red,
@@ -28,11 +47,11 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
 
         // Подгони Grip (пиксель рукояти на PNG) и Length (длина от рукояти до лезвия) под свой спрайт
         // Навершие в левом верхнем углу (24, 22), лезвие в правом нижнем -> положительный TipAngle
-       Grip = new(40, 70),
+        Grip = new(40, 70),
         TipAngle = 0.58f,
         Length = 114f,
         Scale = 1.1f,
-
+        BladeGlowTexture = Art + "CrimsonAvengerGlow",
         Arcs = new BladeArc[]
         {
             // Широкий тёмно-бордовый фоновый шлейф с небольшим отставанием
@@ -54,9 +73,21 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
                 Texture: "helluvia01/Content/Assets/Sakura/SlashMain",
                 Top: new(93, 3), Bottom: new(8, 108), Depth: 137,
                 Lag: 0f, Radius: 1.04f, Opacity: 0.95f,
-                Tint: new Color(255, 185, 195, 220), Emission: true
+                Tint: new Color(210, 22, 52, 220), Emission: true
             )
         },
+
+        Awakening = new(
+            HitsRequired: 8,
+            DecayDelayTicks: 240,
+            BladeDarkColor: new Color(40, 2, 8),
+            BladeGlowColor: new Color(225, 18, 42),
+            BladeGlowIntensity: 7.85f,
+            AwakenSound: SoundID.Item74 with { Pitch = -0.35f, Volume = 0.75f },
+            PlayerAfterimageCount: 15,
+            PlayerAfterimageColor: new Color(180, 15, 35),
+            PlayerAfterimageOpacity: 0.48f
+        ),
 
         SwingDust = new(
             PrimaryDustType: DustID.CrimsonTorch,
@@ -65,12 +96,19 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             Scale: 1.3f,
             TangentialSpeed: 4.2f
         ),
+        SwingSound = new SoundStyle(Art + "CrimsonSwing")
+        {
+            Volume = 0.45f,          // Громкость (0.0f .. 1.0f+)
+            Pitch = -0.1f,          // Базовая высота тона (отрицательная делает звук тяжелее и ниже)
+            PitchVariance = 0.18f,  // Случайный разброс тона при каждом взмахе, чтобы звук не приедался
+            MaxInstances = 4        // Сколько копий звука могут играть одновременно (важно для быстрого вихря ПКМ)
+        },
 
         LaunchEffect = new(
-            FlashOpacity: 0.15f,
+            FlashOpacity: 0.17f,
             TipSparkOpacity: 0.95f,
             PunchStrength: 3.4f,
-            PunchFrames: 10,
+            PunchFrames: 26,
             FlashScale: 4.25f,
             TipSparkScale: 3.4f,                     // Возвращает прошлую искру на кончике самого топора
             FlashTexture: null,      // Своя текстура креста (или null, чтобы взять ChargeTexture)
@@ -83,20 +121,21 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             DustSpeed: 6.5f,
             DustScale: 1.45f
         ),
+       
 
         Particles = new(
-            Texture: Art + "Star",
+            Texture: Art + "CrimsonStar",
             SmallPetal: Art + "Star",
-            LargePetal: Art + "Star",
+            LargePetal: Art + "CrimsonStar8",
             Tint: new Color(235, 30, 50),
             Scale: 1.15f,
-            SwingCount: 46,        // Плотность искр вдоль дуги при взмахе
-            AuraCount: 28,
-            AuraRadius: 30f,
-            LaunchCount: 18,       // Выброс частиц в момент запуска BladeCrescent
-            DefeatCount: 45,
+            SwingCount: 6,        // Плотность искр вдоль дуги при взмахе
+            AuraCount: 38,
+            AuraRadius: 160f,
+            LaunchCount: 5,       // Выброс частиц в момент запуска BladeCrescent
+            DefeatCount: 5,
             CriticalBurst: 14,
-            HitSparks: 4,
+            HitSparks: 14,
             CriticalSparks: 7
         ),
   
@@ -108,18 +147,48 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         BroadcastHits = true,
 
         // На каждом ударе задан ActionTime — в этот момент вылетает прожектайл из Crescent
-        Combo = new MeleeStroke[]
+       Combo = new MeleeStroke[]
         {
-            new(Ready: -1.2f, Drawn: -1.85f, Follow: 1.35f, Rest: 1.05f, WindupEnd: .28f, CutEnd: .66f, ActionTime: .46f),
-            new(Ready: 1.05f, Drawn: 1.55f, Follow: -1.45f, Rest: -1.15f, WindupEnd: .28f, CutEnd: .64f, ActionTime: .45f),
-            new(Ready: -1.15f, Drawn: -2.05f, Follow: 1.55f, Rest: .90f, WindupEnd: .32f, CutEnd: .70f, ActionTime: .48f)
+            // 1. Тяжёлый диагональный удар сверху вниз
+            new(
+                Ready: -1.15f, Drawn: -2.05f, Follow: 1.35f, Rest: 1.05f,
+                WindupEnd: .30f, CutEnd: .72f, ActionTime: .50f,
+                Curve: SwingCurve.HeavyAxe
+            ),
+
+            // 2. Горизонтальный разворотный вихрь наотмашь в 2.5D-перспективе
+            new(
+                Ready: 1.25f, Drawn: 2.35f, Follow: -2.15f, Rest: -1.35f,
+                WindupEnd: .26f, CutEnd: .72f, ActionTime: .48f,
+                Curve: SwingCurve.HeavyAxe,
+                PerspectiveTilt: 0.52f
+            ),
+
+            // 3. Финишер: полный 360°-прокрут за спиной и вертикальный разруб
+            new(
+                Ready: -1.35f, Drawn: -2.25f, Follow: 1.65f, Rest: .95f,
+                WindupEnd: .38f, CutEnd: .76f, ActionTime: .56f,
+                Curve: SwingCurve.HeavyAxe,
+                FullSpinTurns: 1.0f
+            )
         },
+        HeavySwing = new(
+        AfterimageCount: 9,
+        AfterimageStep: 0.028f,
+        AfterimageColor: new Color(85, 6, 16),
+        AfterimageOpacity: 0.55f,
+        WindupGlow: true,
+        WindupColor: new Color(220, 18, 42),
+        HitstopTicks: 9,
+        HitstopShake: 5.8f
+        ),
 
         // Включает поддержку ПКМ в CustomMeleeWeapon
         Alternate = new(ContactDamage: false),
 
         // Настройка прожектайла как у Terra Blade (подставь путь к своей текстуре в Texture)
        Crescent = new(
+        
         Speed: 1f,                    // Стартовая скорость (медленный вылет)
         ForwardAcceleration: 0.78f,   // Плавный разгон вперёд
         Lifetime: 53,                 // Пролетает ~1350 px (~75–80% широкого экрана)
@@ -136,19 +205,31 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         ),
         
         TileCollision: true,
-        BloomOnHit: true,
+        BloomOnHit: false,
         BloomOnTile: true,
         BloomDamage: 0.6f,
+
+        DeathFlash: new(
+            Texture: Art + "CrimsonStar",                 // Или Art + "CrimsonCross" — любая текстура из папки оружия
+            Scale: 2.85f,                          // Регулирует итоговый размер вспышки
+            Opacity: 0.92f,                        // Регулирует прозрачность
+            Duration: 21,                          // Скорость раскрытия и затухания
+            DarkColor: new Color(35, 3, 8),        // Тёмный контрастный контур
+            Color: new Color(205, 16, 38),         // Насыщенный кроваво-красный цвет
+            CoreColor: new Color(255, 190, 200),   // Светлая сердцевина
+            RotationSpeed: 0.02f,                  // Лёгкое вращение при затухании (0f — неподвижно)
+            InheritProjectileAngle: true
+        ),
         Bloom: new(
-            Radius: 65,
-            Lifetime: 30,
-            Texture: Art + "CrimsonBloom", // <-- Твоя текстура взрыва/вспышки
-            Spark: Art + "Star",           // <-- Звезда в центре вспышки (можно убрать, если не нужна)
+            Radius: 55,
+            Lifetime: 20,
+            Texture: Art + "CrimsonStar", // <-- Твоя текстура взрыва/вспышки
+            Spark: Art + "CrimsonStar8",           // <-- Звезда в центре вспышки (можно убрать, если не нужна)
             Sound: SoundID.Item14,
             Light: new(0.95f, 0.15f, 0.22f),
             Tint: Color.White,
             GlowTint: new Color(255, 185, 195),
-            Scale: 1.25f
+            Scale: 0.75f
         ),
 
         FlightDust: new(
@@ -158,7 +239,18 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             VelocityInherit: -0.23f,    // Лёгкий срыв назад относительно полёта клинка
             ReverseFlow: true,          // Вектор обтекания направлен назад и в стороны от дуги
             SpreadSpeed: 5.8f,          // Сильный разлёт по бокам — формирует широкий угол V
-            NoGravity: true             // Симметричные верхний и нижний «усы» без провисания вниз
+            NoGravity: true      
+                   // Симметричные верхний и нижний «усы» без провисания вниз
+        ),
+        ImpactSlash: new(
+            Texture: Art + "ImpactSlash",
+            Length: 195f,
+            Width: 48f,
+            Duration: 26,
+            AngleJitter: 0.45f,
+            DarkColor: new Color(26, 2, 7),
+            Color: new Color(210, 18, 40),
+            CoreColor: new Color(255, 180, 190)
         ),
 
         Texture: Art + "CrimsonSlash",
@@ -180,8 +272,8 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         FadeOutTicks: 12,              // Быстро сжимается и гаснет в конце пути
         TrailStartColor: new Color(210, 25, 45, 210), // Начало шлейфа — насыщенный красный
         TrailEndColor: new Color(15, 4, 8, 180),      // Хвост шлейфа — тёмно-чёрный
-        EndParticle: Art + "Star",    // Спавнит звезду при исчезновении
-        EndParticleCount: 10,
+        EndParticle: Art + "CrimsonParticle",    // Спавнит звезду при исчезновении
+        EndParticleCount: 30,
         EndParticleLifetime: 22f,
 
         EdgeTrailTexture: "helluvia01/Content/Particles/ShotgunTrailGradient",
@@ -190,7 +282,7 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         EdgeTrailWidth: 15f,
         EdgeTrailLength: 25,
 
-        EdgeSparkTexture: Art + "Star",
+        EdgeSparkTexture: Art + "CrimsonStar",
         EdgeSparkColor: new Color(190, 12, 32),      // Насыщенный тёмно-красный ореол лучей
         EdgeSparkCoreColor: new Color(255, 165, 175), // Яркая сердцевина звёзд
         EdgeSparkFadeInTicks: 23f,             // Начинает разгораться со второй половины полёта
@@ -213,10 +305,9 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             ColorAt = static (t, _) => Color.Lerp(new Color(255, 90, 100, 220), new Color(140, 15, 30, 0), t)
         },
 
-        SwingSound = SoundID.Item1,
         BladeLight = new(0.75f, 0.12f, 0.18f),
         SheenColor = new Color(255, 110, 120),
-        ChargeTexture = Art + "Star"
+        ChargeTexture = Art + "CrimsonStar"
     };
 
     public override void SetDefaults()
@@ -225,9 +316,16 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         Item.channel = true;
     }
 
-    public override bool CanUseItem(Player player) =>
-        base.CanUseItem(player) &&
-        player.ownedProjectileCounts[ModContent.ProjectileType<CrimsonAvengerSpin>()] == 0;
+    public override bool CanUseItem(Player player)
+    {
+        if (!base.CanUseItem(player) || player.ownedProjectileCounts[ModContent.ProjectileType<CrimsonAvengerSpin>()] > 0)
+            return false;
+
+        if (player.altFunctionUse == 2 && !player.GetModPlayer<MeleeComboPlayer>().CanStartSpin)
+            return false;
+
+        return true;
+    }
 
     public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position,
         Vector2 velocity, int type, int damage, float knockback)

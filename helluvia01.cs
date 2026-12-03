@@ -25,6 +25,9 @@ namespace helluvia01
                 MeleeHitEffects.Receive(kind, reader, whoAmI);
             else
                 ShotPackets.Receive(kind, reader, whoAmI);
+
+            if (DeadeyeNetHandler.HandlePacket(reader))
+                 return;
         }
     }
 

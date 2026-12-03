@@ -134,12 +134,37 @@ public sealed class BladeCrescent : ModProjectile
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
-    {
-    MeleeHitEffects.OnHit(Projectile, target, hit, (int)Projectile.ai[2]);
+{
+    int itemType = (int)Projectile.ai[2];
+    MeleeHitEffects.OnHit(Projectile, target, hit, itemType);
     Vector2 contact = Vector2.Clamp(Projectile.Center, target.Hitbox.TopLeft(), target.Hitbox.BottomRight());
+
     if (Shot?.BloomOnHit == true)
         SpawnBloom(contact, target.whoAmI + 1);
+
+    if (Shot?.ImpactSlash is { } slash && Projectile.owner == Main.myPlayer)
+    {
+        float targetSpan = Math.Max(target.width, target.height) * 0.65f;
+        float finalLength = slash.Length + targetSpan;
+        float angle = Projectile.velocity.SafeNormalize(Vector2.UnitX).ToRotation()
+            + Main.rand.NextFloat(-slash.AngleJitter, slash.AngleJitter);
+
+        int slashIdx = Projectile.NewProjectile(
+            Projectile.GetSource_OnHit(target),
+            target.Center,
+            Vector2.Zero,
+            ModContent.ProjectileType<CrescentImpactSlash>(),
+            0, 0f, Projectile.owner,
+            ai0: itemType,
+            ai1: target.whoAmI,
+            ai2: finalLength
+        );
+
+        if (slashIdx >= 0 && slashIdx < Main.maxProjectiles)
+            Main.projectile[slashIdx].rotation = angle;
     }
+}
+    
 
     public override bool OnTileCollide(Vector2 oldVelocity)
     {
@@ -166,6 +191,22 @@ public sealed class BladeCrescent : ModProjectile
     {
         if (Main.dedServ || timeLeft > 0)
             return;
+            if (Projectile.owner == Main.myPlayer && Profile?.Crescent?.DeathFlash is { } deathFlash)
+{
+            float rot = deathFlash.InheritProjectileAngle ? Projectile.rotation : 0f;
+            int idx = Projectile.NewProjectile(
+                Projectile.GetSource_Death(),
+                Projectile.Center,
+                Vector2.Zero,
+                ModContent.ProjectileType<CrescentEndFlash>(),
+                0,
+                0f,
+                Projectile.owner,
+                ai0: (int)Projectile.ai[2]
+            );
+            if (idx >= 0 && idx < Main.maxProjectiles)
+                Main.projectile[idx].rotation = rot;
+        }
 
         int count = Math.Max(0, Shot?.EndParticleCount ?? 5);
         if (count == 0)

@@ -61,7 +61,20 @@ Items: {
 	}
 
 	CrimsonAvenger: {
-		// DisplayName: Crimson Avenger
+		DisplayName: Багровый Мститель
+		Tooltip:
+			'''
+			[c/C92A42:«Жажда проклятой стали утоляется лишь алой рекой»]
+			[c/FF2E4C:❖ Жатва Крови:] Рассекайте врагов топором и [c/FF6B81:кровавыми дугами], накапливая до [c/FF8FA3:5] зарядов [c/FFB36B:Пробуждения]
+			[c/FF2E4C:❖ Багровый Вихрь (][c/FF8FA3:ПКМ][c/FF2E4C:):] Закручивает вокруг вас яростный ураган стали и [c/FF6B81:рассекающих полумесяцев]
+			   [c/B8A7AA:• Поглощает] [c/FFB36B:Пробуждение] [c/B8A7AA:для усиления бури, вытягивая] [c/FF3B5C:15% макс. здоровья/сек] [c/8C7B7E:(x2 без зарядов)]
+			   [c/B8A7AA:•] [c/FFB36B:Пробуждение] [c/B8A7AA:не накапливается во время вращения и] [c/FF6B81:перезарядки]
+			[c/FF2E4C:❖ Кровавая Нова:] Отпустите [c/FF8FA3:ПКМ] на пике разгона, чтобы схлопнуть вихрь в [c/FFB36B:сокрушительный багровый взрыв]
+			'''
+	}
+
+	Regulators: {
+		// DisplayName: Regulators
 		// Tooltip: ""
 	}
 }
@@ -139,4 +152,10 @@ Projectiles: {
 	// LowCalBullet.DisplayName: Low Cal Bullet
 	// CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	// CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
+	// CrescentEndFlash.DisplayName: Crescent End Flash
+	// CrescentImpactSlash.DisplayName: Crescent Impact Slash
+	// DeadeyeBullet.DisplayName: Deadeye Bullet
+	// RegulatorBullet.DisplayName: Regulator Bullet
 }
+
+// "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)

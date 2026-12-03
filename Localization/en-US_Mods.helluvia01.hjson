@@ -62,6 +62,19 @@ Items: {
 
 	CrimsonAvenger: {
 		DisplayName: Crimson Avenger
+		Tooltip:
+			'''
+			[c/8A1426:“The thirst of cursed steel is quenched only by a scarlet river”]
+			[c/FF2A4B:❖ Blood Harvest:] Strikes with the axe and blood crescents build stacks of [c/FF6B85:Awakening] (up to 5)
+			[c/FF2A4B:❖ Crimson Vortex (RMB):] Whirl the axe around yourself, unleashing barrages of slicing crescents
+			   [c/B0A2A5:• Consumes Awakening stacks to empower the vortex while draining] [c/FF3355:15% max life/sec] [c/B0A2A5:(doubled without stacks)]
+			   [c/B0A2A5:• Awakening cannot be charged while spinning or on cooldown]
+			[c/FF2A4B:❖ Blood Nova:] Release [c/FF6B85:RMB] after winding up to implode the vortex and detonate a devastating crimson shockwave
+			'''
+	}
+
+	Regulators: {
+		DisplayName: Regulators
 		Tooltip: ""
 	}
 }
@@ -139,4 +152,10 @@ Projectiles: {
 	LowCalBullet.DisplayName: Low Cal Bullet
 	CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
+	CrescentEndFlash.DisplayName: Crescent End Flash
+	CrescentImpactSlash.DisplayName: Crescent Impact Slash
+	DeadeyeBullet.DisplayName: Deadeye Bullet
+	RegulatorBullet.DisplayName: Regulator Bullet
 }
+
+"Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
