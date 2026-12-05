@@ -74,6 +74,8 @@ public sealed class BladeCrescent : ModProjectile
     public override void AI()
     {
         if (Shot == null) { Projectile.Kill(); return; }
+        Texture2D crescentTex = Shot.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+        var geom = GetGeometry(crescentTex, Shot.Texture ?? Name);
         if (!started)
         {
             Projectile.timeLeft = Lifetime;
@@ -103,7 +105,7 @@ public sealed class BladeCrescent : ModProjectile
             BladeParticles.Flight(Projectile.Center, Projectile.velocity);
 
         if (Shot.FlightDust is CrescentDustProfile dust)
-            SpawnFlightDust(dust);
+            SpawnFlightDust(dust, geom);
     }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
@@ -230,8 +232,12 @@ public sealed class BladeCrescent : ModProjectile
 
     public override bool PreDraw(ref Color lightColor)
     {
-        Texture2D crescent = Shot?.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
-        Texture2D ribbon = Shot?.Ribbon is string ribbonPath ? EffectDrawing.Texture(ribbonPath).Value : null;
+        if (Shot == null)
+            return false;
+
+        Texture2D crescent = Shot.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+        var geom = GetGeometry(crescent, Shot.Texture ?? Name);
+        Texture2D ribbon = Shot.Ribbon is string ribbonPath ? EffectDrawing.Texture(ribbonPath).Value : null;
         Vector2 direction = Projectile.rotation.ToRotationVector2();
         Vector2 normal = new(-direction.Y, direction.X);
         Vector2 head = Projectile.Center - Main.screenPosition;
@@ -248,7 +254,7 @@ public sealed class BladeCrescent : ModProjectile
 
         // Кастомный красно-чёрный (или любой двухцветный) прозрачный шлейф за снарядом
         if (Shot?.EdgeTrailColor is Color edgeColor)
-            DrawEdgeTrails(edgeColor, arcScale, opacity, age);
+            DrawEdgeTrails(edgeColor, arcScale, opacity, age, geom);
 
         // Кастомный красно-чёрный (или любой двухцветный) прозрачный шлейф за снарядом
         if (Shot?.TrailStartColor is Color trailStart)
@@ -286,33 +292,33 @@ public sealed class BladeCrescent : ModProjectile
         }
 
         Color mainTint = Shot?.Tint ?? new Color(232, 186, 242);
-        Color glowTint = Shot?.GlowTint ?? new Color(243, 144, 215, 0);
+        Texture2D? glowTex = Shot?.GlowTexture is string glowPath
+            ? EffectDrawing.Texture(glowPath).Value
+            : crescent;
 
-        if (Shot?.GlowTexture is string glowPath)
-        {
-            // 1. Основной слой полумесяца
-            Main.EntitySpriteDraw(crescent, head, null, EffectDrawing.Surface(mainTint, .88f * opacity * (Shot.Opacity ?? 1f)),
-                Projectile.rotation, origin, scale, SpriteEffects.None);
+        var crescentStyle = Shot?.GlowStyle ?? new EffectDrawing.GlowStyleProfile(
+            PrimaryColor: Shot?.GlowTint ?? new Color(243, 144, 215),
+            SecondaryColor: Shot?.EdgeTrailColor ?? default,
+            Intensity: Shot?.GlowIntensity ?? (Shot?.GlowTexture != null ? 1.0f : 0.42f),
+            Spread: 0.35f,
+            BloomOpacity: 0.25f,
+            WorldLight: Shot?.Light
+        );
 
-            // 2. Одиночный статичный слой свечения без шлейфа и без нарезки кадров
-            Texture2D glowTex = EffectDrawing.Texture(glowPath).Value;
-            Vector2 glowOrigin = new(glowTex.Width * .85f, glowTex.Height * .5f);
-            float glowScaleMult = Shot.GlowScale ?? 1f;
-            Vector2 glowScale = new Vector2(46f / glowTex.Width, 49f / glowTex.Height) * arcScale * glowScaleMult;
-            float glowAlpha = (Shot.GlowIntensity ?? 1.0f) * opacity;
-
-            Main.EntitySpriteDraw(glowTex, head, null, EffectDrawing.Emission(glowTint, glowAlpha),
-                Projectile.rotation, glowOrigin, glowScale, SpriteEffects.None);
-        }
-        else
-        {
-            // Стандартная отрисовка для SakuraKatana (когда GlowTexture не задан)
-            Main.EntitySpriteDraw(crescent, head, null, EffectDrawing.Emission(glowTint, .28f * opacity),
-                Projectile.rotation, origin, scale * 1.12f, SpriteEffects.None);
-            Main.EntitySpriteDraw(crescent, head, null, EffectDrawing.Surface(mainTint, .88f * opacity),
-                Projectile.rotation, origin, scale, SpriteEffects.None);
-        }
-
+        EffectDrawing.DrawWithGlow(
+            crescent,
+            glowTex,
+            head,
+            origin,
+            Projectile.rotation,
+            scale,
+            mainTint,
+            crescentStyle,
+            opacity * (Shot?.Opacity ?? 1f),
+            SpriteEffects.None,
+            Projectile.Center
+        );
+        
         if (ribbon != null)
         {
             float length = 38f + 81f * MathHelper.Clamp(age / 6f, 0f, 1f);
@@ -322,58 +328,53 @@ public sealed class BladeCrescent : ModProjectile
         }
         if (Shot?.Shockwave is { Color: Color waveColor } wave)
             DrawShockwave(wave, waveColor, crescent, head, origin, scale, direction, arcScale, opacity, age);
-        if (Shot?.EdgeSparkColor is Color sparkColor)
+        if (Shot?.EdgeSparkTexture is string && Shot.EdgeSparkColor is Color sparkColor)
             DrawEdgeSparks(sparkColor, arcScale, opacity, age);
 
         return false;
     }
-    private void DrawEdgeTrails(Color edgeColor, float arcScale, float opacity, int age)
+    private static readonly Vector2[] _wingPointsBuffer = new Vector2[TrailSamples];
+
+    private void DrawEdgeTrails(Color edgeColor, float arcScale, float opacity, int age, CrescentGeometry geom)
     {
-    string texPath = Shot?.EdgeTrailTexture ?? "helluvia01/Content/Particles/ShotgunTrailGradient";
-    Texture2D trailTex = EffectDrawing.Texture(texPath).Value;
+        int maxSamples = Math.Clamp(Shot?.EdgeTrailLength ?? 18, 3, TrailSamples);
+        float baseWidth = (Shot?.EdgeTrailWidth ?? 6f) * MathF.Min(arcScale * 0.25f, 1.35f);
+        Color endColor = Shot?.TrailEndColor ?? (edgeColor * 0.15f);
 
-    // Смещение концов крыльев полумесяца относительно центра при ArcScale = 1
-    Vector2 tipOffset = (Shot?.EdgeTrailOffset ?? new Vector2(-24f, 18f)) * arcScale;
-    float baseWidth = (Shot?.EdgeTrailWidth ?? 6.5f) * MathF.Min(arcScale, 2.2f);
-    int maxSamples = Math.Clamp(Shot?.EdgeTrailLength ?? 9, 2, TrailSamples);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector2 baseTip = Shot?.EdgeTrailOffset is Vector2 customOffset
+                ? new Vector2(customOffset.X, customOffset.Y * side) * arcScale
+                : (side < 0 ? geom.TopWingTip : geom.BottomWingTip) * arcScale;
 
-    for (int side = -1; side <= 1; side += 2)
-    {
-        Vector2 localTip = new(tipOffset.X, tipOffset.Y * side);
-        Vector2 prevPoint = Projectile.Center + localTip.RotatedBy(Projectile.rotation);
-
-        for (int i = 1; i < maxSamples; i++)
+            int count = 0;
+            for (int i = 0; i < maxSamples; i++)
             {
-                if (age <= i || Projectile.oldPos[i] == Vector2.Zero)
-                    break;
-
-                float t = i / (float)maxSamples;
-                float decay = 1f - t;
-                float scaleAtSample = arcScale * (0.45f + 0.55f * decay);
-                Vector2 sampleTip = new Vector2(tipOffset.X, tipOffset.Y * side) * (scaleAtSample / Math.Max(0.001f, arcScale));
-                Vector2 currentPoint = Projectile.oldPos[i] + Projectile.Size * 0.5f + sampleTip.RotatedBy(Projectile.oldRot[i]);
-
-                Vector2 segment = currentPoint - prevPoint;
-                float length = segment.Length();
-                if (length > 0.5f)
+                Vector2 center;
+                float rot;
+                if (i == 0)
                 {
-                    float alpha = decay * decay * 0.85f * opacity;
-                    float thickness = baseWidth * (0.35f + 0.65f * decay);
-
-                    Main.EntitySpriteDraw(
-                        trailTex,
-                        prevPoint - Main.screenPosition,
-                        null,
-                        EffectDrawing.Emission(edgeColor, alpha),
-                        segment.ToRotation(),
-                        new Vector2(0f, trailTex.Height * 0.5f),
-                        new Vector2((length + 6.5f) / trailTex.Width, thickness / trailTex.Height),
-                        SpriteEffects.None,
-                        0f
-                    );
+                    center = Projectile.Center;
+                    rot = Projectile.rotation;
+                }
+                else
+                {
+                    if (age <= i || Projectile.oldPos[i] == Vector2.Zero)
+                        break;
+                    center = Projectile.oldPos[i] + Projectile.Size * 0.5f;
+                    rot = Projectile.oldRot[i];
                 }
 
-                prevPoint = currentPoint;
+                float t = i / (float)(maxSamples - 1);
+                float decay = 1f - t;
+                float scaleRatio = 0.65f + 0.35f * decay;
+                _wingPointsBuffer[count++] = center + (baseTip * scaleRatio).RotatedBy(rot);
+            }
+
+            if (count >= 2)
+            {
+                var slice = new ArraySegment<Vector2>(_wingPointsBuffer, 0, count);
+                PrimitiveTrailRenderer.DrawGradientTrail(slice, baseWidth, edgeColor, endColor, opacity, headTaper: true);
             }
         }
     }
@@ -388,8 +389,10 @@ public sealed class BladeCrescent : ModProjectile
         if (intensity <= 0.01f)
             return;
 
-        string texPath = Shot?.EdgeSparkTexture ?? Shot?.EndParticle ?? "helluvia01/Content/Assets/CrimsonAvenger/Star";
-        Texture2D starTex = EffectDrawing.Texture(texPath).Value;
+        if (string.IsNullOrEmpty(Shot?.EdgeSparkTexture))
+            return;
+
+        Texture2D starTex = EffectDrawing.Texture(Shot.EdgeSparkTexture).Value;
         Vector2 origin = starTex.Size() * 0.5f;
 
         Color coreColor = Shot?.EdgeSparkCoreColor ?? new Color(255, 235, 240);
@@ -487,50 +490,164 @@ public sealed class BladeCrescent : ModProjectile
         Projectile.rotation, origin, waveScale, SpriteEffects.None);
     }
 
-    private void SpawnFlightDust(CrescentDustProfile cfg)
+    private readonly record struct CrescentGeometry(
+        Vector2 TopWingTip,        // Реальный кончик верхнего крыла при ArcScale = 1
+        Vector2 BottomWingTip,     // Реальный кончик нижнего крыла при ArcScale = 1
+        Vector2[] EdgeSamples,     // Точки вдоль передней кромки (u от -1 до 1) при ArcScale = 1
+        float Depth,               // Глубина изгиба дуги (NoseX - TailX)
+        float HalfSpanY            // Полуразмах по высоте
+    );
+
+    private static readonly System.Collections.Generic.Dictionary<string, CrescentGeometry> GeometryCache = new();
+
+   private static CrescentGeometry GetGeometry(Texture2D tex, string cacheKey)
+    {
+        if (GeometryCache.TryGetValue(cacheKey, out var cached))
+            return cached;
+
+        int w = tex.Width;
+        int h = tex.Height;
+        Color[] pixels = new Color[w * h];
+        tex.GetData(pixels);
+
+        int minX = w, maxX = 0, minY = h, maxY = 0;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (pixels[y * w + x].A > 35)
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        if (maxX <= minX || maxY <= minY)
+        {
+            var fallback = new CrescentGeometry(new Vector2(-18f, -18f), new Vector2(-18f, 18f), new[] { Vector2.Zero }, 14f, 18f);
+            GeometryCache[cacheKey] = fallback;
+            return fallback;
+        }
+
+        float originX = w * 0.85f;
+        float originY = h * 0.5f;
+        float normX = 46f / w;
+        float normY = 49f / h;
+
+        // Точный поиск кончика верхнего (minY) и нижнего (maxY) рога по самым крайним непрозрачным пикселям
+        int band = Math.Max(1, (maxY - minY) / 28);
+        int topX = maxX, botX = maxX;
+        for (int y = minY; y <= Math.Min(maxY, minY + band); y++)
+            for (int x = minX; x <= maxX; x++)
+                if (pixels[y * w + x].A > 50 && x < topX) topX = x;
+
+        for (int y = Math.Max(minY, maxY - band); y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+                if (pixels[y * w + x].A > 50 && x < botX) botX = x;
+
+        // Если крайний пиксель ушёл в оторванную искру, берём самый правый пиксель в верхней/нижней строке дуги
+        int topRightX = minX, botRightX = minX;
+        for (int y = minY; y <= Math.Min(maxY, minY + band); y++)
+            for (int x = minX; x <= maxX; x++)
+                if (pixels[y * w + x].A > 80 && x > topRightX) topRightX = x;
+
+        for (int y = Math.Max(minY, maxY - band); y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+                if (pixels[y * w + x].A > 80 && x > botRightX) botRightX = x;
+
+        Vector2 topWing = new((topRightX - originX) * normX, (minY - originY) * normY);
+        Vector2 botWing = new((botRightX - originX) * normX, (maxY - originY) * normY);
+
+        // Собираем 21 точку строго по передней (правой) режущей кромке
+        const int sampleCount = 21;
+        Vector2[] edgeSamples = new Vector2[sampleCount];
+        float noseX = -999f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = i / (float)(sampleCount - 1);
+            int y = (int)MathHelper.Lerp(minY + 1, maxY - 1, t);
+            int frontX = maxX;
+            for (int x = maxX; x >= minX; x--)
+            {
+                if (pixels[y * w + x].A > 65)
+                {
+                    frontX = x;
+                    break;
+                }
+            }
+            float lx = (frontX - originX) * normX;
+            float ly = (y - originY) * normY;
+            if (lx > noseX) noseX = lx;
+            edgeSamples[i] = new Vector2(lx, ly);
+        }
+
+        float avgTailX = (topWing.X + botWing.X) * 0.5f;
+        float depth = Math.Max(6f, noseX - avgTailX);
+        float halfSpanY = ((maxY - minY) * 0.5f) * normY;
+
+        var result = new CrescentGeometry(topWing, botWing, edgeSamples, depth, halfSpanY);
+        GeometryCache[cacheKey] = result;
+        return result;
+    }
+
+  private void SpawnFlightDust(CrescentDustProfile cfg, CrescentGeometry geom)
     {
         float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
-        if (arcScale <= 0.1f)
+        if (arcScale <= 0.1f || geom.EdgeSamples.Length == 0)
             return;
 
-        // Внешняя передняя кромка лезвия (чуть впереди звёзд, чтобы брызги не проваливались внутрь спрайта)
-        float noseX = 2.0f * arcScale;
-        float tailX = -12.5f * arcScale;
-        float halfSpanY = 19.5f * arcScale;
-
-        // Параметры кривизны для расчёта точной внешней нормали к параболе
-        float depth = noseX - tailX;
+        float depth = geom.Depth * arcScale;
+        float halfSpanY = geom.HalfSpanY * arcScale;
+        float projSpeed = Projectile.velocity.Length();
 
         for (int i = 0; i < cfg.CountPerTick; i++)
         {
-            // Концентрируем чуть больше брызг ближе к носу и плечам дуги (MathF.Sign(r) * MathF.Pow(MathF.Abs(r), 0.75f))
+            // Концентрируем спавн ближе к центру и плечам дуги
             float raw = Main.rand.NextFloat(-1f, 1f);
-            float u = MathF.Sign(raw) * MathF.Pow(MathF.Abs(raw), 0.8f);
+            float u = MathF.Sign(raw) * MathF.Pow(MathF.Abs(raw), 0.78f);
 
-            float localX = MathHelper.Lerp(noseX, tailX, u * u);
-            float localY = u * halfSpanY;
-            Vector2 spawnPos = Projectile.Center + new Vector2(localX, localY).RotatedBy(Projectile.rotation);
+            float samplePosF = (u * 0.5f + 0.5f) * (geom.EdgeSamples.Length - 1);
+            int idx0 = Math.Clamp((int)samplePosF, 0, geom.EdgeSamples.Length - 1);
+            int idx1 = Math.Clamp(idx0 + 1, 0, geom.EdgeSamples.Length - 1);
+            Vector2 localSample = Vector2.Lerp(geom.EdgeSamples[idx0], geom.EdgeSamples[idx1], samplePosF - idx0) * arcScale;
 
-            // Внешняя нормаль к параболе: направлена строго наружу от выпуклой передней грани лезвия
-            // При u = 0 толкает вперёд перед носом, при u != 0 — веером вперёд-вверх и вперёд-вниз
-            Vector2 localNormal = Vector2.Normalize(new Vector2(halfSpanY * 0.75f, 2f * depth * u));
-            Vector2 worldNormal = localNormal.RotatedBy(Projectile.rotation);
+            Vector2 spawnPos = Projectile.Center + localSample.RotatedBy(Projectile.rotation);
 
-            // Скорость брызг: базовое увлечение за волной + мощный отскок наружу по нормали
-            float burstSpeed = Main.rand.NextFloat(cfg.SpreadSpeed * 0.75f, cfg.SpreadSpeed * 1.35f);
+            // 1. Касательная к контуру лезвия, направленная НАЗАД к кончикам рогов (обтекание дуги)
+            // Для параболы x = -depth * u^2, y = halfSpanY * u касательная назад: (-2 * depth * |u|, halfSpanY * sign(u))
+            float signU = u >= 0f ? 1f : -1f;
+            Vector2 tangentBack = new(-2f * depth * MathF.Abs(u), halfSpanY * signU);
+            if (tangentBack.LengthSquared() < 0.001f)
+                tangentBack = new Vector2(-0.2f, signU);
+            tangentBack.Normalize();
+
+            // 2. Внешний отжим от кромки в стороны (чтобы шлейф мягко расширялся, а не схлопывался)
+            Vector2 outward = new Vector2(0.15f, u * 1.15f).SafeNormalize(Vector2.UnitY * signU);
+
+            // Смешиваем касательное обтекание (72%) и мягкий разлет в стороны (28%)
+            Vector2 localFlow = Vector2.Normalize(tangentBack * 0.72f + outward * 0.28f);
+            Vector2 worldFlow = localFlow.RotatedBy(Projectile.rotation);
+
+            // Скорость обтекания частично зависит от скорости полета, чтобы на разгоне клинок сильнее "резал" пыль
+            float slipSpeed = Main.rand.NextFloat(cfg.SpreadSpeed * 0.65f, cfg.SpreadSpeed * 1.2f) + projSpeed * 0.14f;
             Vector2 dustVel = Projectile.velocity * cfg.VelocityInherit
-                + worldNormal * burstSpeed
-                + Main.rand.NextVector2Circular(0.35f, 0.35f);
+                + worldFlow * slipSpeed
+                + Main.rand.NextVector2Circular(0.25f, 0.25f);
 
             Dust d = Dust.NewDustPerfect(
                 spawnPos,
                 cfg.DustType,
                 dustVel,
                 Alpha: 85,
-                Scale: cfg.Scale * Main.rand.NextFloat(0.85f, 1.25f)
+                Scale: cfg.Scale * Main.rand.NextFloat(0.85f, 1.2f)
             );
             d.noGravity = cfg.NoGravity;
-            d.fadeIn = 0.8f;
+            d.fadeIn = 0.75f;
         }
     }
+    /// Рисует чёткую Glow-маску с процедурным мягким ореолом 
+  
 }

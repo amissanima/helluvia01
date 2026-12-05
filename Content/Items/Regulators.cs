@@ -21,7 +21,6 @@ namespace helluvia01.Content.Items
         public static readonly Vector2 GripPixel = new(21, 88);
         public static readonly Vector2 MuzzleFromGrip = new(232, -55);
         public static readonly Vector2 EjectionFromGrip = new(34, -50);
-        string tauntKey = DeadeyeKeybindSystem.TauntSpinKey?.GetAssignedKeys().FirstOrDefault() ?? "F";
         public const int Damage = 68;
         public const float Knockback = 6.5f;
 
@@ -227,6 +226,7 @@ namespace helluvia01.Content.Items
 
         public override void ModifyTooltips(List<TooltipLine> tooltips)
         {
+            string tauntKey = DeadeyeKeybindSystem.TauntSpinKey?.GetAssignedKeys().FirstOrDefault() ?? "F";
             Color bodyColor = new(232, 224, 208);
             Color headerColor = new(255, 210, 85);
             Color riskColor = new(255, 135, 65);

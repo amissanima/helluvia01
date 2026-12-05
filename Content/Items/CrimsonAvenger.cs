@@ -52,6 +52,7 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         Length = 114f,
         Scale = 1.1f,
         BladeGlowTexture = Art + "CrimsonAvengerGlow",
+        BladeGlowStyle = EffectDrawing.GlowPresets.CrimsonBlade,
         Arcs = new BladeArc[]
         {
             // Широкий тёмно-бордовый фоновый шлейф с небольшим отставанием

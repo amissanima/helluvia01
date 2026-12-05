@@ -15,7 +15,6 @@ namespace helluvia01.Content.Mechanics;
 // Omit optional effect groups to disable them. Geometry is in texture pixels, angles in radians.
 public sealed record MeleeWeaponProfile
 {
-
     public float? HitBox { get; init; }
     public string? Texture { get; init; }
     public Point? ItemSize { get; init; }
@@ -56,32 +55,16 @@ public sealed record MeleeWeaponProfile
     public HeavySwingProfile? HeavySwing { get; init; }
     public AwakeningProfile? Awakening { get; init; }
     public TooltipProfile? Tooltip { get; init; }
+
+    public EffectDrawing.GlowStyleProfile? BladeGlowStyle { get; init; }       // Свечение самого клинка в руках
+public EffectDrawing.GlowStyleProfile? SpecialGlowStyle { get; init; }     // Свечение рывков, взрывов, разломов
     
-    // Основной форс пламени (SpawnFlash)
-    public float FlashStretchX { get; init; } = 2.55f;      // Начальное вытягивание пламени вперёд
-    public float FlashStretchY { get; init; } = 0.95f;      // Начальная ширина пламени
-    public float FlashCoreScale { get; init; } = 0.80f;     // Размер внутреннего белого ядра
-    public float FlashIntensity { get; init; } = 1.35f;     // Яркость Additive-пересвета
-    public int FlashLifeTicks { get; init; } = 7;           // Длительность жизни вспышки (в тиках)
-
-    // Звёздный / анаморфный блик (Lens Flare)
-    public bool EnableMuzzleFlare { get; init; } = true;    // Вкл/выкл лучей блика
-    public float FlareCrossLength { get; init; } = 52f;     // Длина поперечной световой иглы (px)
-    public float FlareForwardLength { get; init; } = 68f;   // Длина продольного луча вперёд (px)
-    public float FlareThickness { get; init; } = 5.5f;      // Толщина лучей блика (px)
-
-    // Кольцо ударной волны (Shockwave Ring)
-    public bool EnableMuzzleShockwave { get; init; } = true;// Вкл/выкл кольца
-    public float ShockwaveStartRadius { get; init; } = 14f; // Стартовый радиус кольца (px)
-    public float ShockwaveExpandRadius { get; init; } = 38f;// Насколько кольцо расширяется (px)
-    public float ShockwaveAspectX { get; init; } = 0.38f;   // Сжатие овала в перспективе (0.2 — узкий, 1.0 — круг)
-    public float ShockwaveTravelDistance { get; init; } = 30f;// Сдвиг кольца вперёд от дула (px)
-    public float ShockwaveThickness { get; init; } = 3.6f;  // Толщина линии кольца (px)
-    public int ShockwaveLifeTicks { get; init; } = 8;       // Время жизни кольца и блика (в тиках)
     
     public string? BladeGlowTexture { get; init; } // Текстура свечения лезвия и граней (того же размера, что и спрайт оружия)
+
     internal static MeleeWeaponProfile? For(int type) => type >= Terraria.ID.ItemID.Count && type < ItemLoader.ItemCount
         ? (ItemLoader.GetItem(type) as CustomMeleeWeapon)?.Profile : null;
+
 }
 public sealed record AwakeningProfile(
     int HitsRequired = 5,                // Сколько попаданий нужно для полного пробуждения
@@ -117,6 +100,7 @@ public sealed record ParticleStyle(string? Texture = null, Color? Tint = null, f
     string? SmallPetal = null, string? LargePetal = null, string? Flower = null, string? Spark = null,
     string? CriticalSprite = null, int? SwingCount = null, int? AuraCount = null, float? AuraRadius = null);
 public sealed record CrescentProfile(
+    
     float? Speed = null,
     float? ForwardAcceleration = null,
     Vector2? Acceleration = null,
@@ -166,12 +150,14 @@ public sealed record CrescentProfile(
     float? EdgeSparkFadeInTicks = null,
     float? EdgeSparkScale = null,
     
+    
 
     
     ShockwaveProfile? Shockwave = null,
     CrescentDustProfile? FlightDust = null,
     CrescentDeathFlashProfile? DeathFlash = null,
-    ImpactSlash? ImpactSlash = null
+    ImpactSlash? ImpactSlash = null,
+    EffectDrawing.GlowStyleProfile? GlowStyle = null
 
 
    

@@ -18,8 +18,9 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
     private float launchFlashProgress; // 0 = не активна, > 0 до 1 = идёт анимация
     private Vector2 launchFlashPos;    // Мировая точка, где родился Crescent
     private float launchFlashRot;      // Угол вылета Crescent
-    // Preserve the registered projectile ID used by existing content and scenarios.
     private float tipSparkFlash;
+
+    // Preserve the registered projectile ID used by existing content and scenarios.
     public override string Name => "SakuraSwing";
 
     private Vector2[] tipHistory;
@@ -29,8 +30,9 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
     private float launchFlash;
     private TrailSettings? ActiveTrail => Move.TipTrail ?? Profile.TipTrail;
     public TrailSettings TrailSettings => tipCount >= 2 && ActiveTrail is { } trail
-        ? trail with { Opacity = (trail.Opacity ?? 1f) * tipOpacity } : default;
-    public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
+    ? trail with { Opacity = (trail.Opacity ?? 1f) * tipOpacity } : default;
+public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
+
 
     private void UpdateTipTrail(in TrailSettings trail)
     {
@@ -67,27 +69,28 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
 
     protected override void UpdateEffects()
     {
-    if (ActiveTrail is { } trail)
-        UpdateTipTrail(trail);
+        if (ActiveTrail is { } trail)
+            UpdateTipTrail(trail);
 
-    if (launchFlash > 0f)
-        launchFlash = MathHelper.Clamp(launchFlash - 0.08f, 0f, 1f);
+        if (launchFlash > 0f)
+            launchFlash = MathHelper.Clamp(launchFlash - 0.08f, 0f, 1f);
 
-    using var style = BladeParticles.Use(Profile.Particles);
-    if (Cutting && Profile.Particles != null)
-        EmitSlash();
+        using var style = BladeParticles.Use(Profile.Particles);
+        if (Cutting && Profile.Particles != null)
+            EmitSlash();
 
-    if (!Main.dedServ && Cutting && Profile.SwingDust is { } dustCfg)
-        EmitSwingDust(dustCfg);
+        if (!Main.dedServ && Cutting && Profile.SwingDust is { } dustCfg)
+            EmitSwingDust(dustCfg);
 
-    float light = Casting ? ChargeIntensity() : TrailIntensity(Progress, 0f);
-    if (Profile.BladeLight is Vector3 color)
-        Lighting.AddLight(Projectile.Center + Projectile.rotation.ToRotationVector2() * EdgeLength * .82f,
-            color * light);
-    if (tipSparkFlash > 0f)
-    tipSparkFlash = MathHelper.Clamp(tipSparkFlash - 0.08f, 0f, 1f);
+        float light = Casting ? ChargeIntensity() : TrailIntensity(Progress, 0f);
+        if (Profile.BladeLight is Vector3 color)
+            Lighting.AddLight(Projectile.Center + Projectile.rotation.ToRotationVector2() * EdgeLength * .82f,
+                color * light);
 
-    if (launchFlashProgress > 0f)
+        if (tipSparkFlash > 0f)
+            tipSparkFlash = MathHelper.Clamp(tipSparkFlash - 0.08f, 0f, 1f);
+
+        if (launchFlashProgress > 0f)
         {
             int duration = Math.Max(4, Profile.LaunchEffect?.FlashDuration ?? 16);
             launchFlashProgress += 1f / duration;
@@ -121,23 +124,22 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
     private void EmitSlash()
     {
         const int groups = 10;
-        // Older profiles specify a count per group. SwingCount specifies a budget for the whole cut.
         int perGroup = Math.Clamp(Move.ParticleCount ?? Profile.Particles.SlashCount ?? 1, 0, 60);
         int total = Move.ParticleCount.HasValue ? perGroup * groups :
             Math.Clamp(Profile.Particles.SwingCount ?? perGroup * groups, 0, groups * 60);
         float start = Math.Clamp((PreviousProgress - Move.Start) / (Move.End - Move.Start), 0f, 1f);
         float end = Math.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f);
         for (int i = (int)(start * groups); i < (int)(end * groups); i++)
-            {
-                int count = (i + 1) * total / groups - i * total / groups;
-                if (count == 0) continue;
-                float t = Move.Start + (Move.End - Move.Start) * (i + .5f) / groups;
-                float angle = AngleAt(t);
-                Vector2 blade = angle.ToRotationVector2();
-                Vector2 tangent = new Vector2(-blade.Y, blade.X) * Math.Sign(AngleAt(Move.End) - AngleAt(Move.Start));
-                Vector2 position = HandAt(angle) + blade * (EdgeLength * Main.rand.NextFloat(.56f, 1f));
-                BladeParticles.Slash(position, tangent, count);
-            }
+        {
+            int count = (i + 1) * total / groups - i * total / groups;
+            if (count == 0) continue;
+            float t = Move.Start + (Move.End - Move.Start) * (i + .5f) / groups;
+            float angle = AngleAt(t);
+            Vector2 blade = angle.ToRotationVector2();
+            Vector2 tangent = new Vector2(-blade.Y, blade.X) * Math.Sign(AngleAt(Move.End) - AngleAt(Move.Start));
+            Vector2 position = HandAt(angle) + blade * (EdgeLength * Main.rand.NextFloat(.56f, 1f));
+            BladeParticles.Slash(position, tangent, count);
+        }
     }
 
     protected override void OnAction()
@@ -147,7 +149,6 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
         Vector2 aim = AimAngle.ToRotationVector2();
         Vector2 tip = HandAt(AimAngle) + aim * EdgeLength;
 
-        // Вычисляем точку спавна снаряда заранее, чтобы использовать её и для прожектайла, и для вспышки
         Vector2 origin = Owner.MountedCenter;
         Vector2 halfBox = new(10f);
         if (Collision.CanHitLine(origin, 1, 1, tip - halfBox, 20, 20) &&
@@ -155,11 +156,11 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
             origin = tip;
 
         if (Projectile.owner == Main.myPlayer)
-            {
-                Projectile.NewProjectile(Projectile.GetSource_FromThis(), origin, aim * (shot.Speed ?? 12f),
-                    ModContent.ProjectileType<BladeCrescent>(), (int)MathF.Round(Projectile.damage * (shot.DamageMultiplier ?? 1f)),
-                    Projectile.knockBack, Projectile.owner, ai2: BladeType);
-            }
+        {
+            Projectile.NewProjectile(Projectile.GetSource_FromThis(), origin, aim * (shot.Speed ?? 12f),
+                ModContent.ProjectileType<BladeCrescent>(), (int)MathF.Round(Projectile.damage * (shot.DamageMultiplier ?? 1f)),
+                Projectile.knockBack, Projectile.owner, ai2: BladeType);
+        }
 
         if (!Main.dedServ)
         {
@@ -199,7 +200,6 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
         }
     }
 
-
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
         MeleeHitEffects.OnHit(Projectile, target, hit, BladeType);
@@ -231,8 +231,11 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
 
     protected override void DrawBehindBlade()
     {
+        // 1. Плавный вершинный шлейф кончика лезвия через общий PrimitiveTrailRenderer
+
         if (!(Move.ContactDamage ?? true)) return;
 
+        // 2. Остаточные силуэты тяжёлого замаха
         if (Cutting && Profile.HeavySwing is { AfterimageCount: > 0 } heavy)
         {
             Main.instance.LoadItem(BladeType);
@@ -260,6 +263,7 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
             }
         }
 
+        // 3. Текстурные дуги взмаха
         var arcs = Move.Arcs ?? Profile.Arcs;
         if (arcs == null) return;
 
@@ -287,6 +291,31 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
     protected override void DrawOverBlade()
     {
         Vector2 blade = Projectile.rotation.ToRotationVector2();
+
+        // 0. Унифицированное процедурное свечение Glow-маски клинка при взмахе (через BladeGlowStyle)
+        if (Profile.BladeGlowTexture is string swingGlowPath && Profile.BladeGlowStyle is { } glowStyle)
+        {
+            float swingWindow = Cutting
+                ? MathF.Sin(MathHelper.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f) * MathHelper.Pi)
+                : 0.35f;
+
+            if (swingWindow > 0.01f)
+            {
+                Texture2D glowTex = EffectDrawing.Texture(swingGlowPath).Value;
+                bool flip = Handedness < 0f;
+                Vector2 origin = Profile.Grip ?? new Vector2(0, glowTex.Height);
+                if (flip) origin.Y = glowTex.Height - origin.Y;
+
+                float rot = Projectile.rotation + ((flip ? 1 : -1) * (Profile.TipAngle ?? -MathHelper.PiOver4));
+                SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
+
+                EffectDrawing.DrawGlowOnly(
+                    glowTex, Projectile.Center - Main.screenPosition, origin, rot, BladeScale2D,
+                    glowStyle, swingWindow, fx);
+            }
+        }
+
+        // 1. Блик на острие при прорубании
         if (Cutting && Profile.SheenColor is Color sheen && Profile.ChargeTexture is string glintPath)
         {
             float t = MathHelper.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f);
@@ -299,6 +328,8 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
             Main.EntitySpriteDraw(glint, point, null, EffectDrawing.Surface(new Color(255, 231, 215), .88f * pulse),
                 Projectile.rotation + MathHelper.PiOver2, glint.Size() * .5f, 16f * unit, SpriteEffects.None);
         }
+
+        // 2. Заряд на кончике при замахе
         if (Casting && Profile.ChargeTexture != null)
         {
             float pulse = ChargeIntensity();
@@ -307,8 +338,8 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
                 EffectDrawing.Emission(Profile.SheenColor ?? new Color(255, 225, 202), .8f * pulse), .5f * Progress, spark.Size() * .5f,
                 (5f + 23f * pulse) / spark.Width, SpriteEffects.None);
         }
-        // 1. Искра на кончике лезвия топора при выпуске снаряда 
-        // 1. Искра на кончике лезвия топора при выпуске снаряда
+
+        // 3. Искра на кончике лезвия при выпуске снаряда
         if (tipSparkFlash > 0.01f && Profile.LaunchEffect is { TipSparkScale: > 0f, TipSparkOpacity: > 0f } tipCfg && Profile.ChargeTexture is string tipStarPath)
         {
             Texture2D tipStar = EffectDrawing.Texture(tipStarPath).Value;
@@ -325,22 +356,17 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
             Vector2 originCenter = tipStar.Size() * 0.5f;
             Vector2 mainScale = new(unit * 1.45f, unit * 0.85f);
 
-            // Слой 1: Тёмная контрастная подложка
             Main.EntitySpriteDraw(tipStar, tipPos, null, EffectDrawing.Surface(dark, 0.85f * op),
                 Projectile.rotation, originCenter, mainScale * 1.12f, SpriteEffects.None);
-
-            // Слой 2: Насыщенный алый ореол
             Main.EntitySpriteDraw(tipStar, tipPos, null, EffectDrawing.Emission(halo, 0.95f * op),
                 Projectile.rotation, originCenter, mainScale, SpriteEffects.None);
-
-            // Слой 3: Плотная светлая сердцевина
             Main.EntitySpriteDraw(tipStar, tipPos, null, EffectDrawing.Surface(core, 0.85f * op),
                 Projectile.rotation, originCenter, mainScale * 0.55f, SpriteEffects.None);
             Main.EntitySpriteDraw(tipStar, tipPos, null, EffectDrawing.Emission(Color.White, 0.8f * op),
                 Projectile.rotation, originCenter, mainScale * 0.38f, SpriteEffects.None);
         }
 
-        // 2. Крестообразная вспышка в мировой точке вылета Crescent
+        // 4. Крестообразная вспышка в мировой точке вылета Crescent
         string? crossPath = Profile.LaunchEffect?.FlashTexture ?? Profile.ChargeTexture;
         if (launchFlashProgress > 0f && Profile.LaunchEffect is { FlashScale: > 0f, FlashOpacity: > 0f } launch && crossPath != null)
         {
@@ -367,25 +393,24 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
             Vector2 horizScale = new(rayLength, rayThickness);
             Vector2 vertScale = new(rayThickness, rayLength * 1.15f);
 
-            // 1. Тёмный багрово-чёрный базовый крест
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Surface(darkCrimson, 0.90f * alpha),
                 launchFlashRot, originCenter, horizScale * 1.10f, SpriteEffects.None);
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Surface(darkCrimson, 0.90f * alpha),
                 launchFlashRot, originCenter, vertScale * 1.10f, SpriteEffects.None);
 
-            // 2. Насыщенный кроваво-красный острый крест
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Emission(mainCrimson, 0.95f * alpha),
                 launchFlashRot, originCenter, horizScale, SpriteEffects.None);
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Emission(mainCrimson, 0.95f * alpha),
                 launchFlashRot, originCenter, vertScale, SpriteEffects.None);
 
-            // 3. Острая светло-алая сердцевина
             float coreAlpha = alpha * (1f - fadeT * 0.5f);
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Emission(coreCrimson, 0.85f * coreAlpha),
                 launchFlashRot, originCenter, horizScale * 0.45f, SpriteEffects.None);
             Main.EntitySpriteDraw(cross, drawPos, null, EffectDrawing.Emission(coreCrimson, 0.85f * coreAlpha),
                 launchFlashRot, originCenter, vertScale * 0.45f, SpriteEffects.None);
         }
+
+        // 5. Подсветка клинка в режиме пробуждения (Awakening)
         float awakenCharge = Owner.GetModPlayer<MeleeComboPlayer>().AwakeningCharge;
         if (awakenCharge > 0f && Profile.Awakening is { BladeGlowIntensity: > 0f } awakenCfg)
         {
@@ -407,12 +432,22 @@ public class BladeSwing : MeleeSwingProjectile, ITrailProjectile
                 Color dark = awakenCfg.BladeDarkColor ?? new Color(45, 3, 10);
                 Color glow = awakenCfg.BladeGlowColor ?? new Color(225, 20, 45);
 
-                // Оба слоя используют BladeScale2D, чтобы совпадать при 2.5D-развороте
                 Main.EntitySpriteDraw(glowTex, pos, null, EffectDrawing.Surface(dark, Math.Clamp(0.75f * intensity, 0f, 1f)),
                     rot, origin, BladeScale2D, fx);
 
-                Main.EntitySpriteDraw(glowTex, pos, null, EffectDrawing.Emission(glow, 0.95f * intensity),
-                    rot, origin, BladeScale2D, fx);
+                var awakenStyle = new EffectDrawing.GlowStyleProfile(
+                    PrimaryColor: glow,
+                    SecondaryColor: dark,
+                    Intensity: 0.95f * intensity,
+                    Spread: 0.20f,
+                    BloomOpacity: 0.25f,
+                    WorldLight: glow.ToVector3() * 0.85f,
+                    TightContour: true
+                );
+
+                EffectDrawing.DrawProceduralGlow(
+                    glowTex, pos, origin, rot, BladeScale2D,
+                    awakenStyle, 1f, fx, Projectile.Center);
             }
         }
     }
