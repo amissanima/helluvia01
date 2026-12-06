@@ -13,6 +13,7 @@ public sealed class SakuraKatana : CustomMeleeWeapon
     public override MeleeWeaponProfile Profile { get; } = new()
     {
         Texture = Art + "Blade",
+        BladeGlowStyle = EffectDrawing.GlowPresets.SakuraBlade,
         ItemSize = new(54, 28),
         Rarity = ItemRarityID.Red,
         Value = Terraria.Item.sellPrice(gold: 12),

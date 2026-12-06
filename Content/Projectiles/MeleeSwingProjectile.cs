@@ -17,6 +17,7 @@ public abstract class MeleeSwingProjectile : ModProjectile
     private float ItemScale => Projectile.velocity.Length();
     public override string Texture => "Terraria/Images/Item_1";
     private int age;
+    private int hitstopTimer;
     protected float Progress { get; private set; }
     protected float PreviousProgress { get; private set; }
     protected float AimAngle { get; private set; }
@@ -26,7 +27,25 @@ public abstract class MeleeSwingProjectile : ModProjectile
     protected bool Casting => Profile.Alternate != null && Stroke == Profile.ComboCount;
     protected MeleeStroke Move => Casting ? Profile.Alternate : Profile.Primary(Stroke);
     protected float EdgeLength => (Profile.Length ?? 40f) * Projectile.scale;
+
+    protected Vector2 BladeScale2D
+    {
+        get
+        {
+            float s = Projectile.scale;
+            if (Move.PerspectiveTilt <= 0f)
+                return new Vector2(s, s);
+
+            // В середине удара клинок разворачивается в горизонтальную плоскость (сжимается по Y и чуть вытягивается по X)
+            float cutT = MathHelper.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f);
+            float plane = MathF.Sin(cutT * MathHelper.Pi);
+            float tilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * plane;
+            return new Vector2(s * (1f + tilt * 0.18f), s * (1f - tilt));
+        }
+    }
     protected bool Cutting => Profile != null && (Move.ContactDamage ?? true) && Progress > Move.Start && PreviousProgress < Move.End;
+
+    protected void TriggerHitstop(int ticks) => hitstopTimer = Math.Max(hitstopTimer, ticks);
 
     public override void SetStaticDefaults()
     {
@@ -61,6 +80,20 @@ public abstract class MeleeSwingProjectile : ModProjectile
             (Projectile.owner == Main.myPlayer && player.HeldItem.type != BladeType))
         {
             Projectile.Kill();
+            return;
+        }
+
+        if (hitstopTimer > 0)
+        {
+            hitstopTimer--;
+            Projectile.timeLeft++; // Не даём прожектайлу исчезнуть до завершения анимации
+            player.ChangeDir(Projectile.spriteDirection);
+            Handedness = player.direction * player.gravDir;
+            player.heldProj = Projectile.whoAmI;
+            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, ArmRotation(Projectile.rotation));
+            Projectile.Center = HandAt(Projectile.rotation);
+            if (!Main.dedServ)
+                UpdateEffects();
             return;
         }
 
@@ -158,14 +191,37 @@ public abstract class MeleeSwingProjectile : ModProjectile
         Vector2 origin = Profile.Grip ?? new Vector2(0, texture.Height);
         if (flip)
             origin.Y = texture.Height - origin.Y;
+
+        float baseRot = Projectile.rotation + ((flip ? 1 : -1) * (Profile.TipAngle ?? -MathHelper.PiOver4));
+        SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
+
+        // Лёгкая вибрация от напряжения в верхней точке замаха
+        Vector2 jitter = Vector2.Zero;
+        float windupCharge = 0f;
+        if (Profile.HeavySwing?.WindupGlow == true && Progress < Move.Start)
+        {
+            windupCharge = MathHelper.Clamp(Progress / Move.Start, 0f, 1f);
+            jitter = Main.rand.NextVector2Circular(1.4f * windupCharge, 1.4f * windupCharge);
+        }
+
         Color metal = Color.Lerp(lightColor, Color.White, .34f);
         if (Profile.SheenColor is Color sheen)
         {
             float phase = .5f + .5f * MathF.Sin(Progress * MathHelper.TwoPi + Projectile.rotation);
             metal = Color.Lerp(metal, sheen, .12f + .23f * phase);
         }
-        Main.EntitySpriteDraw(texture, Projectile.Center - Main.screenPosition, null, metal,
-            Projectile.rotation + ((flip ? 1 : -1) * (Profile.TipAngle ?? -MathHelper.PiOver4)), origin, Projectile.scale,
-            flip ? SpriteEffects.FlipVertically : SpriteEffects.None);
+
+        Vector2 drawPos = Projectile.Center - Main.screenPosition + jitter;
+        Vector2 scale2D = BladeScale2D;
+        Main.EntitySpriteDraw(texture, drawPos, null, metal, baseRot, origin, scale2D, fx);
+
+        if (windupCharge > 0.05f)
+        {
+            Color glow = Profile.HeavySwing?.WindupColor ?? new Color(220, 20, 45);
+            float glowAlpha = windupCharge * 0.65f;
+            Main.EntitySpriteDraw(texture, drawPos, null,
+                new Color(glow.R, glow.G, glow.B, 0) * glowAlpha,
+                baseRot, origin, scale2D * (1f + 0.03f * windupCharge), fx);
+        }
     }
 }

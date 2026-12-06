@@ -13,6 +13,7 @@ namespace helluvia01.Content.Projectiles
     {
         protected Player shooter;
         private string shooterName;
+        protected WeaponFireProfile? fireProfile;
 
         protected virtual Color? ImpactSparkColor => null;
 
@@ -21,12 +22,16 @@ namespace helluvia01.Content.Projectiles
 
         public override void OnSpawn(IEntitySource source)
         {
-            if (Main.netMode == NetmodeID.Server &&
-                source is IEntitySource_WithStatsFromItem itemUse &&
-                itemUse.Item.ModItem is ICustomFireWeapon)
+            if (source is IEntitySource_WithStatsFromItem itemUse &&
+                itemUse.Item.ModItem is ICustomFireWeapon weapon)
             {
-                shooter = itemUse.Player;
-                shooterName = shooter.name;
+                fireProfile = weapon.FireProfile;
+
+                if (Main.netMode == NetmodeID.Server)
+                {
+                    shooter = itemUse.Player;
+                    shooterName = shooter.name;
+                }
             }
         }
 
@@ -57,7 +62,13 @@ namespace helluvia01.Content.Projectiles
         public override void OnKill(int timeLeft)
         {
             if (!Main.dedServ && timeLeft > 0)
-                ModContent.GetInstance<ShotVisualSystem>().EmitImpact(Projectile, ImpactSparkColor);
+            {
+                WeaponFireProfile? profile = fireProfile;
+                if (profile == null && Main.player.IndexInRange(Projectile.owner))
+                    profile = (Main.player[Projectile.owner]?.HeldItem?.ModItem as ICustomFireWeapon)?.FireProfile;
+
+                ModContent.GetInstance<ShotVisualSystem>().EmitImpact(Projectile, profile, ImpactSparkColor);
+            }
         }
     }
 }

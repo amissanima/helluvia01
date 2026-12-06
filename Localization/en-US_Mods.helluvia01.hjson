@@ -62,7 +62,25 @@ Items: {
 
 	CrimsonAvenger: {
 		DisplayName: Crimson Avenger
+		Tooltip:
+			'''
+			[c/C92A42:“The thirst of cursed steel is quenched only by a scarlet river”]
+			[c/FF2E4C:❖ Blood Harvest:] Carve through foes with the axe and [c/FF6B81:blood crescents] to reap up to [c/FF8FA3:5] stacks of [c/FFB36B:Awakening]
+			[c/FF2E4C:❖ Crimson Vortex (][c/FF8FA3:RMB][c/FF2E4C:):] Unleash a relentless cyclone of steel and [c/FF6B81:slicing crescents] around you
+			   [c/B8A7AA:• Consumes] [c/FFB36B:Awakening] [c/B8A7AA:to empower the storm, draining] [c/FF3B5C:15% max life/sec] [c/8C7B7E:(doubled without stacks)]
+			   [c/B8A7AA:•] [c/FFB36B:Awakening] [c/B8A7AA:cannot be harvested while spinning or] [c/FF6B81:recovering]
+			[c/FF2E4C:❖ Blood Nova:] Release [c/FF8FA3:RMB] at peak momentum to implode the vortex into a [c/FFB36B:cataclysmic crimson shockwave]
+			'''
+	}
+
+	SolarisExecutioner: {
 		Tooltip: ""
+		DisplayName: Solaris Executioner
+	}
+
+	Regulators: {
+		Tooltip: ""
+		DisplayName: Regulators
 	}
 }
 
@@ -121,6 +139,104 @@ Configs: {
 
 		Tooltip: ""
 	}
+
+	AffixClientConfig: {
+		DisplayName: Affix Client Config
+		Headers.Visuals: Visuals Header
+
+		DisplayMode: {
+			Label: Display Mode
+			Tooltip: ""
+		}
+
+		IconScale: {
+			Label: Icon Scale
+			Tooltip: ""
+		}
+
+		TextScale: {
+			Label: Text Scale
+			Tooltip: ""
+		}
+
+		VerticalOffset: {
+			Label: Vertical Offset
+			Tooltip: ""
+		}
+
+		DrawIconBackground: {
+			Label: Draw Icon Background
+			Tooltip: ""
+		}
+
+		ShowPrefixesInHoverName: {
+			Label: Show Prefixes In Hover Name
+			Tooltip: ""
+		}
+	}
+
+	AffixDisplayMode: {
+		Tooltip: ""
+
+		IconsAndText: {
+			Label: Icons And Text
+			Tooltip: ""
+		}
+
+		IconsOnly: {
+			Label: Icons Only
+			Tooltip: ""
+		}
+
+		TextOnly: {
+			Label: Text Only
+			Tooltip: ""
+		}
+
+		IconsAlwaysTextHover: {
+			Label: Icons Always Text Hover
+			Tooltip: ""
+		}
+
+		Disabled: {
+			Label: Disabled
+			Tooltip: ""
+		}
+	}
+
+	AffixServerConfig: {
+		DisplayName: Affix Server Config
+
+		Headers: {
+			SpawnRates: Spawn Rates Header
+			Restrictions: Restrictions Header
+		}
+
+		AffixSpawnChancePercent: {
+			Label: Affix Spawn Chance Percent
+			Tooltip: ""
+		}
+
+		SecondAffixChancePercent: {
+			Label: Second Affix Chance Percent
+			Tooltip: ""
+		}
+
+		UltimateAffixChancePercent: {
+			Label: Ultimate Affix Chance Percent
+			Tooltip: ""
+		}
+
+		AllowInPreHardmodeUltimate: {
+			Label: Allow In Pre Hardmode Ultimate
+			Tooltip: ""
+		}
+
+		AnnounceUltimateSpawn: {
+			Label: Announce Ultimate Spawn
+			Tooltip: ""
+		}
+	}
 }
 
 Projectiles: {
@@ -139,4 +255,40 @@ Projectiles: {
 	LowCalBullet.DisplayName: Low Cal Bullet
 	CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
+	CrescentEndFlash.DisplayName: Crescent End Flash
+	CrescentImpactSlash.DisplayName: Crescent Impact Slash
+	SolarRiftDash.DisplayName: Solar Rift Dash
+	SolarFlameStarBurst.DisplayName: Solar Flame Star Burst
+	RegulatorBullet.DisplayName: Regulator Bullet
+	DeadeyeBullet.DisplayName: Deadeye Bullet
+	CataclysmicFireBeam.DisplayName: Cataclysmic Fire Beam
+	ChronoRiftOrb.DisplayName: Chrono Rift Orb
+	VoidSingularity.DisplayName: Void Singularity
+	CataclysmicDeathNova.DisplayName: Cataclysmic Death Nova
+}
+
+"Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
+
+MonsterAffixes: {
+	Exploding.PrefixName: Exploding
+	Freezing.PrefixName: Freezing
+	Giant.PrefixName: Giant
+	Swift.PrefixName: Swift
+	Thorns.PrefixName: Thorns
+	Vampiric.PrefixName: Vampiric
+	Aegis.PrefixName: Aegis
+	Blinking.PrefixName: Blinking
+	Magnetic.PrefixName: Magnetic
+	Cataclysmic.PrefixName: Cataclysmic
+	Berserk.PrefixName: Berserk
+	Chrono.PrefixName: Chrono
+	Mirage.PrefixName: Mirage
+	Molten.PrefixName: Molten
+	Necrotic.PrefixName: Necrotic
+	Rapid.PrefixName: Rapid
+	Splitter.PrefixName: Splitter
+	Venomous.PrefixName: Venomous
+	Voltaic.PrefixName: Voltaic
+	Withering.PrefixName: Withering
+	Voidborn.PrefixName: Voidborn
 }

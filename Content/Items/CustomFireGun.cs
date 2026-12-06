@@ -5,26 +5,50 @@ using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.UI;
+using Terraria.GameContent;
 
 namespace helluvia01.Content.Items
 {
- public abstract class CustomFireGun : ModItem, ICustomFireWeapon
+    public abstract class CustomFireGun : ModItem, ICustomTooltipItem
     {
         public abstract WeaponFireProfile FireProfile { get; }
+        public virtual DeadeyeProfile? Deadeye => null;
 
-        public override Vector2? HoldoutOffset() => Vector2.Zero;
+        TooltipProfile? ICustomTooltipItem.Tooltip => FireProfile?.Tooltip;
+
+        public override Vector2? HoldoutOffset()
+        {
+            if (FireProfile?.GripOffset is not Vector2 grip)
+                return Vector2.Zero;
+
+            float halfHeight = TextureAssets.Item[Type].IsLoaded
+                ? TextureAssets.Item[Type].Value.Height * 0.5f
+                : Item.height * 0.5f;
+
+            return new Vector2(
+                -grip.X * FireProfile.Scale,
+                (halfHeight - grip.Y) * FireProfile.Scale
+            );
+        }
+
+        public override bool AltFunctionUse(Player player) => Deadeye != null;
 
         public override bool CanUseItem(Player player)
         {
-            // Полуавтоматический режим: требует повторного нажатия ЛКМ для любого оружия
+            if (Deadeye != null && player.GetModPlayer<DeadeyePlayer>().IsBusy)
+                return false;
+
+            if (player.altFunctionUse == 2)
+                return false;
+
             if (!FireProfile.AutoReuse && player.whoAmI == Main.myPlayer && !PlayerInput.Triggers.JustPressed.MouseLeft)
                 return false;
 
-            // Если оружие использует стандартный таймер Terraria (CooldownTicks == null)
             if (!FireProfile.CooldownTicks.HasValue)
                 return true;
 
-           if (Main.netMode == NetmodeID.MultiplayerClient)
+            if (Main.netMode == NetmodeID.MultiplayerClient)
                 return player.whoAmI != Main.myPlayer || !player.GetModPlayer<ShotPlayer>().Waiting;
 
             return ShotSession.Remaining(player) == 0;
@@ -46,7 +70,6 @@ namespace helluvia01.Content.Items
             else
             {
                 ShotPlayer state = player.GetModPlayer<ShotPlayer>();
-                // Блокируем ожидание ответа только если у оружия включен кастомный кулдаун
                 if (FireProfile.CooldownTicks.HasValue && state.Waiting)
                     return false;
 

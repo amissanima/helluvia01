@@ -37,6 +37,7 @@ internal static class MeleeHitEffects
 
     internal static void OnHit(Projectile projectile, NPC target, NPC.HitInfo hit, int bladeType)
     {
+        Main.player[projectile.owner].GetModPlayer<MeleeComboPlayer>().RegisterAwakeningHit(bladeType);
         if (projectile.owner != Main.myPlayer || Main.dedServ)
             return;
         var profile = MeleeWeaponProfile.For(bladeType);
