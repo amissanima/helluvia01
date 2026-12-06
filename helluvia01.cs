@@ -10,6 +10,13 @@ using helluvia01.Content.Projectiles;
 
 namespace helluvia01
 {
+    internal enum ModPacketType : byte
+    {
+        MeleeHit = 1,
+        Shot = 2,
+        Deadeye = 3
+    }
+
     public class helluvia01 : Mod
     {
         public override ReLogic.Content.Sources.IContentSource CreateDefaultContentSource()
@@ -20,14 +27,23 @@ namespace helluvia01
 
         public override void HandlePacket(BinaryReader reader, int whoAmI)
         {
-            byte kind = reader.ReadByte();
-            if (kind is MeleeHitEffects.Hotbar or MeleeHitEffects.Critical or MeleeHitEffects.Defeat or MeleeHitEffects.Hit)
-                MeleeHitEffects.Receive(kind, reader, whoAmI);
-            else
-                ShotPackets.Receive(kind, reader, whoAmI);
+            ModPacketType packetType = (ModPacketType)reader.ReadByte();
+            switch (packetType)
+            {
+                case ModPacketType.MeleeHit:
+                    byte meleeKind = reader.ReadByte();
+                    MeleeHitEffects.Receive(meleeKind, reader, whoAmI);
+                    break;
 
-            if (DeadeyeNetHandler.HandlePacket(reader))
-                 return;
+                case ModPacketType.Shot:
+                    byte shotKind = reader.ReadByte();
+                    ShotPackets.Receive(shotKind, reader, whoAmI);
+                    break;
+
+                case ModPacketType.Deadeye:
+                    DeadeyeNetHandler.HandlePacket(reader);
+                    break;
+            }
         }
     }
 
@@ -38,6 +54,7 @@ namespace helluvia01
         private static ModPacket Begin(Kind kind)
         {
             ModPacket packet = ModContent.GetInstance<global::helluvia01.helluvia01>().GetPacket();
+            packet.Write((byte)ModPacketType.Shot);
             packet.Write((byte)kind);
             return packet;
         }

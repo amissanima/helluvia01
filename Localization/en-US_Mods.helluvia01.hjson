@@ -264,6 +264,7 @@ Projectiles: {
 	CataclysmicFireBeam.DisplayName: Cataclysmic Fire Beam
 	ChronoRiftOrb.DisplayName: Chrono Rift Orb
 	VoidSingularity.DisplayName: Void Singularity
+	CataclysmicDeathNova.DisplayName: Cataclysmic Death Nova
 }
 
 "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)

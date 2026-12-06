@@ -275,47 +275,22 @@ public class Cataclysmic : MonsterAffix
     // --- 5. ПОСМЕРТНЫЙ ВЗРЫВ НА ПОЛ-ЭКРАНА ЧЕРЕЗ 2 СЕКУНДЫ ---
     public override void OnKill(NPC npc)
     {
-        int blastDamage = Math.Max(40, (int)(_abilityDamage * 1.8f));
+        int blastDamage = Math.Max(45, (int)(_abilityDamage * 1.85f));
 
-        // Спавним враждебный снаряд-детонатор с задержкой ровно 120 тиков (2 секунды).
-        // ProjectileID.InfernoHostileBolt при взрыве создаёт огромный огненный шар и волну урона;
-        // используем медленно пульсирующее ядро (ProjectileID.CultistBossFireBallClone / HappyBomb) с timeLeft = 120.
         if (Main.netMode != NetmodeID.MultiplayerClient)
         {
-            // Запускаем 24 разлетающихся с задержкой огненных ядра и центральный мега-взрыв
-            int core = Projectile.NewProjectile(
+            Projectile.NewProjectile(
                 npc.GetSource_Death(),
                 npc.Center,
                 Vector2.Zero,
-                ProjectileID.HappyBomb, // Не разрушает блоки, но имеет огромный радиус взрыва при истечении timeLeft
+                ModContent.ProjectileType<CataclysmicDeathNova>(),
                 blastDamage,
                 8f,
                 Main.myPlayer
             );
-
-            if (Main.projectile.IndexInRange(core))
-            {
-                Projectile proj = Main.projectile[core];
-                proj.hostile = true;
-                proj.friendly = false;
-                proj.timeLeft = 120; // Ровно 2 секунды до детонации
-                proj.scale = 2.5f;
-                proj.Resize(460, 460); // Огромный хитбокс взрыва (почти пол-экрана)
-                proj.netUpdate = true;
-            }
         }
 
-        // Визуальное предупреждение на клиенте: вспышка и стягивающееся кольцо в месте гибели
         if (Main.netMode != NetmodeID.Server)
-        {
             SoundEngine.PlaySound(SoundID.Item20, npc.Center);
-            for (int i = 0; i < 60; i++)
-            {
-                float angle = MathHelper.TwoPi / 60f * i;
-                Vector2 ringPos = npc.Center + angle.ToRotationVector2() * 230f; // Обозначаем границу будущего взрыва
-                Dust d = Dust.NewDustPerfect(ringPos, DustID.SolarFlare, -angle.ToRotationVector2() * 1.9f, Scale: 2.0f);
-                d.noGravity = true;
-            }
-        }
     }
 }
