@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "targets": {
     "net8.0": {}
   },
@@ -8,19 +8,19 @@
     "net8.0": []
   },
   "packageFolders": {
-    "C:\\Users\\PC\\.nuget\\packages\\": {}
+    "C:\\Users\\osu33\\.nuget\\packages\\": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\PC\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\helluvia01.csproj",
-      "projectName": "helluvia01",
-      "projectPath": "C:\\Users\\PC\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\helluvia01.csproj",
-      "packagesPath": "C:\\Users\\PC\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\PC\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\obj\\",
+      "projectUniqueName": "C:\\Users\\osu33\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\helluvia01 copy.csproj",
+      "projectName": "helluvia01 copy",
+      "projectPath": "C:\\Users\\osu33\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\helluvia01 copy.csproj",
+      "packagesPath": "C:\\Users\\osu33\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\osu33\\Documents\\My Games\\Terraria\\tModLoader\\ModSources\\helluvia01\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "C:\\Users\\PC\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        "C:\\Users\\osu33\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net8.0"
@@ -30,6 +30,7 @@
       },
       "frameworks": {
         "net8.0": {
+          "framework": "net8.0",
           "targetAlias": "net8.0",
           "projectReferences": {}
         }
@@ -38,10 +39,17 @@
         "warnAsError": [
           "NU1605"
         ]
-      }
+      },
+      "restoreAuditProperties": {
+        "enableAudit": "true",
+        "auditLevel": "low",
+        "auditMode": "direct"
+      },
+      "SdkAnalysisLevel": "10.0.400"
     },
     "frameworks": {
       "net8.0": {
+        "framework": "net8.0",
         "targetAlias": "net8.0",
         "imports": [
           "net461",
@@ -59,7 +67,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.134/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.404/PortableRuntimeIdentifierGraph.json"
       }
     }
   }
