@@ -26,7 +26,7 @@ public class Magnetic : MonsterAffix
         if (Main.netMode != NetmodeID.Server && Main.rand.NextBool(2))
         {
             Vector2 offset = Main.rand.NextVector2CircularEdge(90f, 90f);
-            Dust d = Dust.NewDustPerfect(npc.Center + offset, DustID.Electric, -offset * 0.08f, Scale: 0.9f);
+            Dust d = Dust.NewDustPerfect(npc.Center + offset, DustID.Electric, -offset * 0.08f, Scale: 0.8f);
             d.noGravity = true;
         }
 

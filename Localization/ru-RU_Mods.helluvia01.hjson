@@ -82,6 +82,21 @@ Items: {
 		// Tooltip: ""
 		// DisplayName: Regulators
 	}
+
+	StDraxzesDoubleChainsaw: {
+		// DisplayName: St Draxzes Double Chainsaw
+		// Tooltip: ""
+	}
+
+	SeraphicWingedSpear: {
+		// DisplayName: Seraphic Winged Spear
+		// Tooltip: ""
+	}
+
+	LonginusCrimsonSpear: {
+		// DisplayName: Longinus Crimson Spear
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -265,6 +280,16 @@ Projectiles: {
 	// ChronoRiftOrb.DisplayName: Chrono Rift Orb
 	// VoidSingularity.DisplayName: Void Singularity
 	// CataclysmicDeathNova.DisplayName: Cataclysmic Death Nova
+	// StDraxzesChainsawHoldout.DisplayName: St Draxzes Chainsaw Holdout
+	// StDraxzesScreenSlash.DisplayName: St Draxzes Screen Slash
+	// SeraphicPhantomAngel.DisplayName: Seraphic Phantom Angel
+	// SeraphicSpearHoldout.DisplayName: Seraphic Spear Holdout
+	// CrimsonDarkLightning.DisplayName: Crimson Dark Lightning
+	// LonginusCataclysmExplosion.DisplayName: Longinus Cataclysm Explosion
+	// LonginusSpearHoldout.DisplayName: Longinus Spear Holdout
+	// LonginusThrownSpear.DisplayName: Longinus Thrown Spear
+	// LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
+	// LonginusSpatialRift.DisplayName: Longinus Spatial Rift
 }
 
 // "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)

@@ -10,6 +10,7 @@ using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 
+
 namespace helluvia01.Content.Items;
 
 public sealed class SolarisExecutioner : CustomMeleeWeapon
@@ -33,6 +34,14 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
             AbilityMarker: "✦"
         ),
 
+        Charges = new(
+            MaxCharges: 3,
+            RechargeTicks: 15 * 60,
+            UseCooldownTicks: 4 * 60,
+            ReadyLabel: "Солнечный рывок",
+            ReadyColor: new Color(255, 205, 70)
+        ),
+
         Texture = Art + "SolarisExecutioner",
         BladeGlowTexture = Art + "SolarisExecutionerGlow",
     
@@ -51,27 +60,37 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
         Length = 195f,
         Scale = 0.54f,
 
-        Arcs = new BladeArc[]
-        {
-            new(
-                Texture: SakuraArt + "SlashBack",
-                Top: new(48, 7), Bottom: new(57, 107), Depth: 122,
-                Lag: 0.05f, Radius: 1.34f, Opacity: 0.55f,
-                Tint: new Color(45, 16, 6), Emission: false
-            ),
-            new(
-                Texture: SakuraArt + "SlashMid",
-                Top: new(26, 4), Bottom: new(36, 107), Depth: 120,
-                Lag: 0.025f, Radius: 1.18f, Opacity: 0.82f,
-                Tint: new Color(255, 155, 30), Emission: true
-            ),
-            new(
-                Texture: SakuraArt + "SlashMain",
-                Top: new(93, 3), Bottom: new(8, 108), Depth: 137,
-                Lag: 0f, Radius: 1.03f, Opacity: 0.96f,
-                Tint: new Color(255, 235, 150, 230), Emission: true
-            )
-        },
+        // Arcs = new BladeArc[]
+        // {
+        //     new(
+        //         Texture: SakuraArt + "SlashBack",
+        //         Top: new(48, 7), Bottom: new(57, 107), Depth: 122,
+        //         Lag: 0.05f, Radius: 1.34f, Opacity: 0.55f,
+        //         Tint: new Color(45, 16, 6), Emission: false
+        //     ),
+        //     new(
+        //         Texture: SakuraArt + "SlashMid",
+        //         Top: new(26, 4), Bottom: new(36, 107), Depth: 120,
+        //         Lag: 0.025f, Radius: 1.18f, Opacity: 0.82f,
+        //         Tint: new Color(255, 155, 30), Emission: true
+        //     ),
+        //     new(
+        //         Texture: SakuraArt + "SlashMain",
+        //         Top: new(93, 3), Bottom: new(8, 108), Depth: 137,
+        //         Lag: 0f, Radius: 1.03f, Opacity: 0.96f,
+        //         Tint: new Color(255, 235, 150, 230), Emission: true
+        //     )
+        // },
+
+       SwingTrail = new EffectDrawing.SwingTrailProfile(
+            OuterColor: new Color(42, 14, 4),
+            MidColor: new Color(255, 160, 28),
+            CoreColor: new Color(255, 250, 205),
+            InnerRadiusRatio: 0.25f,
+            OuterRadiusRatio: 1.21f,
+            ArcLengthRadians: 5.95f, // 135° — не оборачивается вокруг игрока с другой стороны
+            Opacity: 5.0f            // Значения > 1.0 убивают плавное затухание краёв в шейдере
+        ),
 
         Awakening = new(
             HitsRequired: 6,
@@ -96,10 +115,10 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
         SwingSound = SoundID.Item71 with { Pitch = 0.12f, PitchVariance = 0.15f, Volume = 0.65f },
 
         LaunchEffect = new(
-            FlashTexture: Art + "SolarisLaunch",
-            FlashOpacity: 0.96f,
-            FlashScale: 1.25f,
-            FlashDuration: 20,
+            FlashTexture: null,
+            FlashOpacity: 0f,
+            FlashScale: 1.0f,
+            FlashDuration: 12,
             PunchStrength: 3.5f,
             PunchFrames: 22,
             TipSparkOpacity: 0.92f,
@@ -187,7 +206,16 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
                 WindupEnd: 0.26f, CutEnd: 0.78f, ActionTime: 0.50f,
                 Curve: SwingCurve.Standard,
                 PerspectiveTilt: 0.58f,
-                FullSpinTurns: 1.0f
+                FullSpinTurns: 1.0f,
+                SwingTrail: new EffectDrawing.SwingTrailProfile(
+                    OuterColor: new Color(42, 14, 4),
+                    MidColor: new Color(255, 160, 28),
+                    CoreColor: new Color(255, 250, 205),
+                    InnerRadiusRatio: 0.22f,
+                    OuterRadiusRatio: 1.06f,
+                    ArcLengthRadians: 3.60f,
+                    Opacity: 1.0f
+                )
             )
         },
 
@@ -283,15 +311,41 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
             GlowStyle: new EffectDrawing.GlowStyleProfile(
                 PrimaryColor: new Color(255, 195, 55),
                 SecondaryColor: new Color(255, 95, 12),
-                Intensity: 2.52f,
-                Spread: 3.92f,
-                BloomOpacity: 0.46f,
-                HaloRadiusMult: 3.85f,
-                CenterBias: 0.85f,
+                Intensity: 1.55f,
+                Spread: 1.45f,
+                BloomOpacity: 0f,          // Выключаем круглый блум — теперь свечение идёт строго по дуге!
+                CoreWhiteness: 0.72f,
+                CoreOpacity: 1.0f,
+                PulseSpeed: 16f,
+                PulseAmplitude: 0.12f,
                 WorldLight: new Vector3(1.2f, 0.8f, 0.22f)
-            )
-        ),
+            ),
 
+            HeatDistortion: new(
+                Intensity: 2.2f,
+                ForwardOffset: 9f,
+                Thickness: 14f
+            ),
+
+            Bloom: new(
+                Radius: 75,
+                Lifetime: 26,
+                Texture: Art + "SolarisStarGlow",
+                Spark: Art + "SolarisStarGlow",
+                Sound: SoundID.Item14 with { Pitch = 0.25f, Volume = 0.85f },
+                Light: new(1.25f, 0.85f, 0.25f),
+                Tint: Color.White,
+                GlowTint: new Color(255, 195, 55),
+                Scale: 1.05f,
+                ImplosionTicks: 6,
+                FlashTexture: Art + "SolarisLaunch",
+                RiftTexture: Art + "SolarRiftSlash",
+                DarkColor: new Color(38, 15, 4),
+                RayCount: 10,
+                ShockwaveScale: 1.15f
+            )
+
+        ),
         
 
         TipTrail = new TrailSettings
@@ -315,7 +369,8 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
         if (player.ownedProjectileCounts[ModContent.ProjectileType<SolarRiftDash>()] > 0)
             return false;
 
-        if (player.altFunctionUse == 2 && !player.GetModPlayer<MeleeComboPlayer>().CanStartSpin)
+        if (player.altFunctionUse == 2 && Profile.Charges is { } charges
+            && !player.GetModPlayer<ItemChargePlayer>().CanUse(Item, charges))
             return false;
 
         return true;
@@ -328,6 +383,10 @@ public sealed class SolarisExecutioner : CustomMeleeWeapon
         {
             if (player.whoAmI == Main.myPlayer)
             {
+                if (Profile.Charges is { } charges
+                    && !player.GetModPlayer<ItemChargePlayer>().TryConsume(Item, charges))
+                    return false;
+
                 var combo = player.GetModPlayer<MeleeComboPlayer>();
                 bool empowered = combo.IsAwakened;
                 if (empowered)

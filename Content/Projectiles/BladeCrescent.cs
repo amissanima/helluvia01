@@ -1,4 +1,7 @@
+#nullable enable
 using System;
+using System.Collections.Generic;
+using helluvia01.Content.Effects;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
@@ -14,33 +17,54 @@ public sealed class BladeCrescent : ModProjectile
 {
     public override string Name => "SakuraCrescent";
 
-    private MeleeWeaponProfile Profile => MeleeWeaponProfile.For((int)Projectile.ai[2]);
-    private CrescentProfile Shot => Profile?.Crescent;
+    private MeleeWeaponProfile? Profile => MeleeWeaponProfile.For((int)Projectile.ai[2]);
+    private CrescentProfile? Shot => Profile?.Crescent;
+
+    private static readonly EffectDrawing.HeatArcProfile SolarisHeatFront = new(
+        ForwardOffset: 7f,
+        ShockwaveThickness: 9f,
+        ShockwaveIntensity: 0.65f,
+        PlumeCount: 15,
+        PlumeHeight: 22f,
+        PlumeOpacity: 0.28f
+    );
+
+    private struct ContourDust
+    {
+        public int Index;
+        public float U;            // 0 (центр острия) -> -1 (верхнее крыло) или +1 (нижнее крыло)
+        public float SideSign;     // -1 вверх, +1 вниз
+        public float SpeedU;       // Скорость скольжения вдоль контура
+        public float NormalOffset; // Отступ наружу перед лезвием
+    }
+
+    private readonly List<ContourDust> _contourDust = new(64);
+
     private int Lifetime => Math.Max(1, Shot?.Lifetime ?? 84);
     private bool started;
     private const int TrailSamples = 24;
-
     private bool bloomed;
+    private Vector2 _spawnPos;
 
     public override string Texture => "helluvia01/Content/Assets/Sakura/SlashMain";
 
     public override void SetStaticDefaults()
     {
-    ProjectileID.Sets.TrailCacheLength[Type] = TrailSamples;
-    ProjectileID.Sets.TrailingMode[Type] = 2;
+        ProjectileID.Sets.TrailCacheLength[Type] = TrailSamples;
+        ProjectileID.Sets.TrailingMode[Type] = 2;
     }
 
     public override void SetDefaults()
     {
-    Projectile.width = Projectile.height = 20;
-    Projectile.friendly = true;
-    Projectile.DamageType = DamageClass.Melee;
-    Projectile.penetrate = 1;
-    Projectile.usesLocalNPCImmunity = true;
-    Projectile.localNPCHitCooldown = -1;
-    Projectile.ignoreWater = true;
-    Projectile.tileCollide = true;
-    Projectile.timeLeft = 84;
+        Projectile.width = Projectile.height = 20;
+        Projectile.friendly = true;
+        Projectile.DamageType = DamageClass.Melee;
+        Projectile.penetrate = 1;
+        Projectile.usesLocalNPCImmunity = true;
+        Projectile.localNPCHitCooldown = -1;
+        Projectile.ignoreWater = true;
+        Projectile.tileCollide = true;
+        Projectile.timeLeft = 84;
     }
 
     private float CurrentScaleFactor()
@@ -73,17 +97,27 @@ public sealed class BladeCrescent : ModProjectile
 
     public override void AI()
     {
-        if (Shot == null) { Projectile.Kill(); return; }
-        Texture2D crescentTex = Shot.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+        if (Shot == null)
+        {
+            Projectile.Kill();
+            return;
+        }
+
+        Texture2D crescentTex = Shot.Texture is string path
+            ? EffectDrawing.Texture(path).Value
+            : TextureAssets.Projectile[Type].Value;
         var geom = GetGeometry(crescentTex, Shot.Texture ?? Name);
+
         if (!started)
         {
+            _spawnPos = Projectile.Center;
             Projectile.timeLeft = Lifetime;
             Projectile.tileCollide = Shot.TileCollision ?? true;
             Projectile.penetrate = Shot.Penetrate ?? 1;
             Projectile.localNPCHitCooldown = Shot.HitCooldown ?? -1;
             started = true;
         }
+
         int baseTileSize = Shot.Hitbox?.TileHitboxSize ?? 20;
         int targetSize = Math.Max(8, (int)MathF.Round(baseTileSize * CurrentScaleFactor()));
         if (Projectile.width != targetSize)
@@ -94,18 +128,46 @@ public sealed class BladeCrescent : ModProjectile
 
         Projectile.velocity += Shot.Acceleration ?? Vector2.Zero;
         Projectile.rotation = Projectile.velocity.ToRotation();
+
         if (Main.dedServ)
             return;
+
+        if (Shot.Texture?.Contains("Solaris", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            float arcScale = Math.Max(0f, Shot.ArcScale ?? 1f) * CurrentScaleFactor();
+
+            float d = Math.Max(1f, geom.Depth);
+            float h = Math.Max(1f, geom.HalfSpanY);
+            float baseRadius = (h * h + d * d) / (2f * d);
+            float radiusPx = baseRadius * arcScale;
+
+            float noseOffset = geom.EdgeSamples.Length > 0 ? geom.EdgeSamples[geom.EdgeSamples.Length / 2].X : 0f;
+            Vector2 forwardDir = Projectile.rotation.ToRotationVector2();
+            Vector2 arcCurvatureCenter = Projectile.Center + forwardDir * ((noseOffset - baseRadius) * arcScale);
+
+            float bandOffsetPx = (SolarisHeatFront.ForwardOffset + 6f) * arcScale;
+
+            SolarisHeatSystem.UpdateArcDistortion(
+                arcCurvatureCenter,
+                Projectile.rotation,
+                radiusPx,
+                bandOffsetPx,
+                CurrentOpacity()
+            );
+        }
 
         if (Shot.Light is Vector3 light)
             Lighting.AddLight(Projectile.Center, light * CurrentOpacity());
 
-       using var style = BladeParticles.Use(Profile.Particles);
-        if (Profile.Particles != null)
+        using var style = BladeParticles.Use(Profile?.Particles);
+        if (Profile?.Particles != null && Shot.FlightDust?.ReverseFlow != true)
             BladeParticles.Flight(Projectile.Center, Projectile.velocity);
 
         if (Shot.FlightDust is CrescentDustProfile dust)
-            SpawnFlightDust(dust, geom);
+        {
+            SpawnFlightDust(dust);
+            UpdateContourDust(dust);
+        }
     }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
@@ -136,65 +198,67 @@ public sealed class BladeCrescent : ModProjectile
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
-{
-    int itemType = (int)Projectile.ai[2];
-    MeleeHitEffects.OnHit(Projectile, target, hit, itemType);
-    Vector2 contact = Vector2.Clamp(Projectile.Center, target.Hitbox.TopLeft(), target.Hitbox.BottomRight());
-
-    if (Shot?.BloomOnHit == true)
-        SpawnBloom(contact, target.whoAmI + 1);
-
-    if (Shot?.ImpactSlash is { } slash && Projectile.owner == Main.myPlayer)
     {
-        float targetSpan = Math.Max(target.width, target.height) * 0.65f;
-        float finalLength = slash.Length + targetSpan;
-        float angle = Projectile.velocity.SafeNormalize(Vector2.UnitX).ToRotation()
-            + Main.rand.NextFloat(-slash.AngleJitter, slash.AngleJitter);
+        int itemType = (int)Projectile.ai[2];
+        MeleeHitEffects.OnHit(Projectile, target, hit, itemType);
+        Vector2 contact = Vector2.Clamp(Projectile.Center, target.Hitbox.TopLeft(), target.Hitbox.BottomRight());
 
-        int slashIdx = Projectile.NewProjectile(
-            Projectile.GetSource_OnHit(target),
-            target.Center,
-            Vector2.Zero,
-            ModContent.ProjectileType<CrescentImpactSlash>(),
-            0, 0f, Projectile.owner,
-            ai0: itemType,
-            ai1: target.whoAmI,
-            ai2: finalLength
-        );
+        if (Shot?.BloomOnHit == true)
+            SpawnBloom(contact, target.whoAmI + 1);
 
-        if (slashIdx >= 0 && slashIdx < Main.maxProjectiles)
-            Main.projectile[slashIdx].rotation = angle;
+        if (Shot?.ImpactSlash is { } slash && Projectile.owner == Main.myPlayer)
+        {
+            float targetSpan = Math.Max(target.width, target.height) * 0.65f;
+            float finalLength = slash.Length + targetSpan;
+            float angle = Projectile.velocity.SafeNormalize(Vector2.UnitX).ToRotation()
+                + Main.rand.NextFloat(-slash.AngleJitter, slash.AngleJitter);
+
+            int slashIdx = Projectile.NewProjectile(
+                Projectile.GetSource_OnHit(target),
+                target.Center,
+                Vector2.Zero,
+                ModContent.ProjectileType<CrescentImpactSlash>(),
+                0, 0f, Projectile.owner,
+                ai0: itemType,
+                ai1: target.whoAmI,
+                ai2: finalLength
+            );
+
+            if (slashIdx >= 0 && slashIdx < Main.maxProjectiles)
+                Main.projectile[slashIdx].rotation = angle;
+        }
     }
-}
-    
 
     public override bool OnTileCollide(Vector2 oldVelocity)
     {
-    if (!bloomed && Shot?.BloomOnTile == true)
+        if (!bloomed && Shot?.BloomOnTile == true)
         {
             bloomed = true;
             SpawnBloom(Projectile.Center + oldVelocity, 0);
         }
-    return true;
+        return true;
     }
 
     private void SpawnBloom(Vector2 center, int struckNpc)
     {
-    if (Projectile.owner != Main.myPlayer)
-        return;
+        if (Projectile.owner != Main.myPlayer)
+            return;
 
-    Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero,
-        ModContent.ProjectileType<BladeBloom>(), (int)(Projectile.damage * (Shot.BloomDamage ?? 1f)),
-        Projectile.knockBack, Projectile.owner, struckNpc, Projectile.rotation, Projectile.ai[2]);
+        Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero,
+            ModContent.ProjectileType<BladeBloom>(), (int)(Projectile.damage * (Shot?.BloomDamage ?? 1f)),
+            Projectile.knockBack, Projectile.owner, struckNpc, Projectile.rotation, Projectile.ai[2]);
     }
-
 
     public override void OnKill(int timeLeft)
     {
-        if (Main.dedServ || timeLeft > 0)
+        if (Main.dedServ)
             return;
-            if (Projectile.owner == Main.myPlayer && Profile?.Crescent?.DeathFlash is { } deathFlash)
-{
+
+        if (timeLeft > 0)
+            return;
+
+        if (Projectile.owner == Main.myPlayer && Profile?.Crescent?.DeathFlash is { } deathFlash)
+        {
             float rot = deathFlash.InheritProjectileAngle ? Projectile.rotation : 0f;
             int idx = Projectile.NewProjectile(
                 Projectile.GetSource_Death(),
@@ -235,29 +299,48 @@ public sealed class BladeCrescent : ModProjectile
         if (Shot == null)
             return false;
 
-        Texture2D crescent = Shot.Texture is string path ? EffectDrawing.Texture(path).Value : TextureAssets.Projectile[Type].Value;
+        Texture2D crescent = Shot.Texture is string path
+            ? EffectDrawing.Texture(path).Value
+            : TextureAssets.Projectile[Type].Value;
         var geom = GetGeometry(crescent, Shot.Texture ?? Name);
-        Texture2D ribbon = Shot.Ribbon is string ribbonPath ? EffectDrawing.Texture(ribbonPath).Value : null;
+        Texture2D? ribbon = Shot.Ribbon is string ribbonPath ? EffectDrawing.Texture(ribbonPath).Value : null;
+
         Vector2 direction = Projectile.rotation.ToRotationVector2();
         Vector2 normal = new(-direction.Y, direction.X);
         Vector2 head = Projectile.Center - Main.screenPosition;
         Vector2 origin = new(crescent.Width * .85f, crescent.Height * .5f);
 
-        float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
+        float arcScale = Math.Max(0f, Shot.ArcScale ?? 1f) * CurrentScaleFactor();
         float opacity = CurrentOpacity();
+        int age = Lifetime - Projectile.timeLeft;
+        DrawLaunchFlare(age, opacity);
+
         if (arcScale <= 0.005f || opacity <= 0.005f)
             return false;
 
-        Vector2 scale = new Vector2(46f / crescent.Width, 49f / crescent.Height) * arcScale;
-        int age = Lifetime - Projectile.timeLeft;
         float phase = age * .27f + Projectile.identity;
 
-        // Кастомный красно-чёрный (или любой двухцветный) прозрачный шлейф за снарядом
-        if (Shot?.EdgeTrailColor is Color edgeColor)
+        // Вибрация лезвия от скорости и напряжения энергии (сжатие/растяжение в противофазе)
+        float vibStrength = Math.Max(0f, Shot.VibrationStrength);
+        float speedNorm = MathHelper.Clamp(Projectile.velocity.Length() / 24f, 0.25f, 1.35f) * vibStrength;
+        float vibWave = MathF.Sin(age * 1.65f + Projectile.identity);
+        float vibSecondary = MathF.Cos(age * 2.85f);
+
+        Vector2 vibScale = new(
+            1f + vibWave * 0.028f * speedNorm,
+            1f - vibWave * 0.022f * speedNorm
+        );
+        Vector2 scale = new Vector2(46f / crescent.Width, 49f / crescent.Height) * arcScale * vibScale;
+
+        Vector2 vibOffset = normal * (vibSecondary * 1.35f * speedNorm);
+        Vector2 drawHead = head + vibOffset;
+
+        // Кастомный двухцветный прозрачный шлейф за краями крыльев
+        if (Shot.EdgeTrailColor is Color edgeColor)
             DrawEdgeTrails(edgeColor, arcScale, opacity, age, geom);
 
-        // Кастомный красно-чёрный (или любой двухцветный) прозрачный шлейф за снарядом
-        if (Shot?.TrailStartColor is Color trailStart)
+        // Шлейф эхо-копий дуги
+        if (Shot.TrailStartColor is Color trailStart)
         {
             Color trailEnd = Shot.TrailEndColor ?? Color.Transparent;
             int maxTrail = Math.Min(TrailSamples, 7);
@@ -277,7 +360,7 @@ public sealed class BladeCrescent : ModProjectile
         }
         else
         {
-            // Стандартный волновой эхо-след для SakuraKatana
+            // Стандартный волновой эхо-след (например, для SakuraKatana)
             for (int i = 6; i >= 2; i -= 2)
             {
                 if (age <= i || Projectile.oldPos[i] == Vector2.Zero)
@@ -286,53 +369,113 @@ public sealed class BladeCrescent : ModProjectile
                 float strength = 1f - i / 8f;
                 Vector2 echo = Projectile.oldPos[i] + Projectile.Size * .5f - Main.screenPosition;
                 echo += normal * (3.5f * MathF.Sin(phase - i * .5f));
-                Main.EntitySpriteDraw(crescent, echo, null, EffectDrawing.Emission(Profile?.SheenColor ?? new Color(199, 139, 238), .25f * strength),
+                Main.EntitySpriteDraw(crescent, echo, null,
+                    EffectDrawing.Emission(Profile?.SheenColor ?? new Color(199, 139, 238), .25f * strength),
                     Projectile.rotation, origin, scale * (.52f + .4f * strength), SpriteEffects.None);
             }
         }
 
-        Color mainTint = Shot?.Tint ?? new Color(232, 186, 242);
-        Texture2D? glowTex = Shot?.GlowTexture is string glowPath
+        Color mainTint = Shot.Tint ?? new Color(232, 186, 242);
+        Texture2D? glowTex = Shot.GlowTexture is string glowPath
             ? EffectDrawing.Texture(glowPath).Value
             : crescent;
 
-        var crescentStyle = Shot?.GlowStyle ?? new EffectDrawing.GlowStyleProfile(
-            PrimaryColor: Shot?.GlowTint ?? new Color(243, 144, 215),
-            SecondaryColor: Shot?.EdgeTrailColor ?? default,
-            Intensity: Shot?.GlowIntensity ?? (Shot?.GlowTexture != null ? 1.0f : 0.42f),
-            Spread: 0.35f,
-            BloomOpacity: 0.25f,
-            WorldLight: Shot?.Light
-        );
+        float finalOpacity = opacity * (Shot.Opacity ?? 1f);
 
-        EffectDrawing.DrawWithGlow(
-            crescent,
-            glowTex,
-            head,
-            origin,
-            Projectile.rotation,
-            scale,
-            mainTint,
-            crescentStyle,
-            opacity * (Shot?.Opacity ?? 1f),
-            SpriteEffects.None,
-            Projectile.Center
-        );
-        
+        if (Shot.GlowStyle is { } crescentStyle)
+        {
+            if (crescentStyle.BloomOpacity <= 0.005f && glowTex != null)
+            {
+                Main.EntitySpriteDraw(
+                    crescent, drawHead, null,
+                    EffectDrawing.Surface(mainTint, finalOpacity),
+                    Projectile.rotation, origin, scale, SpriteEffects.None, 0f);
+
+                EffectDrawing.DrawArcContourGlow(
+                    glowTex, drawHead, origin, Projectile.rotation, scale,
+                    crescentStyle, finalOpacity, SpriteEffects.None, Projectile.Center);
+            }
+            else
+            {
+                EffectDrawing.DrawWithGlow(
+                    crescent, glowTex, drawHead, origin, Projectile.rotation, scale,
+                    mainTint, crescentStyle, finalOpacity, SpriteEffects.None, Projectile.Center);
+            }
+        }
+        else
+        {
+            float glowPulse = 1f + 0.045f * MathF.Sin(age * 0.85f);
+            Vector2 glowDrift = direction * (1.8f * MathF.Cos(age * 0.65f) * speedNorm);
+
+            EffectDrawing.DrawTextureGlow(
+                baseTex: crescent,
+                glowTex: glowTex,
+                screenPos: drawHead,
+                origin: origin,
+                rotation: Projectile.rotation,
+                baseScale: scale,
+                baseTint: mainTint,
+                glowTint: Shot.GlowTint ?? new Color(243, 144, 215),
+                glowIntensity: (Shot.GlowIntensity ?? (Shot.GlowTexture != null ? 1.0f : 0.42f)) * glowPulse,
+                glowScale: (Shot.GlowScale ?? 1f) * (1f + 0.025f * MathF.Sin(age * 1.1f)),
+                opacity: finalOpacity,
+                effects: SpriteEffects.None,
+                worldPosForLight: Projectile.Center,
+                worldLight: Shot.Light
+            );
+
+            // Скользящий энергетический отблеск по маске
+            if (glowTex != null)
+            {
+                float shimmerAlpha = (0.28f + 0.16f * MathF.Sin(age * 0.9f)) * finalOpacity;
+                Vector2 sizeRatio = new(crescent.Width / (float)glowTex.Width, crescent.Height / (float)glowTex.Height);
+                Vector2 glowOrigin = new(origin.X / sizeRatio.X, origin.Y / sizeRatio.Y);
+
+                Main.EntitySpriteDraw(
+                    glowTex,
+                    drawHead + glowDrift,
+                    null,
+                    EffectDrawing.Emission(Shot.GlowTint ?? new Color(255, 95, 115), shimmerAlpha),
+                    Projectile.rotation,
+                    glowOrigin,
+                    scale * sizeRatio * 1.03f,
+                    SpriteEffects.None,
+                    0f
+                );
+            }
+        }
+
+        // Эффект экстремальной температуры перед дугой для SolarisCrescent
+        if (Shot.Texture?.Contains("SolarisCrescent", StringComparison.Ordinal) == true)
+        {
+            EffectDrawing.DrawHeatArcAlongSamples(
+                drawHead,
+                Projectile.rotation,
+                arcScale,
+                finalOpacity,
+                age,
+                geom.EdgeSamples,
+                SolarisHeatFront
+            );
+        }
+
         if (ribbon != null)
         {
             float length = 38f + 81f * MathHelper.Clamp(age / 6f, 0f, 1f);
-            Main.EntitySpriteDraw(ribbon, head + direction * 3f, null, Color.White * opacity,
-                Projectile.rotation, ribbon.Size() * new Vector2(.91f, .50f), new Vector2(length / ribbon.Width, 35f / ribbon.Height),
-                SpriteEffects.None);
+            Main.EntitySpriteDraw(ribbon, drawHead + direction * 3f, null, Color.White * opacity,
+                Projectile.rotation, ribbon.Size() * new Vector2(.91f, .50f),
+                new Vector2(length / ribbon.Width, 35f / ribbon.Height), SpriteEffects.None);
         }
-        if (Shot?.Shockwave is { Color: Color waveColor } wave)
-            DrawShockwave(wave, waveColor, crescent, head, origin, scale, direction, arcScale, opacity, age);
-        if (Shot?.EdgeSparkTexture is string && Shot.EdgeSparkColor is Color sparkColor)
+
+        if (Shot.Shockwave is { Color: Color waveColor } wave)
+            DrawShockwave(wave, waveColor, crescent, drawHead, origin, scale, direction, arcScale, opacity, age);
+
+        if (Shot.EdgeSparkTexture is string && Shot.EdgeSparkColor is Color sparkColor)
             DrawEdgeSparks(sparkColor, arcScale, opacity, age);
 
         return false;
     }
+
     private static readonly Vector2[] _wingPointsBuffer = new Vector2[TrailSamples];
 
     private void DrawEdgeTrails(Color edgeColor, float arcScale, float opacity, int age, CrescentGeometry geom)
@@ -378,6 +521,7 @@ public sealed class BladeCrescent : ModProjectile
             }
         }
     }
+
     private void DrawEdgeSparks(Color sparkColor, float arcScale, float opacity, int age)
     {
         float fadeInTicks = Shot?.EdgeSparkFadeInTicks ?? 15f;
@@ -386,121 +530,134 @@ public sealed class BladeCrescent : ModProjectile
             : 1f;
 
         float intensity = MathHelper.SmoothStep(0f, 1f, ramp) * opacity;
-        if (intensity <= 0.01f)
-            return;
-
-        if (string.IsNullOrEmpty(Shot?.EdgeSparkTexture))
+        if (intensity <= 0.01f || string.IsNullOrEmpty(Shot?.EdgeSparkTexture))
             return;
 
         Texture2D starTex = EffectDrawing.Texture(Shot.EdgeSparkTexture).Value;
         Vector2 origin = starTex.Size() * 0.5f;
 
-        Color coreColor = Shot?.EdgeSparkCoreColor ?? new Color(255, 235, 240);
-        float baseScale = (Shot?.EdgeSparkScale ?? 1f) * MathF.Min(arcScale * 0.35f, 1.6f);
+        Color coreColor = Shot.EdgeSparkCoreColor ?? new Color(255, 235, 240);
+        float baseScale = (Shot.EdgeSparkScale ?? 1f) * MathF.Min(arcScale * 0.35f, 1.6f);
 
-        // 5 узлов вдоль дуги полумесяца: концы крыльев (-1, 1), плечи (-0.52, 0.52) и центральное острие (0)
-        ReadOnlySpan<float> arcNodes = [-1f, -0.52f, 0f, 0.52f, 1f];
-        ReadOnlySpan<float> nodeWeights = [0.62f, 0.82f, 1.18f, 0.82f, 0.62f];
+        float noseX = 1.2f * arcScale;
+        float tailX = (Shot.EdgeTrailOffset?.X ?? -23f) * arcScale;
+        float halfSpanY = MathF.Abs(Shot.EdgeTrailOffset?.Y ?? 20.5f) * arcScale;
 
-        // Посадка звёзд точно по контуру светлой режущей кромки
-        float noseX = 0.5f * arcScale;
-        float tailX = -14.5f * arcScale;
-        float halfSpanY = 19.5f * arcScale;
+        // Центральная пульсирующая корона на острие (u = 0)
+        // 1. Опорные пульсирующие короны вдоль дуги (количество, разброс и тряска задаются в CrescentProfile)
+        int crownCount = Math.Max(0, Shot.EdgeSparkCrownCount);
+        float spread = Math.Clamp(Shot.EdgeSparkCrownSpread, 0f, 1f);
+        float sideRatio = Math.Max(0f, Shot.EdgeSparkSideScaleRatio);
+        float pulseAmp = Math.Max(0f, Shot.EdgeSparkPulseAmplitude);
+        float pulseSpeed = Shot.EdgeSparkPulseSpeed;
 
-        for (int i = 0; i < arcNodes.Length; i++)
+        for (int i = 0; i < crownCount; i++)
         {
-            float u = arcNodes[i]; // от -1 до +1 вдоль высоты полумесяца
-            float weight = nodeWeights[i];
+            float t = crownCount == 1 ? 0f : (i / (float)(crownCount - 1)) * 2f - 1f; // -1 .. 0 .. +1
+            float u = t * spread;
 
-            // Параболическая дуга режущей кромки в локальных координатах снаряда
+            // Центральная корона (t == 0) имеет множитель 1.15, крайние — sideRatio
+            float weight = MathHelper.Lerp(1.15f, sideRatio, MathF.Abs(t));
+
             float localX = MathHelper.Lerp(noseX, tailX, u * u);
             float localY = u * halfSpanY;
-            Vector2 worldPos = Projectile.Center + new Vector2(localX, localY).RotatedBy(Projectile.rotation);
-            Vector2 screenPos = worldPos - Main.screenPosition;
+            Vector2 anchorPos = Projectile.Center + new Vector2(localX, localY).RotatedBy(Projectile.rotation) - Main.screenPosition;
 
-            // Касательная к дуге в данной точке + лёгкая пульсация
-            float tangentAngle = Projectile.rotation + u * 0.55f;
-            float pulse = 0.9f + 0.14f * MathF.Sin(age * 0.45f + i * 1.3f);
-            float s = baseScale * weight * intensity * pulse;
+            float nodeAngle = Projectile.rotation + u * 0.55f;
+            float pulse = 1f + pulseAmp * MathF.Sin(age * pulseSpeed + i * 1.4f);
+            float nodeScale = baseScale * weight * intensity * pulse;
 
-            // 1. Внешний тёмно-красный ореол (вытянутый крест)
             Main.EntitySpriteDraw(
-                starTex,
-                screenPos,
-                null,
-                EffectDrawing.Emission(sparkColor, 0.85f * intensity),
-                tangentAngle,
-                origin,
-                new Vector2(s * 1.45f, s * 0.95f),
-                SpriteEffects.None,
-                0f
-            );
+                starTex, anchorPos, null,
+                EffectDrawing.Emission(sparkColor, 0.88f * intensity),
+                nodeAngle, origin,
+                new Vector2(nodeScale * 1.50f, nodeScale * 0.95f), SpriteEffects.None, 0f);
 
-            // 2. Диагональный отблеск (как у Terra Blade на скриншоте)
             Main.EntitySpriteDraw(
-                starTex,
-                screenPos,
-                null,
-                EffectDrawing.Emission(sparkColor, 0.45f * intensity),
-                tangentAngle + MathHelper.PiOver4,
-                origin,
-                s * 0.72f,
-                SpriteEffects.None,
-                0f
-            );
+                starTex, anchorPos, null,
+                EffectDrawing.Emission(coreColor, 0.98f * intensity),
+                nodeAngle, origin,
+                nodeScale * 0.54f, SpriteEffects.None, 0f);
+        }
 
-            // 3. Яркое ало-белое ядро в центре звезды
-            Main.EntitySpriteDraw(
-                starTex,
-                screenPos,
-                null,
-                EffectDrawing.Emission(coreColor, 0.95f * intensity),
-                tangentAngle,
-                origin,
-                s * 0.52f,
-                SpriteEffects.None,
-                0f
-            );
+        // 2. 3 пары бликов, непрерывно скользящих от центра (0) к верхнему (-1) и нижнему (+1) крыльям
+        const int wavePairs = 3;
+        for (int k = 0; k < wavePairs; k++)
+        {
+            float travel = (age * 0.068f + k / (float)wavePairs) % 1f;
+            float uAbs = MathF.Pow(travel, 0.78f);
+
+            float travelAlpha = MathF.Sin(travel * MathHelper.Pi);
+            if (travelAlpha <= 0.02f)
+                continue;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float u = uAbs * side;
+                float localX = MathHelper.Lerp(noseX, tailX, u * u);
+                float localY = u * halfSpanY;
+
+                Vector2 worldPos = Projectile.Center + new Vector2(localX, localY).RotatedBy(Projectile.rotation);
+                Vector2 screenPos = worldPos - Main.screenPosition;
+
+                float dxdu = 2f * (tailX - noseX) * u;
+                float dydu = halfSpanY;
+                float tangentLocal = MathF.Atan2(dydu * side, dxdu * side);
+                float worldTangent = Projectile.rotation + tangentLocal;
+
+                float s = baseScale * MathHelper.Lerp(1.05f, 0.55f, uAbs) * intensity * travelAlpha;
+
+                Main.EntitySpriteDraw(
+                    starTex, screenPos, null,
+                    EffectDrawing.Emission(sparkColor, 0.85f * intensity * travelAlpha),
+                    worldTangent, origin,
+                    new Vector2(s * 1.85f, s * 0.65f), SpriteEffects.None, 0f);
+
+                Main.EntitySpriteDraw(
+                    starTex, screenPos, null,
+                    EffectDrawing.Emission(coreColor, 0.95f * intensity * travelAlpha),
+                    worldTangent, origin,
+                    new Vector2(s * 0.85f, s * 0.42f), SpriteEffects.None, 0f);
+            }
         }
     }
+
     private void DrawShockwave(ShockwaveProfile wave, Color waveColor, Texture2D defaultTex,
-    Vector2 head, Vector2 defaultOrigin, Vector2 baseScale, Vector2 direction,
-    float arcScale, float opacity, int age)
-    
+        Vector2 head, Vector2 defaultOrigin, Vector2 baseScale, Vector2 direction,
+        float arcScale, float opacity, int age)
     {
-    Texture2D tex = wave.Texture is string path ? EffectDrawing.Texture(path).Value : defaultTex;
-    Vector2 origin = wave.Texture != null ? new Vector2(tex.Width * 0.85f, tex.Height * 0.5f) : defaultOrigin;
+        Texture2D tex = wave.Texture is string path ? EffectDrawing.Texture(path).Value : defaultTex;
+        Vector2 origin = wave.Texture != null ? new Vector2(tex.Width * 0.85f, tex.Height * 0.5f) : defaultOrigin;
 
-    // Лёгкая вибрация фронта в полёте
-    float speedFactor = MathHelper.Clamp(Projectile.velocity.Length() / 16f, 0.4f, 1.5f);
-    float pulse = 0.92f + 0.08f * MathF.Sin(age * 0.65f);
+        float speedFactor = MathHelper.Clamp(Projectile.velocity.Length() / 16f, 0.4f, 1.5f);
+        float pulse = 0.92f + 0.08f * MathF.Sin(age * 0.65f);
 
-    float offset = wave.ForwardOffset * arcScale * pulse;
-    Vector2 wavePos = head + direction * offset;
+        float offset = wave.ForwardOffset * arcScale * pulse;
+        Vector2 wavePos = head + direction * offset;
 
-    Vector2 deform = wave.Scale ?? new Vector2(0.55f, 1.12f);
-    Vector2 waveScale = baseScale * deform;
+        Vector2 deform = wave.Scale ?? new Vector2(0.55f, 1.12f);
+        Vector2 waveScale = baseScale * deform;
 
-    float alpha = wave.Opacity * opacity * speedFactor;
-    Color drawColor = wave.Emission
-        ? EffectDrawing.Emission(waveColor, alpha)
-        : EffectDrawing.Surface(waveColor, alpha);
+        float alpha = wave.Opacity * opacity * speedFactor;
+        Color drawColor = wave.Emission
+            ? EffectDrawing.Emission(waveColor, alpha)
+            : EffectDrawing.Surface(waveColor, alpha);
 
-    Main.EntitySpriteDraw(tex, wavePos, null, drawColor,
-        Projectile.rotation, origin, waveScale, SpriteEffects.None);
+        Main.EntitySpriteDraw(tex, wavePos, null, drawColor,
+            Projectile.rotation, origin, waveScale, SpriteEffects.None);
     }
 
     private readonly record struct CrescentGeometry(
-        Vector2 TopWingTip,        // Реальный кончик верхнего крыла при ArcScale = 1
-        Vector2 BottomWingTip,     // Реальный кончик нижнего крыла при ArcScale = 1
-        Vector2[] EdgeSamples,     // Точки вдоль передней кромки (u от -1 до 1) при ArcScale = 1
-        float Depth,               // Глубина изгиба дуги (NoseX - TailX)
-        float HalfSpanY            // Полуразмах по высоте
+        Vector2 TopWingTip,
+        Vector2 BottomWingTip,
+        Vector2[] EdgeSamples,
+        float Depth,
+        float HalfSpanY
     );
 
-    private static readonly System.Collections.Generic.Dictionary<string, CrescentGeometry> GeometryCache = new();
+    private static readonly Dictionary<string, CrescentGeometry> GeometryCache = new();
 
-   private static CrescentGeometry GetGeometry(Texture2D tex, string cacheKey)
+    private static CrescentGeometry GetGeometry(Texture2D tex, string cacheKey)
     {
         if (GeometryCache.TryGetValue(cacheKey, out var cached))
             return cached;
@@ -537,18 +694,7 @@ public sealed class BladeCrescent : ModProjectile
         float normX = 46f / w;
         float normY = 49f / h;
 
-        // Точный поиск кончика верхнего (minY) и нижнего (maxY) рога по самым крайним непрозрачным пикселям
         int band = Math.Max(1, (maxY - minY) / 28);
-        int topX = maxX, botX = maxX;
-        for (int y = minY; y <= Math.Min(maxY, minY + band); y++)
-            for (int x = minX; x <= maxX; x++)
-                if (pixels[y * w + x].A > 50 && x < topX) topX = x;
-
-        for (int y = Math.Max(minY, maxY - band); y <= maxY; y++)
-            for (int x = minX; x <= maxX; x++)
-                if (pixels[y * w + x].A > 50 && x < botX) botX = x;
-
-        // Если крайний пиксель ушёл в оторванную искру, берём самый правый пиксель в верхней/нижней строке дуги
         int topRightX = minX, botRightX = minX;
         for (int y = minY; y <= Math.Min(maxY, minY + band); y++)
             for (int x = minX; x <= maxX; x++)
@@ -561,7 +707,6 @@ public sealed class BladeCrescent : ModProjectile
         Vector2 topWing = new((topRightX - originX) * normX, (minY - originY) * normY);
         Vector2 botWing = new((botRightX - originX) * normX, (maxY - originY) * normY);
 
-        // Собираем 21 точку строго по передней (правой) режущей кромке
         const int sampleCount = 21;
         Vector2[] edgeSamples = new Vector2[sampleCount];
         float noseX = -999f;
@@ -593,61 +738,195 @@ public sealed class BladeCrescent : ModProjectile
         return result;
     }
 
-  private void SpawnFlightDust(CrescentDustProfile cfg, CrescentGeometry geom)
+    private void SpawnFlightDust(CrescentDustProfile cfg)
     {
         float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
-        if (arcScale <= 0.1f || geom.EdgeSamples.Length == 0)
+        if (arcScale <= 0.1f)
             return;
 
-        float depth = geom.Depth * arcScale;
-        float halfSpanY = geom.HalfSpanY * arcScale;
-        float projSpeed = Projectile.velocity.Length();
+        int spawnCount = Math.Max(2, cfg.CountPerTick / 3);
 
-        for (int i = 0; i < cfg.CountPerTick; i++)
+        for (int i = 0; i < spawnCount; i++)
         {
-            // Концентрируем спавн ближе к центру и плечам дуги
-            float raw = Main.rand.NextFloat(-1f, 1f);
-            float u = MathF.Sign(raw) * MathF.Pow(MathF.Abs(raw), 0.78f);
+            float sideSign = (i % 2 == 0) ? -1f : 1f;
+            float startU = sideSign * Main.rand.NextFloat(0.01f, 0.12f);
+            float normalOffset = Main.rand.NextFloat(0.8f, 3.2f);
 
-            float samplePosF = (u * 0.5f + 0.5f) * (geom.EdgeSamples.Length - 1);
-            int idx0 = Math.Clamp((int)samplePosF, 0, geom.EdgeSamples.Length - 1);
-            int idx1 = Math.Clamp(idx0 + 1, 0, geom.EdgeSamples.Length - 1);
-            Vector2 localSample = Vector2.Lerp(geom.EdgeSamples[idx0], geom.EdgeSamples[idx1], samplePosF - idx0) * arcScale;
-
-            Vector2 spawnPos = Projectile.Center + localSample.RotatedBy(Projectile.rotation);
-
-            // 1. Касательная к контуру лезвия, направленная НАЗАД к кончикам рогов (обтекание дуги)
-            // Для параболы x = -depth * u^2, y = halfSpanY * u касательная назад: (-2 * depth * |u|, halfSpanY * sign(u))
-            float signU = u >= 0f ? 1f : -1f;
-            Vector2 tangentBack = new(-2f * depth * MathF.Abs(u), halfSpanY * signU);
-            if (tangentBack.LengthSquared() < 0.001f)
-                tangentBack = new Vector2(-0.2f, signU);
-            tangentBack.Normalize();
-
-            // 2. Внешний отжим от кромки в стороны (чтобы шлейф мягко расширялся, а не схлопывался)
-            Vector2 outward = new Vector2(0.15f, u * 1.15f).SafeNormalize(Vector2.UnitY * signU);
-
-            // Смешиваем касательное обтекание (72%) и мягкий разлет в стороны (28%)
-            Vector2 localFlow = Vector2.Normalize(tangentBack * 0.72f + outward * 0.28f);
-            Vector2 worldFlow = localFlow.RotatedBy(Projectile.rotation);
-
-            // Скорость обтекания частично зависит от скорости полета, чтобы на разгоне клинок сильнее "резал" пыль
-            float slipSpeed = Main.rand.NextFloat(cfg.SpreadSpeed * 0.65f, cfg.SpreadSpeed * 1.2f) + projSpeed * 0.14f;
-            Vector2 dustVel = Projectile.velocity * cfg.VelocityInherit
-                + worldFlow * slipSpeed
-                + Main.rand.NextVector2Circular(0.25f, 0.25f);
+            Vector2 localPos = SampleCrescentArc(startU, normalOffset) * arcScale;
+            Vector2 worldPos = Projectile.Center + localPos.RotatedBy(Projectile.rotation);
 
             Dust d = Dust.NewDustPerfect(
-                spawnPos,
+                worldPos,
                 cfg.DustType,
-                dustVel,
-                Alpha: 85,
-                Scale: cfg.Scale * Main.rand.NextFloat(0.85f, 1.2f)
+                Vector2.Zero,
+                Alpha: 0,
+                Scale: cfg.Scale * Main.rand.NextFloat(1.5f, 2.0f)
             );
-            d.noGravity = cfg.NoGravity;
-            d.fadeIn = 0.75f;
+            d.noGravity = true;
+            d.fadeIn = 1.15f;
+
+            if (d.dustIndex >= 0 && d.dustIndex < Main.maxDust)
+            {
+                _contourDust.Add(new ContourDust
+                {
+                    Index = d.dustIndex,
+                    U = startU,
+                    SideSign = sideSign,
+                    SpeedU = Main.rand.NextFloat(0.08f, 0.11f),
+                    NormalOffset = normalOffset
+                });
+            }
         }
     }
-    /// Рисует чёткую Glow-маску с процедурным мягким ореолом 
-  
+
+    private void UpdateContourDust(CrescentDustProfile cfg)
+    {
+        float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
+
+        for (int i = _contourDust.Count - 1; i >= 0; i--)
+        {
+            ContourDust item = _contourDust[i];
+            if (item.Index < 0 || item.Index >= Main.maxDust)
+            {
+                _contourDust.RemoveAt(i);
+                continue;
+            }
+
+            Dust d = Main.dust[item.Index];
+            if (!d.active)
+            {
+                _contourDust.RemoveAt(i);
+                continue;
+            }
+
+            item.U += item.SideSign * item.SpeedU;
+
+            if (MathF.Abs(item.U) < 1f && arcScale > 0.1f)
+            {
+                Vector2 localTarget = SampleCrescentArc(item.U, item.NormalOffset) * arcScale;
+                Vector2 worldTarget = Projectile.Center + localTarget.RotatedBy(Projectile.rotation);
+
+                d.position = worldTarget;
+                d.velocity = Vector2.Zero;
+                d.scale = Math.Max(d.scale, cfg.Scale * 1.45f);
+                _contourDust[i] = item;
+            }
+            else
+            {
+                Vector2 pWing = SampleCrescentArc(item.SideSign, item.NormalOffset);
+                Vector2 pPrev = SampleCrescentArc(item.SideSign * 0.85f, item.NormalOffset);
+                Vector2 tangent = (pWing - pPrev).SafeNormalize(new Vector2(-0.6f, item.SideSign * 0.8f));
+
+                Vector2 exitDir = Vector2.Normalize(tangent + new Vector2(-0.35f, item.SideSign * 0.15f));
+                d.velocity = exitDir.RotatedBy(Projectile.rotation) * (cfg.SpreadSpeed * 1.1f);
+                _contourDust.RemoveAt(i);
+            }
+        }
+    }
+
+    private Vector2 SampleCrescentArc(float u, float normalOffset)
+    {
+        float noseX = 1.5f;
+        float tailX = Shot?.EdgeTrailOffset?.X ?? -23f;
+        float halfSpanY = MathF.Abs(Shot?.EdgeTrailOffset?.Y ?? 20.5f);
+
+        float clampedU = Math.Clamp(u, -1f, 1f);
+        float x = MathHelper.Lerp(noseX, tailX, clampedU * clampedU);
+        float y = clampedU * halfSpanY;
+
+        float dxdu = 2f * (tailX - noseX) * clampedU;
+        float dydu = halfSpanY;
+        Vector2 outward = new Vector2(dydu, -dxdu).SafeNormalize(Vector2.UnitX);
+
+        return new Vector2(x, y) + outward * normalOffset;
+    }
+    // private void DrawLaunchFlare(int age, float opacity)
+    // {
+    //     const int flareDuration = 16;
+    //     if (age >= flareDuration || _spawnPos == Vector2.Zero)
+    //         return;
+
+    //     float t = age / (float)flareDuration; // 0 -> 1
+
+    //     // Мгновенный прострел на всю ширину дуги за первые 2 тика
+    //     float stretchT = Math.Clamp(t / 0.14f, 0f, 1f);
+    //     float lengthEase = 1f - MathF.Pow(1f - stretchT, 3f);
+
+    //     // Резкое раскрытие и плавное схлопывание в тонкую световую нить
+    //     float thicknessEase = t < 0.15f
+    //         ? MathHelper.SmoothStep(0.35f, 1f, t / 0.15f)
+    //         : MathF.Pow(1f - (t - 0.15f) / 0.85f, 1.35f);
+
+    //     float alpha = MathF.Pow(1f - t, 1.15f) * Math.Max(opacity, 0.55f);
+    //     if (alpha <= 0.01f || thicknessEase <= 0.01f)
+    //         return;
+
+    //     Texture2D diamond = EffectDrawing.SoftSharpDiamond;
+    //     Vector2 origin = diamond.Size() * 0.5f;
+    //     Vector2 screenPos = _spawnPos - Main.screenPosition;
+
+    //     // Строго перпендикулярно направлению полёта полумесяца
+    //     float perpAngle = Projectile.rotation + MathHelper.PiOver2;
+
+    //     float arcScale = Math.Max(1f, Shot?.ArcScale ?? 1f);
+    //     float maxLengthPx = 88f * arcScale * lengthEase;   // ~475 px (на весь размах полумесяца)
+    //     float maxThickPx = 18f * arcScale * thicknessEase; // ~97 px в пике перед схлопыванием
+
+    //     Vector2 mainScale = new(maxLengthPx / diamond.Width, maxThickPx / diamond.Height);
+
+    //     Color darkColor = Profile?.LaunchEffect?.FlashDarkColor ?? new Color(35, 10, 6);
+    //     Color glowColor = Shot?.GlowTint ?? Profile?.LaunchEffect?.FlashColor ?? new Color(255, 185, 45);
+    //     Color coreColor = Profile?.LaunchEffect?.FlashCoreColor ?? new Color(255, 250, 215);
+
+    //     // 1. Тёмный контрастный контур
+    //     Main.EntitySpriteDraw(
+    //         diamond, screenPos, null,
+    //         EffectDrawing.Surface(darkColor, 0.85f * alpha),
+    //         perpAngle, origin, mainScale * new Vector2(1.06f, 1.45f), SpriteEffects.None, 0f);
+
+    //     // 2. Широкий цветной энергетический ореол
+    //     Main.EntitySpriteDraw(
+    //         diamond, screenPos, null,
+    //         EffectDrawing.Emission(glowColor, 0.95f * alpha),
+    //         perpAngle, origin, mainScale * new Vector2(1.03f, 1.25f), SpriteEffects.None, 0f);
+
+    //     // 3. Ослепительно-белая бритвенная сердцевина
+    //     Main.EntitySpriteDraw(
+    //         diamond, screenPos, null,
+    //         EffectDrawing.Emission(coreColor, 1.0f * alpha),
+    //         perpAngle, origin, mainScale * new Vector2(0.95f, 0.55f), SpriteEffects.None, 0f);
+
+    //     // 4. Поперечный блик вдоль оси вылета для объёма креста
+    //     Vector2 crossScale = new((maxLengthPx * 0.42f) / diamond.Width, (maxThickPx * 0.75f) / diamond.Height);
+    //     Main.EntitySpriteDraw(
+    //         diamond, screenPos, null,
+    //         EffectDrawing.Emission(glowColor, 0.85f * alpha),
+    //         Projectile.rotation, origin, crossScale, SpriteEffects.None, 0f);
+
+    //     Main.EntitySpriteDraw(
+    //         diamond, screenPos, null,
+    //         EffectDrawing.Emission(coreColor, 0.95f * alpha),
+    //         Projectile.rotation, origin, crossScale * new Vector2(0.88f, 0.48f), SpriteEffects.None, 0f);
+    // }
+
+    private void DrawLaunchFlare(int age, float opacity)
+    {
+        const int flareDuration = 16;
+        if (age >= flareDuration || _spawnPos == Vector2.Zero)
+            return;
+
+        float fullArcScale = Math.Max(1f, Shot?.ArcScale ?? 1f);
+
+        EffectDrawing.DrawSharpCrossFlare(
+            screenPos: _spawnPos - Main.screenPosition,
+            forwardRotation: Projectile.rotation,
+            progress: age / (float)flareDuration,
+            maxLengthPx: 88f * fullArcScale,
+            maxThicknessPx: 18f * fullArcScale,
+            darkColor: Profile?.LaunchEffect?.FlashDarkColor ?? new Color(35, 10, 6),
+            glowColor: Shot?.GlowTint ?? Profile?.LaunchEffect?.FlashColor ?? new Color(255, 185, 45),
+            coreColor: Profile?.LaunchEffect?.FlashCoreColor ?? new Color(255, 250, 215),
+            opacity: Math.Max(opacity, 0.55f)
+        );
+    }
 }

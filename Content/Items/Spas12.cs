@@ -12,7 +12,7 @@ using helluvia01.Content.Projectiles;
 
 namespace helluvia01.Content.Items
 {
-    public sealed class Spas12 : CustomFireGun
+    public sealed class Spas12 : CustomFireGun, ICustomFireWeapon
     {
         public static readonly Vector2 GripPixel = new(35, 39); // Подставь точный пиксель рукояти из PNG
 
@@ -41,24 +41,60 @@ namespace helluvia01.Content.Items
                 AutoReuse = true, 
                 ProjectileType = ModContent.ProjectileType<EnergyPellet>(),
                 PelletCount = 5,
+                
                 SpreadDegrees = 18f,
-                PelletSpeed = 12f,
+                PelletSpeed = 42f,
+                AmmoType = AmmoID.Bullet,
+                FlashTexture = Main.dedServ ? null : ModContent.Request<Texture2D>("helluvia01/Content/Particles/gunflash"),
+                FlashScale = 1.25f,
 
                 // Геометрия
                 GripOffset = GripPixel,
                 MuzzleOffset = MuzzleFromGrip,
                 EjectionOffset = EjectionFromGrip,
                 Scale = WeaponScale,
+                OverrideProjectileType = ModContent.ProjectileType<LowCalBullet>(),
+                AlwaysDrawInHand = true,
 
                 // Камера и звуки
                 ScreenShakeStrength = 5.7f,
                 FireSound = Main.dedServ ? null : new SoundStyle("helluvia01/Content/Sounds/ShotgunFire") { MaxInstances = 8 },
 
                 // Частицы (остальные параметры вроде ShellScale = 0.85f и SmokeScale = 0.22f подхватятся по умолчанию)
-                FlashTexture = Main.dedServ ? null : ModContent.Request<Texture2D>("helluvia01/Content/Particles/ShotgunFlash"),
                 ShellTexture = Main.dedServ ? null : ModContent.Request<Texture2D>("helluvia01/Content/Particles/ShotgunShell"),
                 SmokeTexture = Main.dedServ ? null : ModContent.Request<Texture2D>("helluvia01/Content/Particles/ShotgunSmoke"),
-                SmokeScale = 1f
+                SmokeScale = 1f,
+
+                FlashStretchX = 2.8f,
+                FlashStretchY = 1.05f,
+                FlashCoreScale = 0.85f,
+                FlashIntensity = 1.4f,
+                FlashLifeTicks = 7,
+
+                EnableMuzzleFlare = true,
+                FlareCrossLength = 56f,
+                FlareForwardLength = 74f,
+                FlareThickness = 5.5f,
+
+                EnableMuzzleShockwave = false,
+                ShockwaveStartRadius = 15f,
+                ShockwaveExpandRadius = 82f,
+                ShockwaveAspectX = 0.36f,
+                ShockwaveTravelDistance = 62f,
+                ShockwaveThickness = 3.8f,
+                ShockwaveLifeTicks = 8,
+
+                // Пробивные искры из спины врага
+                EnableImpactSparks = true,
+                ImpactSparkColor = new Color(255, 190, 60),
+                ImpactSparkCount = 4,
+                ImpactSparkSpread = 0.36f,
+                ImpactSparkSpeedMin = 10f,
+                ImpactSparkSpeedMax = 22f,
+                ImpactSparkBaseLength = 9f,
+                ImpactSparkVelocityLengthScale = 2.7f,
+                ImpactSparkThickness = 1.1f,
+                ImpactExitFlashLength = 28f,
             };
         }
 
@@ -77,6 +113,7 @@ namespace helluvia01.Content.Items
             Item.shoot = ModContent.ProjectileType<EnergyPellet>();
             Item.shootSpeed = 12f;
             Item.rare = ItemRarityID.Pink;
+            Item.useAmmo = AmmoID.Bullet;
             Item.value = Item.sellPrice(gold: 5);
         }
          public override void AddRecipes()

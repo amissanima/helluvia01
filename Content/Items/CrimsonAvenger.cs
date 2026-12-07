@@ -53,30 +53,39 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         Scale = 1.1f,
         BladeGlowTexture = Art + "CrimsonAvengerGlow",
         BladeGlowStyle = EffectDrawing.GlowPresets.CrimsonBlade,
-        Arcs = new BladeArc[]
-        {
-            // Широкий тёмно-бордовый фоновый шлейф с небольшим отставанием
-            new(
-                Texture: "helluvia01/Content/Assets/Sakura/SlashBack",
-                Top: new(48, 7), Bottom: new(57, 107), Depth: 122,
-                Lag: 0.055f, Radius: 1.38f, Opacity: 0.55f,
-                Tint: new Color(95, 10, 22), Emission: false
-            ),
-            // Средний насыщенный багровый слой
-            new(
-                Texture: "helluvia01/Content/Assets/Sakura/SlashMid",
-                Top: new(26, 4), Bottom: new(36, 107), Depth: 120,
-                Lag: 0.028f, Radius: 1.20f, Opacity: 0.78f,
-                Tint: new Color(210, 22, 42), Emission: true
-            ),
-            // Передняя острая ало-белая режущая кромка прямо по контуру лезвия
-            new(
-                Texture: "helluvia01/Content/Assets/Sakura/SlashMain",
-                Top: new(93, 3), Bottom: new(8, 108), Depth: 137,
-                Lag: 0f, Radius: 1.04f, Opacity: 0.95f,
-                Tint: new Color(210, 22, 52, 220), Emission: true
-            )
-        },
+        // Arcs = new BladeArc[]
+        // {
+        //     // Широкий тёмно-бордовый фоновый шлейф с небольшим отставанием
+        //     new(
+        //         Texture: "helluvia01/Content/Assets/Sakura/SlashBack",
+        //         Top: new(48, 7), Bottom: new(57, 107), Depth: 122,
+        //         Lag: 0.055f, Radius: 1.38f, Opacity: 0.55f,
+        //         Tint: new Color(95, 10, 22), Emission: false
+        //     ),
+        //     // Средний насыщенный багровый слой
+        //     new(
+        //         Texture: "helluvia01/Content/Assets/Sakura/SlashMid",
+        //         Top: new(26, 4), Bottom: new(36, 107), Depth: 120,
+        //         Lag: 0.028f, Radius: 1.20f, Opacity: 0.78f,
+        //         Tint: new Color(210, 22, 42), Emission: true
+        //     ),
+        //     // Передняя острая ало-белая режущая кромка прямо по контуру лезвия
+        //     new(
+        //         Texture: "helluvia01/Content/Assets/Sakura/SlashMain",
+        //         Top: new(93, 3), Bottom: new(8, 108), Depth: 137,
+        //         Lag: 0f, Radius: 1.04f, Opacity: 0.95f,
+        //         Tint: new Color(210, 22, 52, 220), Emission: true
+        //     )
+        // },
+        SwingTrail = new EffectDrawing.SwingTrailProfile(
+            OuterColor: new Color(32, 3, 8),         // Глубокий черно-бордовый внешний край
+            MidColor: new Color(220, 18, 42),        // Насыщенный кроваво-алый поток
+            CoreColor: new Color(255, 205, 215),     // Раскалённая бело-розовая режущая кромка
+            InnerRadiusRatio: 0.36f,                 // Подогнано под широкий обух и лезвие топора
+            OuterRadiusRatio: 1.05f,
+            ArcLengthRadians: 2.95f,                 // Широкая тяжёлая дуга под кривую HeavyAxe
+            Opacity: 8.5f
+        ),
 
         Awakening = new(
             HitsRequired: 8,
@@ -170,7 +179,16 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
                 Ready: -1.35f, Drawn: -2.25f, Follow: 1.65f, Rest: .95f,
                 WindupEnd: .38f, CutEnd: .76f, ActionTime: .56f,
                 Curve: SwingCurve.HeavyAxe,
-                FullSpinTurns: 1.0f
+                FullSpinTurns: 1.0f,
+                SwingTrail: new EffectDrawing.SwingTrailProfile(
+                    OuterColor: new Color(32, 3, 8),
+                    MidColor: new Color(235, 22, 48),
+                    CoreColor: new Color(255, 220, 225),
+                    InnerRadiusRatio: 0.30f,
+                    OuterRadiusRatio: 1.38f,
+                    ArcLengthRadians: 7.10f,
+                    Opacity: 12.0f
+                )
             )
         },
         HeavySwing = new(
@@ -222,15 +240,21 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
             InheritProjectileAngle: true
         ),
         Bloom: new(
-            Radius: 55,
-            Lifetime: 20,
-            Texture: Art + "CrimsonStar", // <-- Твоя текстура взрыва/вспышки
-            Spark: Art + "CrimsonStar8",           // <-- Звезда в центре вспышки (можно убрать, если не нужна)
-            Sound: SoundID.Item14,
+            Radius: 65,
+            Lifetime: 26,
+            Texture: Art + "CrimsonStar",
+            Spark: Art + "CrimsonStar8",
+            Sound: SoundID.Item14 with { Pitch = -0.25f, Volume = 0.85f },
             Light: new(0.95f, 0.15f, 0.22f),
             Tint: Color.White,
-            GlowTint: new Color(255, 185, 195),
-            Scale: 0.75f
+            GlowTint: new Color(235, 25, 50),
+            Scale: 0.65f,
+            SpikeCount: 5,
+            SpikeTexture: Art + "CrimsonSpike",
+            SpikeGlowTexture: Art + "CrimsonSpikeGlow",
+            SpikeScale: 0.85f,
+            SpikeSpread: 2.95f,
+            SpikesOutward: true
         ),
 
         FlightDust: new(
@@ -262,6 +286,19 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         GlowTint: new Color(255, 65, 90),      // Цвет свечения ярких областей (можно сделать теплее/светлее, например (255, 110, 125))
         GlowIntensity: 2.9f,
         GlowScale: 1.0f,
+        
+        GlowStyle: new EffectDrawing.GlowStyleProfile(
+            PrimaryColor: new Color(255, 45, 75),
+            SecondaryColor: new Color(150, 8, 24),
+            Intensity: 3.85f,
+            Spread: 1.35f,
+            BloomOpacity: 0.3f,          // Убирает круглый красный туман, оставляя свечение строго по дуге
+            CoreWhiteness: 0.68f,      // Яркая бело-розовая сердцевина по маске CrimsonSlashGlow
+            CoreOpacity: 2.0f,
+            PulseSpeed: 154f,
+            PulseAmplitude: 0.42f,
+            WorldLight: new Vector3(0.95f, 0.16f, 0.24f)
+        ),
 
         Ribbon: null,
         LaunchSound: SoundID.Item71,
@@ -278,7 +315,7 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         EndParticleLifetime: 22f,
 
         EdgeTrailTexture: "helluvia01/Content/Particles/ShotgunTrailGradient",
-        EdgeTrailColor: new Color(255, 35, 60),
+        EdgeTrailColor: new Color(32, 3, 8),
         EdgeTrailOffset: new(-23f, 20.5f),
         EdgeTrailWidth: 15f,
         EdgeTrailLength: 25,
@@ -287,7 +324,13 @@ public sealed class CrimsonAvenger : CustomMeleeWeapon
         EdgeSparkColor: new Color(190, 12, 32),      // Насыщенный тёмно-красный ореол лучей
         EdgeSparkCoreColor: new Color(255, 165, 175), // Яркая сердцевина звёзд
         EdgeSparkFadeInTicks: 23f,             // Начинает разгораться со второй половины полёта
-        EdgeSparkScale: 0.23f,
+        EdgeSparkScale: 0.23f,                      
+        EdgeSparkCrownCount: 3,
+        EdgeSparkCrownSpread: 0.90f,
+        EdgeSparkSideScaleRatio: 0.96f,
+        EdgeSparkPulseAmplitude: 0.20f,
+        EdgeSparkPulseSpeed: 0.95f,
+        VibrationStrength: 0.85f,
 
         Shockwave: new(
         Color: new Color(255, 65, 85),     // Тонкий алый фронт сжатия перед лезвием

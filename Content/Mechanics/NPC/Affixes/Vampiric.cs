@@ -35,7 +35,7 @@ public class Vampiric : MonsterAffix
             return;
 
         // Восстанавливает 200% от нанесённого игроку урона (минимум 15 ХП)
-        int healAmount = Math.Max(15, hurtInfo.Damage * 2);
+        int healAmount = Math.Max(15, hurtInfo.Damage * 3);
         healAmount = Math.Min(healAmount, npc.lifeMax - npc.life);
 
         if (healAmount > 0)

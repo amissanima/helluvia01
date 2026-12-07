@@ -55,6 +55,8 @@ public sealed record MeleeWeaponProfile
     public HeavySwingProfile? HeavySwing { get; init; }
     public AwakeningProfile? Awakening { get; init; }
     public TooltipProfile? Tooltip { get; init; }
+    public EffectDrawing.SwingTrailProfile? SwingTrail { get; init; }
+    public ItemChargesProfile? Charges { get; init; }
 
     public EffectDrawing.GlowStyleProfile? BladeGlowStyle { get; init; }       // Свечение самого клинка в руках
 public EffectDrawing.GlowStyleProfile? SpecialGlowStyle { get; init; }     // Свечение рывков, взрывов, разломов
@@ -149,6 +151,14 @@ public sealed record CrescentProfile(
     Color? EdgeSparkCoreColor = null,
     float? EdgeSparkFadeInTicks = null,
     float? EdgeSparkScale = null,
+
+    float VibrationStrength = 1.0f,         // Сила высокочастотной тряски и сжатия полумесяца (0f = без тряски)
+    int EdgeSparkCrownCount = 1,            // Количество опорных корон (1 = только центр, 3 = центр + 2 по бокам, 5 = и т.д.)
+    float EdgeSparkCrownSpread = 0.55f,       // Расстояние крайних корон от центра вдоль дуги (0..1, где 1 = кончики крыльев)
+    float EdgeSparkSideScaleRatio = 0.76f,    // Размер боковых корон относительно центральной
+    float EdgeSparkPulseAmplitude = 0.20f,    // Сила пульсации/дрожи самих корон
+    float EdgeSparkPulseSpeed = 0.75f,         // Скорость пульсации корон
+    
     
     
 
@@ -157,11 +167,20 @@ public sealed record CrescentProfile(
     CrescentDustProfile? FlightDust = null,
     CrescentDeathFlashProfile? DeathFlash = null,
     ImpactSlash? ImpactSlash = null,
-    EffectDrawing.GlowStyleProfile? GlowStyle = null
+    EffectDrawing.GlowStyleProfile? GlowStyle = null,
+    CrescentHeatProfile? HeatDistortion = null
 
 
    
 );
+
+    public readonly record struct CrescentHeatProfile(
+        float Intensity = 1.8f,      // Сила искажения (0..4)
+        float ForwardOffset = 9f,    // Вынос полосы перед кромкой (умножается на ArcScale)
+        float Thickness = 12f,       // Толщина полосы марева (умножается на ArcScale)
+        float MinThickness = 22f     // Минимальная толщина в пикселях при малом масштабе
+    );
+
     public sealed record ImpactSlash(
         string Texture,
         float Length = 145f,          // Базовая длина разреза в пикселях
@@ -214,15 +233,30 @@ public sealed record CrescentProfile(
     );
 
 public sealed record BloomProfile(
-    int? Radius = null,
-    int? Lifetime = null,
-    string? Texture = null,
+    float Radius,
+    int Lifetime,
+    string Texture,
     string? Spark = null,
     SoundStyle? Sound = null,
     Vector3? Light = null,
     Color? Tint = null,
     Color? GlowTint = null,
-    float? Scale = null
+    float Scale = 1f,
+    // Новые параметры для вырастающих кольев:
+    int SpikeCount = 0,
+    string? SpikeTexture = null,
+    string? SpikeGlowTexture = null,
+    float SpikeScale = 1f,
+    float SpikeSpread = 1.30f, // Угол раскрытия веера в радианах (~75°)
+    bool SpikesOutward = true,  // true = растут наружу из стены/пола навстречу удару; false = вглубь по ходу полёта
+
+    // Параметры для двухфазного коллапса солнечной короны (Implosion -> Flash):
+    int ImplosionTicks = 0,         // Длительность фазы сжатия в тиках (0 = обычный мгновенный взрыв)
+    string? FlashTexture = null,    // Острый крестообразный блик при детонации (например, SolarisLaunch)
+    string? RiftTexture = null,     // Солнечные трещины в центре удара (например, SolarRiftSlash)
+    Color? DarkColor = null,        // Цвет обугленного контура при сжатии и остывании
+    int RayCount = 0,               // Количество острых лучей протуберанцев при вспышке
+    float ShockwaveScale = 1f       // Максимальный масштаб ударного кольца
 );
 public enum SwingCurve
 {
@@ -234,6 +268,7 @@ public sealed record MeleeStroke(float? Ready = null, float? Drawn = null, float
     float? WindupEnd = null, float? CutEnd = null, bool? ContactDamage = null, float? ActionTime = null,
     int? ParticleCount = null, IReadOnlyList<BladeArc?>? Arcs = null, TrailSettings? TipTrail = null,
     SwingCurve Curve = SwingCurve.Standard,
+    EffectDrawing.SwingTrailProfile? SwingTrail = null,
     float ReachExtend = 0f,       // Выдвижение топора вперёд в пике удара (пиксели)
     float PerspectiveTilt = 0f,   // 0..1 — 2.5D-перспективное сжатие для горизонтального разворота
     float FullSpinTurns = 0f)     // Полные обороты при замахе (например, 1f для прокрута 360°)

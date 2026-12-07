@@ -10,7 +10,7 @@ using helluvia01.Content.Projectiles;
 
 namespace helluvia01.Content.Items
 {
-    public sealed class Smg : CustomFireGun
+    public sealed class Smg : CustomFireGun, ICustomFireWeapon
     {
         public override string Texture => "helluvia01/Content/Items/Smg";
 
@@ -40,7 +40,7 @@ namespace helluvia01.Content.Items
 				OverrideProjectileType = ModContent.ProjectileType<LowCalBullet>(),
 				ProjectileType = ProjectileID.Bullet,
 				PelletCount = 2,
-				PelletSpreadY = 3.5f,
+				PelletSpreadY = 2.5f,
 				SpreadDegrees = 17f,
 				PelletSpeed = 35f,
 
@@ -49,6 +49,10 @@ namespace helluvia01.Content.Items
                 MuzzleOffset = MuzzleFromGrip,
                 EjectionOffset = EjectionFromGrip,
                 Scale = WeaponScale,
+                AlwaysDrawInHand = true,
+                DualWieldInHand = true,
+                IdleHoldAngle = 0.44f,
+
 
                 // Легкая быстрая отдача для ПП
                 RecoilReturnTicks = 8,
@@ -73,8 +77,40 @@ namespace helluvia01.Content.Items
 
                 FlashTexture = Main.dedServ ? null : ModContent.Request<Texture2D>("helluvia01/Content/Particles/gunflash"),
 				FlashCount = 2,
-				FlashSpreadY = 9f, // Разброс по локальной оси Y (между верхним и нижним стволом)
+				FlashSpreadY = 6f, // Разброс по локальной оси Y (между верхним и нижним стволом)
 				FlashScale = 0.95f,
+
+                // Индивидуальные размеры эффектов вспышки для Regulators
+                FlashStretchX = 2.8f,
+                FlashStretchY = 1.25f,
+                FlashCoreScale = 0.85f,
+                FlashIntensity = 1.4f,
+                FlashLifeTicks = 4,
+
+                EnableMuzzleFlare = false,
+                FlareCrossLength = 56f,
+                FlareForwardLength = 74f,
+                FlareThickness = 5.5f,
+
+                EnableMuzzleShockwave = false,
+                ShockwaveStartRadius = 15f,
+                ShockwaveExpandRadius = 42f,
+                ShockwaveAspectX = 0.36f,
+                ShockwaveTravelDistance = 32f,
+                ShockwaveThickness = 1.8f,
+                ShockwaveLifeTicks = 8,
+
+                // Пробивные искры из спины врага
+                EnableImpactSparks = true,
+                ImpactSparkColor = new Color(255, 190, 60),
+                ImpactSparkCount = 2,
+                ImpactSparkSpread = 0.36f,
+                ImpactSparkSpeedMin = 10f,
+                ImpactSparkSpeedMax = 22f,
+                ImpactSparkBaseLength = 9f,
+                ImpactSparkVelocityLengthScale = 2.7f,
+                ImpactSparkThickness = 3.4f,
+                ImpactExitFlashLength = 48f,
 
             };
         }

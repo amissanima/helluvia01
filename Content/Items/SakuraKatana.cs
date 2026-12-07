@@ -33,10 +33,15 @@ public sealed class SakuraKatana : CustomMeleeWeapon
         Combo = new MeleeStroke[] { new(.18f, 1.5f, -1.47f, -1.06f),
             new(-1.06f, -1.62f, 1.46f, 1.08f), new(1.08f, 1.9f, -1.9f, .18f, ParticleCount: 6) },
         Alternate = new(.2f, -.85f, 0f, .22f, .24f, .45f, ContactDamage: false, ActionTime: .45f),
-        Arcs = new BladeArc[] {
-            new(Art + "SlashBack", new(48,7), new(57,107), 122, .055f, 1.36f, .42f, new Color(173,119,213)),
-            new(Art + "SlashMid", new(26,4), new(36,107), 120, .028f, 1.18f, .66f, new Color(224,165,242)),
-            new(Art + "SlashMain", new(93,3), new(8,108), 137, 0, 1, .92f, new Color(255,240,251,226)) },
+         SwingTrail = new EffectDrawing.SwingTrailProfile(
+            OuterColor: new Color(64, 18, 38),      // Глубокая вишнёвая тень для контраста днём
+            MidColor: new Color(246, 152, 198),     // Нежный пастельно-розовый цвет лепестка сакуры
+            CoreColor: new Color(255, 238, 247),    // Воздушный бело-розовый блик на кромке
+            InnerRadiusRatio: 0.25f,
+            OuterRadiusRatio: 1.04f,
+            ArcLengthRadians: 6.65f,
+            Opacity: 0.92f
+        ),
         Crescent = new(
             Speed: 18, DamageMultiplier: 1.5f, Lifetime: 84, ArcScale: 1f,
             TileCollision: true, BloomOnHit: true, BloomOnTile: true, BloomDamage: .8f,
