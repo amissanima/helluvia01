@@ -187,6 +187,8 @@ public static class EffectDrawing
     private static Texture2D? _softSharpDiamond;
     private static Texture2D? _seraphicRuneRing;
     private static Texture2D? _pointedStarRay;
+    private static Texture2D? _demonicRuneRing;
+    public static Texture2D DemonicRuneRing => _demonicRuneRing ??= CreateDemonicRuneRingTexture(512);
     
 
 
@@ -1766,5 +1768,157 @@ public static void DrawSeraphicStarburstAndRunes(
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
             DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+    }
+    private static Texture2D CreateDemonicRuneRingTexture(int size)
+    {
+        Color[] data = new Color[size * size];
+        Vector2 center = new(size * 0.5f, size * 0.5f);
+        float maxR = size * 0.48f;
+
+        // 1. Внешнее зубчатое кольцо с агрессивными шипами и разрывами
+        DrawJaggedCircle(data, size, center, maxR * 0.90f, 3.2f, spikes: 16, spikeHeight: 15f, jaggedness: 2.2f);
+        DrawJaggedCircle(data, size, center, maxR * 0.80f, 2.0f, spikes: 8, spikeHeight: 7f, jaggedness: 1.4f);
+
+        // 2. Внутренний перевёрнутый гексаграммный каркас (острые пересекающиеся хорды)
+        const int starPoints = 6;
+        Vector2[] vertices = new Vector2[starPoints];
+        for (int i = 0; i < starPoints; i++)
+        {
+            float ang = MathHelper.TwoPi * i / starPoints - MathHelper.PiOver2;
+            vertices[i] = center + ang.ToRotationVector2() * (maxR * 0.78f);
+        }
+        for (int i = 0; i < starPoints; i++)
+        {
+            DrawLine(data, size, vertices[i], vertices[(i + 2) % starPoints], 2.2f);
+        }
+
+        // 3. Внутреннее кольцо-печать
+        DrawJaggedCircle(data, size, center, maxR * 0.50f, 2.4f, spikes: 12, spikeHeight: 8f, jaggedness: 1.5f);
+
+        // 4. 12 грубых угловатых дьявольских глифов между внешним и внутренним кольцами
+        const int runeCount = 12;
+        float runeRadius = maxR * 0.65f;
+        for (int r = 0; r < runeCount; r++)
+        {
+            float angle = MathHelper.TwoPi * r / runeCount;
+            Vector2 pos = center + angle.ToRotationVector2() * runeRadius;
+            DrawDemonicGlyph(data, size, pos, angle + MathHelper.PiOver2, scale: size * 0.044f, variant: r % 4);
+        }
+
+        Texture2D tex = new(Main.graphics.GraphicsDevice, size, size);
+        tex.SetData(data);
+        return tex;
+    }
+
+    private static void DrawJaggedCircle(
+        Color[] data,
+        int size,
+        Vector2 center,
+        float radius,
+        float thickness,
+        int spikes,
+        float spikeHeight,
+        float jaggedness)
+    {
+        const int steps = 420;
+        Vector2 prev = Vector2.Zero;
+
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            float angle = t * MathHelper.TwoPi;
+
+            // Треугольные шипы по окружности + мелкий грубый излом
+            float spikePhase = (t * spikes) % 1f;
+            float spikeWave = spikePhase < 0.5f ? (spikePhase * 2f) : (2f - spikePhase * 2f);
+            float spikeOffset = MathF.Pow(spikeWave, 3.2f) * spikeHeight;
+            float rough = MathF.Sin(angle * 37f) * jaggedness;
+
+            float r = radius + spikeOffset + rough;
+            Vector2 curr = center + angle.ToRotationVector2() * r;
+
+            if (i > 0)
+                DrawLine(data, size, prev, curr, thickness);
+
+            prev = curr;
+        }
+    }
+
+    private static void DrawDemonicGlyph(Color[] data, int size, Vector2 pos, float rot, float scale, int variant)
+    {
+        Vector2 up = new Vector2(0f, -1f).RotatedBy(rot) * scale;
+        Vector2 right = new Vector2(1f, 0f).RotatedBy(rot) * scale;
+        const float thick = 2.3f;
+
+        switch (variant)
+        {
+            case 0: // Перевёрнутый терновый крест с рогами
+                DrawLine(data, size, pos - up * 1.15f, pos + up * 1.15f, thick);
+                DrawLine(data, size, pos + up * 0.35f - right * 0.85f, pos + up * 0.35f + right * 0.85f, thick);
+                DrawLine(data, size, pos - up * 1.15f, pos - up * 0.65f - right * 0.55f, thick);
+                DrawLine(data, size, pos - up * 1.15f, pos - up * 0.65f + right * 0.55f, thick);
+                break;
+
+            case 1: // Расколотый ромб с вертикальным остриём
+                DrawLine(data, size, pos - up * 1.1f, pos + right * 0.7f, thick);
+                DrawLine(data, size, pos + right * 0.7f, pos + up * 1.1f, thick);
+                DrawLine(data, size, pos + up * 1.1f, pos - right * 0.7f, thick);
+                DrawLine(data, size, pos - right * 0.7f, pos - up * 1.1f, thick);
+                DrawLine(data, size, pos - up * 1.35f, pos + up * 1.35f, thick);
+                break;
+
+            case 2: // Клеймо Лонгина (вилка/двузубец с перекладиной)
+                DrawLine(data, size, pos - up * 1.1f, pos + up * 0.2f, thick);
+                DrawLine(data, size, pos + up * 0.2f, pos + up * 1.2f - right * 0.65f, thick);
+                DrawLine(data, size, pos + up * 0.2f, pos + up * 1.2f + right * 0.65f, thick);
+                DrawLine(data, size, pos - up * 0.45f - right * 0.75f, pos - up * 0.45f + right * 0.75f, thick);
+                break;
+
+            default: // Угловатая руна Одал / клык
+                DrawLine(data, size, pos - up * 1.1f, pos - right * 0.75f, thick);
+                DrawLine(data, size, pos - up * 1.1f, pos + right * 0.75f, thick);
+                DrawLine(data, size, pos - right * 0.75f, pos + up * 0.45f + right * 0.75f, thick);
+                DrawLine(data, size, pos + right * 0.75f, pos + up * 0.45f - right * 0.75f, thick);
+                DrawLine(data, size, pos + up * 0.45f - right * 0.75f, pos + up * 1.15f - right * 0.9f, thick);
+                DrawLine(data, size, pos + up * 0.45f + right * 0.75f, pos + up * 1.15f + right * 0.9f, thick);
+                break;
+        }
+    }
+
+    private static void DrawLine(Color[] data, int size, Vector2 a, Vector2 b, float thickness)
+    {
+        float dist = Vector2.Distance(a, b);
+        int steps = Math.Max(1, (int)(dist * 2f));
+        float rSq = thickness * thickness;
+        int rad = (int)MathF.Ceiling(thickness);
+
+        for (int s = 0; s <= steps; s++)
+        {
+            Vector2 p = Vector2.Lerp(a, b, s / (float)steps);
+            int cx = (int)p.X;
+            int cy = (int)p.Y;
+
+            for (int dy = -rad; dy <= rad; dy++)
+            {
+                int py = cy + dy;
+                if (py < 0 || py >= size) continue;
+
+                for (int dx = -rad; dx <= rad; dx++)
+                {
+                    int px = cx + dx;
+                    if (px < 0 || px >= size) continue;
+
+                    float dSq = dx * dx + dy * dy;
+                    if (dSq <= rSq)
+                    {
+                        float alpha = 1f - (dSq / rSq) * 0.55f;
+                        int idx = py * size + px;
+                        byte aByte = (byte)Math.Clamp((int)(alpha * 255f), 0, 255);
+                        if (aByte > data[idx].A)
+                            data[idx] = new Color((byte)255, (byte)255, (byte)255, aByte);
+                    }
+                }
+            }
+        }
     }
 }

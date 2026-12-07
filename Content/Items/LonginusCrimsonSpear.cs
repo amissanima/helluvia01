@@ -33,6 +33,16 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
             DividerWidth: 340f,
             AbilityMarker: "◈"
         ),
+        HeavySwing = new(
+        AfterimageCount: 12,
+        AfterimageStep: 0.028f,
+        AfterimageColor: new Color(85, 6, 16),
+        AfterimageOpacity: 0.55f,
+        WindupGlow: true,
+        WindupColor: new Color(220, 18, 42),
+        HitstopTicks: 12,
+        HitstopShake: 5.8f
+        ),
 
         Texture = AssetPath,
         ItemSize = new Point(512, 512),
@@ -54,10 +64,9 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
         Combo = new MeleeStroke[]
         {
             new(Ready: 0f, Drawn: 0f, Follow: 0f, Rest: 0f, WindupEnd: 0.2f, CutEnd: 0.8f),
-            new(Ready: 0f, Drawn: 0f, Follow: 0f, Rest: 0f, WindupEnd: 0.2f, CutEnd: 0.8f),
             new(Ready: 0f, Drawn: 0f, Follow: 0f, Rest: 0f, WindupEnd: 0.2f, CutEnd: 0.8f)
         },
-        ComboWindowTicks = 28,
+        ComboWindowTicks = 30,
 
         LaunchEffect = new MeleeStroke.LaunchEffectProfile(
             FlashColor: new Color(195, 16, 36),
@@ -122,7 +131,7 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
         }
         else
         {
-            int comboStep = combo.Begin(alternate: false, duration: 16, Profile);
+            int comboStep = combo.Begin(alternate: false, duration: 21, Profile);
 
             Projectile.NewProjectile(
                 source,

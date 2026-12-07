@@ -18,6 +18,13 @@ namespace helluvia01.Content.Projectiles;
 public sealed class LonginusSpearHoldout : ModProjectile
 {
     public override string Texture => LonginusCrimsonSpear.AssetPath;
+    private static readonly SoundStyle Stage3AwakenSound = new("helluvia01/Content/Assets/LonginusCrimsonSpear/Stage3AwakenSound")
+    {
+        Volume = 1.0f,
+        PitchVariance = 0.06f
+    };
+
+    private int _stageFlashTicks;
 
     private const int ThrustDurationTicks = 18;
     private const int SlashDurationTicks = 23;
@@ -36,7 +43,9 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
     private bool IsChargeThrowMode => Projectile.ai[0] > 0.5f;
     private int ComboStep => (int)Projectile.ai[2];
-    private bool IsSlashStroke => !IsChargeThrowMode && ComboStep == 2;
+    private bool IsSecondCrossHit => !IsChargeThrowMode && ComboStep == 1;
+    private bool IsSlashStroke => !IsChargeThrowMode;
+    
 
     private float _aimAngle;
     private float _spearAngle;
@@ -52,9 +61,10 @@ public sealed class LonginusSpearHoldout : ModProjectile
     private int _lastAnnouncedStage;
     private bool _orbitalSpearsSpawned;
 
-    private readonly Vector2[] _trailPositions = new Vector2[6];
-    private readonly float[] _trailAngles = new float[6];
+    private readonly Vector2[] _trailPositions = new Vector2[12];
+    private readonly float[] _trailAngles = new float[12];
     private int _trailCount;
+    private int _hitstopTimer;
     private Vector2 _handWorldPos;
     private bool _peakFlareTriggered;
     private readonly List<Vector2[]> _shaftArcs = new(4);
@@ -103,8 +113,17 @@ public sealed class LonginusSpearHoldout : ModProjectile
         Player player = Main.player[Projectile.owner];
         if (!player.active || player.dead || player.noItems || player.CCed)
         {
+            
             CleanupUnlaunchedOrbitalSpears(player);
             Projectile.Kill();
+            return;
+        }
+        if (_hitstopTimer > 0)
+        {
+            _hitstopTimer--;
+            player.heldProj = Projectile.whoAmI;
+            player.itemTime = 2;
+            player.itemAnimation = 2;
             return;
         }
 
@@ -140,6 +159,29 @@ public sealed class LonginusSpearHoldout : ModProjectile
             UpdateChargeThrowMode(player);
         else
             UpdateLmbComboMode(player);
+    }
+    public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
+    {
+        if (IsChargeThrowMode || _hitstopTimer > 0)
+            return;
+
+        var heavy = MeleeWeaponProfile.For((int)Projectile.ai[1])?.HeavySwing;
+        if (heavy == null || heavy.HitstopTicks <= 0)
+            return;
+
+        _hitstopTimer = heavy.HitstopTicks;
+
+        if (!Main.dedServ && Projectile.owner == Main.myPlayer && heavy.HitstopShake > 0f)
+        {
+            Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                target.Center,
+                _spearAngle.ToRotationVector2(),
+                heavy.HitstopShake,
+                14f,
+                heavy.HitstopTicks + 4,
+                900f
+            ));
+        }
     }
 
     public static Vector2 GetOffscreenSkyOrigin(float targetX, float horizontalSpread = 130f)
@@ -203,26 +245,19 @@ public sealed class LonginusSpearHoldout : ModProjectile
             SpawnDelayedCursorLightning(player);
         }
 
-        // Резкий рывок вперёд (пик на ~42% анимации) и хлёсткий возврат
+        // Вылет копья на дистанцию с плавным возвратом
         float thrustCurve = MathF.Sin(MathF.Pow(progress, 0.65f) * MathHelper.Pi);
+        float ease = MathHelper.SmoothStep(0f, 1f, progress);
 
-        if (IsSlashStroke)
-        {
-            // 3-й удар: копьё вылетает на дистанцию и делает широкий рассекающий взмах
-            float ease = MathHelper.SmoothStep(0f, 1f, progress);
-            float sweep = MathHelper.Lerp(-SlashArcRadians * 0.55f, SlashArcRadians * 0.55f, ease) * player.direction;
-            _spearAngle = _aimAngle + sweep;
-            _thrustOffset = 30f + thrustCurve * (ThrustReachPx * 0.68f);
-        }
-        else
-        {
-            // 1-й и 2-й удары: стремительные выпады под разными углами с доворотом в цель
-            float reachMult = ComboStep == 1 ? 1.14f : 0.98f;
-            float sideSign = ComboStep == 1 ? 1f : -1f;
-            float whipAngle = sideSign * 0.22f * MathF.Pow(1f - thrustCurve, 1.4f) * player.direction;
-            _spearAngle = _aimAngle + whipAngle;
-            _thrustOffset = 22f + thrustCurve * (ThrustReachPx * reachMult);
-        }
+        // 1-й удар режет сверху вниз, 2-й — снизу вверх навстречу, образуя крест
+        float halfArc = SlashArcRadians * (IsSecondCrossHit ? 0.58f : 0.52f);
+        float startSweep = IsSecondCrossHit ? halfArc : -halfArc;
+        float endSweep = IsSecondCrossHit ? -halfArc : halfArc;
+        float diagonalTilt = (IsSecondCrossHit ? -0.14f : 0.14f) * player.direction;
+
+        float sweep = MathHelper.Lerp(startSweep, endSweep, ease) * player.direction;
+        _spearAngle = _aimAngle + diagonalTilt + sweep;
+        _thrustOffset = 32f + thrustCurve * (ThrustReachPx * (IsSecondCrossHit ? 0.74f : 0.68f));
 
         player.heldProj = Projectile.whoAmI;
         player.itemTime = 2;
@@ -238,7 +273,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
         Projectile.rotation = _spearAngle;
         Projectile.Center = shoulderCenter + _spearAngle.ToRotationVector2() * _thrustOffset;
 
-        // Записываем историю позиций для фантомного шлейфа
+        // История позиций для фантомного шлейфа
         for (int i = _trailPositions.Length - 1; i > 0; i--)
         {
             _trailPositions[i] = _trailPositions[i - 1];
@@ -249,18 +284,22 @@ public sealed class LonginusSpearHoldout : ModProjectile
         if (_trailCount < _trailPositions.Length)
             _trailCount++;
 
-        // Звуковой и визуальный щелчок в момент максимального вылета копья
-        if (!_peakFlareTriggered && progress >= 0.36f)
+        // Звуковой и искровой всплеск в пиковой точке разреза
+        if (!_peakFlareTriggered && progress >= 0.42f)
         {
             _peakFlareTriggered = true;
             if (!Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.35f, Volume = 0.45f }, Projectile.Center);
+                SoundEngine.PlaySound(
+                    SoundID.Item122 with { Pitch = IsSecondCrossHit ? 0.48f : 0.30f, Volume = 0.5f },
+                    Projectile.Center
+                );
                 Vector2 tipPos = Projectile.Center + _spearAngle.ToRotationVector2() * 110f;
-                for (int i = 0; i < 14; i++)
+                int sparkCount = IsSecondCrossHit ? 20 : 14;
+                for (int i = 0; i < sparkCount; i++)
                 {
-                    Vector2 burstVel = Main.rand.NextVector2CircularEdge(6f, 6f) + _spearAngle.ToRotationVector2() * 4f;
-                    Dust d = Dust.NewDustPerfect(tipPos, i % 2 == 0 ? DustID.LifeDrain : DustID.CrimsonTorch, burstVel, Alpha: 15, Scale: 1.5f);
+                    Vector2 burstVel = Main.rand.NextVector2CircularEdge(6.5f, 6.5f) + _spearAngle.ToRotationVector2() * 4f;
+                    Dust d = Dust.NewDustPerfect(tipPos, i % 2 == 0 ? DustID.LifeDrain : DustID.CrimsonTorch, burstVel, Alpha: 15, Scale: 1.55f);
                     d.noGravity = true;
                 }
             }
@@ -270,7 +309,6 @@ public sealed class LonginusSpearHoldout : ModProjectile
         {
             RebuildTetherLightningArcs(_handWorldPos);
 
-            // Поток искр вдоль траектории полёта копья
             Vector2 dir = _spearAngle.ToRotationVector2();
             for (int i = 0; i < 2; i++)
             {
@@ -491,6 +529,8 @@ public sealed class LonginusSpearHoldout : ModProjectile
         if (_currentStage != _lastAnnouncedStage)
         {
             _lastAnnouncedStage = _currentStage;
+            if (_currentStage >= 2)
+                _stageFlashTicks = 22;
 
             if (!Main.dedServ)
             {
@@ -520,7 +560,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 }
                 else if (_currentStage == 3)
                 {
-                    SoundEngine.PlaySound(SoundID.Roar with { Pitch = 0.35f, Volume = 0.95f }, Projectile.Center);
+                    SoundEngine.PlaySound(Stage3AwakenSound, Projectile.Center);
                     if (player.whoAmI == Main.myPlayer)
                     {
                         Main.instance.CameraModifiers.Add(new PunchCameraModifier(
@@ -530,6 +570,9 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 }
             }
         }
+
+        if (_stageFlashTicks > 0)
+            _stageFlashTicks--;
 
         if (_currentStage == 3)
         {
@@ -556,6 +599,7 @@ public sealed class LonginusSpearHoldout : ModProjectile
                 }
             }
         }
+
 
         if (Main.dedServ)
             return;
@@ -794,14 +838,51 @@ public sealed class LonginusSpearHoldout : ModProjectile
             ? new Vector2(Projectile.scale * 1.15f, Projectile.scale * 0.68f)
             : new Vector2(Projectile.scale, Projectile.scale);
 
-        if (IsChargeThrowMode && _currentStage == 3)
+        if (IsChargeThrowMode && _currentStage >= 2)
         {
+            
             Texture2D ring = EffectDrawing.SoftShockwaveRing;
             Texture2D bloom = EffectDrawing.SoftBloomCircle;
 
             float pulse1 = (time * 2.4f) % 1f;
             float pulse2 = (time * 2.4f + 0.5f) % 1f;
+            Texture2D demonicSeal = EffectDrawing.DemonicRuneRing;
+            Vector2 sealOrigin = demonicSeal.Size() * 0.5f;
 
+            // Вспышка при переходе на новую стадию: резкое сжатие печати к копью
+            float transitionBurst = _stageFlashTicks > 0 ? (_stageFlashTicks / 22f) : 0f;
+            float baseSealDiam = _currentStage == 3 ? 255f : 168f;
+            float sealDiam = baseSealDiam + transitionBurst * 115f;
+            float sealRot = time * (_currentStage == 3 ? 1.55f : 0.85f);
+
+            // Тёмная багрово-чёрная подложка печати, чтобы зубцы и руны читались на любом фоне
+            Main.EntitySpriteDraw(
+                demonicSeal, drawPos, null,
+                EffectDrawing.Surface(abyssDark, 0.85f),
+                sealRot, sealOrigin, (sealDiam * 1.04f) / demonicSeal.Width,
+                SpriteEffects.None, 0f
+            );
+
+            // Основное кроваво-алое руническое кольцо
+            Main.EntitySpriteDraw(
+                demonicSeal, drawPos, null,
+                EffectDrawing.Emission(bloodCrimson, (_currentStage == 3 ? 0.92f : 0.68f) + transitionBurst * 0.25f),
+                sealRot, sealOrigin, sealDiam / demonicSeal.Width,
+                SpriteEffects.None, 0f
+            );
+
+            // На 3-й стадии — второе встречно вращающееся внутреннее кольцо с раскалённым контуром
+            if (_currentStage == 3)
+            {
+                float innerDiam = 152f - transitionBurst * 35f;
+                Main.EntitySpriteDraw(
+                    demonicSeal, drawPos, null,
+                    EffectDrawing.Emission(hotCore, 0.72f + transitionBurst * 0.28f),
+                    -sealRot * 1.45f, sealOrigin, innerDiam / demonicSeal.Width,
+                    SpriteEffects.None, 0f
+                );
+            }
+            
             Main.EntitySpriteDraw(
                 bloom, drawPos, null,
                 EffectDrawing.Emission(bloodCrimson, 0.55f),
@@ -846,37 +927,71 @@ public sealed class LonginusSpearHoldout : ModProjectile
         {
             float progress = Math.Clamp(_age / (float)_duration, 0f, 1f);
             float thrustPulse = MathF.Sin(progress * MathHelper.Pi);
-            Vector2 spearDir = _spearAngle.ToRotationVector2();
+            Player owner = Main.player[Projectile.owner];
+            Vector2 shoulderCenter = owner.RotatedRelativePoint(owner.MountedCenter);
 
-            // 1. На 3-м ударе рисуем широкий багрово-чёрный разрез по дуге
-            if (IsSlashStroke)
+            int swingDir = (IsSecondCrossHit ? -1 : 1) * owner.direction;
+
+            // Берём SwingTrail из профиля копья (с фолбэком, если не задан)
+            var baseTrail = profile?.SwingTrail ?? new EffectDrawing.SwingTrailProfile(
+                OuterColor: new Color(32, 3, 8),
+                MidColor: new Color(210, 18, 42),
+                CoreColor: new Color(255, 195, 205),
+                InnerRadiusRatio: 0.42f,
+                OuterRadiusRatio: 1.06f,
+                ArcLengthRadians: 2.35f,
+                Opacity: 1.0f
+            );
+
+            var slashTrail = IsSecondCrossHit
+                ? baseTrail with
+                {
+                    CoreColor = Color.Lerp(baseTrail.CoreColor, Color.White, 0.45f),
+                    ArcLengthRadians = baseTrail.ArcLengthRadians * 1.08f,
+                    OuterRadiusRatio = baseTrail.OuterRadiusRatio + 0.03f
+                }
+                : baseTrail;
+
+            EffectDrawing.DrawSwingTrail(
+                pivotWorldPos: shoulderCenter,
+                currentAngle: _spearAngle,
+                swingDirection: swingDir,
+                bladeLength: _thrustOffset + 115f,
+                perspectiveTilt: 0.24f,
+                profile: slashTrail,
+                fadeMultiplier: thrustPulse
+            );
+
+            // Диагональный световой разрез креста
+            if (progress >= 0.25f)
             {
-                Vector2 shoulderCenter = Main.player[Projectile.owner].RotatedRelativePoint(Main.player[Projectile.owner].MountedCenter);
-                var slashTrail = new EffectDrawing.SwingTrailProfile(
-                    OuterColor: new Color(32, 3, 8),
-                    MidColor: new Color(210, 18, 42),
-                    CoreColor: new Color(255, 195, 205),
-                    InnerRadiusRatio: 0.42f,
-                    OuterRadiusRatio: 1.06f,
-                    ArcLengthRadians: 2.35f,
-                    Opacity: 0.92f * thrustPulse
-                );
+                float slashT = Math.Clamp((progress - 0.25f) / 0.75f, 0f, 1f);
+                float crossAngle = _aimAngle + (IsSecondCrossHit ? -0.78f : 0.78f) * owner.direction;
+                Vector2 strikeZone = shoulderCenter + _aimAngle.ToRotationVector2() * (_thrustOffset + 75f) - Main.screenPosition;
 
-                EffectDrawing.DrawSwingTrail(
-                    pivotWorldPos: shoulderCenter,
-                    currentAngle: _spearAngle,
-                    swingDirection: Main.player[Projectile.owner].direction,
-                    bladeLength: _thrustOffset + 110f,
-                    perspectiveTilt: 0.25f,
-                    profile: slashTrail,
-                    fadeMultiplier: thrustPulse
+                EffectDrawing.DrawSharpCrossFlare(
+                    screenPos: strikeZone,
+                    forwardRotation: crossAngle + MathHelper.PiOver2,
+                    progress: slashT,
+                    maxLengthPx: IsSecondCrossHit ? 270f : 230f,
+                    maxThicknessPx: IsSecondCrossHit ? 26f : 20f,
+                    darkColor: abyssDark,
+                    glowColor: bloodCrimson,
+                    coreColor: hotCore,
+                    opacity: 0.92f,
+                    crossRatio: IsSecondCrossHit ? 0.85f : 0.0f
                 );
             }
 
-            // 2. Фантомные копии копья вдоль траектории рывка
-            for (int i = _trailCount - 1; i >= 1; i--)
+            // Фантомные копии копья из HeavySwing
+            var heavy = profile?.HeavySwing;
+            int maxGhosts = Math.Min(_trailCount - 1, heavy?.AfterimageCount ?? 5);
+            Color ghostColor = heavy?.AfterimageColor ?? bloodCrimson;
+            float ghostOpacity = heavy?.AfterimageOpacity ?? 0.34f;
+
+            for (int i = maxGhosts; i >= 1; i--)
             {
-                float trailT = 1f - (i / (float)_trailCount);
+                float trailT = 1f - (i / (float)(maxGhosts + 1));
                 Vector2 ghostPos = _trailPositions[i] - Main.screenPosition;
                 bool ghostLeft = MathF.Cos(_trailAngles[i]) < 0f;
                 SpriteEffects ghostFx = ghostLeft ? SpriteEffects.FlipVertically : SpriteEffects.None;
@@ -885,58 +1000,9 @@ public sealed class LonginusSpearHoldout : ModProjectile
 
                 Main.EntitySpriteDraw(
                     tex, ghostPos, null,
-                    EffectDrawing.Emission(bloodCrimson, 0.34f * trailT * thrustPulse),
+                    EffectDrawing.Emission(ghostColor, ghostOpacity * trailT * thrustPulse),
                     ghostRot, ghostOrigin, scale2D * (0.94f + 0.06f * trailT), ghostFx, 0f
                 );
-            }
-
-            // 3. Острый сверхзвуковой конус на острие копья при выпаде
-            if (!IsSlashStroke && thrustPulse > 0.1f)
-            {
-                Texture2D diamond = EffectDrawing.SoftSharpDiamond;
-                Vector2 tipScreen = drawPos + spearDir * 105f;
-                float coneLen = 190f * thrustPulse;
-                float coneThick = 34f * thrustPulse;
-
-                Main.EntitySpriteDraw(
-                    diamond, tipScreen, null,
-                    EffectDrawing.Surface(abyssDark, 0.75f * thrustPulse),
-                    _spearAngle, diamond.Size() * 0.5f,
-                    new Vector2(coneLen / diamond.Width, (coneThick * 1.4f) / diamond.Height),
-                    SpriteEffects.None, 0f
-                );
-                Main.EntitySpriteDraw(
-                    diamond, tipScreen, null,
-                    EffectDrawing.Emission(bloodCrimson, 0.85f * thrustPulse),
-                    _spearAngle, diamond.Size() * 0.5f,
-                    new Vector2(coneLen / diamond.Width, coneThick / diamond.Height),
-                    SpriteEffects.None, 0f
-                );
-                Main.EntitySpriteDraw(
-                    diamond, tipScreen + spearDir * 12f, null,
-                    EffectDrawing.Emission(hotCore, 0.9f * thrustPulse),
-                    _spearAngle, diamond.Size() * 0.5f,
-                    new Vector2((coneLen * 0.75f) / diamond.Width, (coneThick * 0.32f) / diamond.Height),
-                    SpriteEffects.None, 0f
-                );
-
-                // Вспышка-прокол в пиковой точке вылета
-                if (progress >= 0.34f)
-                {
-                    float flareT = Math.Clamp((progress - 0.34f) / 0.66f, 0f, 1f);
-                    EffectDrawing.DrawSharpCrossFlare(
-                        screenPos: tipScreen + spearDir * 18f,
-                        forwardRotation: _spearAngle,
-                        progress: flareT,
-                        maxLengthPx: 145f,
-                        maxThicknessPx: 22f,
-                        darkColor: abyssDark,
-                        glowColor: bloodCrimson,
-                        coreColor: hotCore,
-                        opacity: 0.95f,
-                        crossRatio: 0.55f
-                    );
-                }
             }
         }
         

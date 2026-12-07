@@ -16,6 +16,16 @@ namespace helluvia01.Content.Projectiles;
 public sealed class LonginusCataclysmExplosion : ModProjectile
 {
     public override string Texture => LonginusCrimsonSpear.AssetPath;
+    private static readonly SoundStyle SingularityCollapseSound = new("helluvia01/Content/Assets/LonginusCrimsonSpear/SingularityCollapseSound")
+    {
+        Volume = 1.0f,
+        PitchVariance = 0.05f
+    };
+    private static readonly SoundStyle SingularityHum = new("helluvia01/Content/Assets/LonginusCrimsonSpear/SingularityHum")
+    {
+        Volume = 0.8f,
+        PitchVariance = 0.05f
+    };
 
     private const float Stage1DamageMult = 2.4f;
     private const float Stage2DamageMult = 5.5f;
@@ -87,12 +97,9 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             Projectile.timeLeft = TotalLifetime;
 
             if (!Main.dedServ)
-            {
-                SoundEngine.PlaySound(
-                    SoundID.DD2_EtherianPortalOpen with { Pitch = -0.45f, Volume = 0.85f },
-                    Projectile.Center
-                );
-            }
+              SoundEngine.PlaySound(SingularityCollapseSound, Projectile.Center);
+              SoundEngine.PlaySound(SingularityHum, Projectile.Center);
+
         }
 
         int age = TotalLifetime - Projectile.timeLeft;
@@ -241,6 +248,7 @@ public sealed class LonginusCataclysmExplosion : ModProjectile
             SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.45f, Volume = 1.0f }, Projectile.Center);
             SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.2f, Volume = 1.0f }, Projectile.Center);
             SoundEngine.PlaySound(SoundID.Item107 with { Pitch = -0.35f, Volume = 0.9f }, Projectile.Center);
+
 
             if (ChargeStage >= 2)
                 LonginusCinematicSystem.TriggerImpactFrame(Projectile.Center, ChargeStage == 3 ? 4 : 2);
