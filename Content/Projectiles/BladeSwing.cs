@@ -262,6 +262,7 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
                     pastAngle + tipOffset, origin, BladeScale2D, fx);
             }
         }
+        DrawShaderSwingTrail();
 
         // 3. Текстурные дуги взмаха
         var arcs = Move.Arcs ?? Profile.Arcs;
@@ -500,5 +501,70 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
                 new Vector2(scaleX, dy / (bottom.Y - top.Y)), SpriteEffects.FlipVertically);
         }
     }
-    
+    private void DrawShaderSwingTrail()
+{
+    var trail = Move.SwingTrail ?? Profile.SwingTrail;
+    if (trail == null || Progress <= Move.Start)
+        return;
+
+    float swept = 0f;
+    const int angleSamples = 8;
+    float prevAngle = AngleAt(Move.Start);
+    for (int i = 1; i <= angleSamples; i++)
+    {
+        float sampleT = MathHelper.Lerp(Move.Start, Move.End, i / (float)angleSamples);
+        float nextAngle = AngleAt(sampleT);
+        swept += MathHelper.WrapAngle(nextAngle - prevAngle);
+        prevAngle = nextAngle;
+    }
+
+    int swingDir = Math.Sign(swept);
+    if (swingDir == 0)
+        return;
+
+    float cutProgress = Math.Min(Progress, Move.End);
+    float currentSwept = 0f;
+    prevAngle = AngleAt(Move.Start);
+    for (int i = 1; i <= angleSamples; i++)
+    {
+        float sampleT = MathHelper.Lerp(Move.Start, cutProgress, i / (float)angleSamples);
+        float nextAngle = AngleAt(sampleT);
+        currentSwept += MathHelper.WrapAngle(nextAngle - prevAngle);
+        prevAngle = nextAngle;
+    }
+
+    float absCurrentSwept = MathF.Abs(currentSwept);
+    float fadeIn = Ease((Progress - Move.Start) / 0.12f);
+    float fadeOut = Progress <= Move.End
+        ? 1f
+        : 1f - Ease((Progress - Move.End) / 0.14f);
+    float strength = fadeIn * fadeOut;
+
+    if (absCurrentSwept < 0.06f || strength <= 0.01f)
+        return;
+
+    float dynamicArc = Math.Min(absCurrentSwept, trail.ArcLengthRadians) * fadeOut;
+
+    float dynamicTilt = 0f;
+    if (Move.PerspectiveTilt > 0f)
+    {
+        float cutT = MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
+        dynamicTilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * MathF.Sin(cutT * MathHelper.Pi);
+    }
+
+    EffectDrawing.SwingTrailProfile activeProfile = trail with
+    {
+        ArcLengthRadians = dynamicArc
+    };
+
+    EffectDrawing.DrawSwingTrail(
+        pivotWorldPos: Projectile.Center,
+        currentAngle: Projectile.rotation,
+        swingDirection: swingDir,
+        bladeLength: EdgeLength,
+        perspectiveTilt: dynamicTilt,
+        profile: activeProfile,
+        fadeMultiplier: strength
+    );
+}
 }

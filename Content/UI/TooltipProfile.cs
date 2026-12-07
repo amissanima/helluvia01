@@ -14,10 +14,18 @@ public sealed record TooltipProfile(
     Color HighlightColor,
     Color? AuraColor = null,
     Color? OutlineColor = null,
-    float WaveSpeed = 4.8f,
-    float BobAmplitude = 0.8f,
-    int EmberCount = 6,
+    float WaveSpeed = 4.2f,
+    float BobAmplitude = 1.0f,
+    int EmberCount = 12,
     bool ShowDivider = true,
-    float DividerWidth = 260f,
-    string? AbilityMarker = "❖"
+    float DividerWidth = 340f,
+    string? AbilityMarker = "◈",
+    // Новые параметры карточки реликвии:
+    bool UseCustomCard = true,
+    Color? CardBackground = null,
+    bool ShowRuneWatermark = true,
+    float WatermarkSpinSpeed = 0.28f,
+    bool ShowCornerFlares = true,
+    bool AbilityCardHighlight = true,
+    string? QuoteMarker = "«"
 );
