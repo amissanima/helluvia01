@@ -28,7 +28,7 @@ internal static class AbsoluteArt
         else layer.Add(data);
     }
 
-    internal static void Laser(Vector2 origin, Vector2 direction, float length, float opacity)
+    internal static void Laser(Vector2 origin, Vector2 direction, float length, float opacity, float width = 1f)
     {
         if (length <= 0 || opacity <= 0) return;
         var spot = EffectDrawing.TaperedRay;
@@ -36,9 +36,9 @@ internal static class AbsoluteArt
         Vector2 root = new(0, spot.Height * .5f);
         float angle = direction.ToRotation();
         Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Ivory, .75f * opacity),
-            angle, root, new Vector2(length, 27) / spot.Size(), SpriteEffects.None);
+            angle, root, new Vector2(length, 27 * width) / spot.Size(), SpriteEffects.None);
         Main.EntitySpriteDraw(spot, center, null, EffectDrawing.Emission(Color.White, opacity),
-            angle, root, new Vector2(length, 8) / spot.Size(), SpriteEffects.None);
+            angle, root, new Vector2(length, 8 * width) / spot.Size(), SpriteEffects.None);
     }
 
     internal static void Lightning(Vector2 origin, Vector2 direction, float length, float radius, float phase, float opacity)

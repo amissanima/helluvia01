@@ -1,0 +1,81 @@
+{
+  "name": "last-witness-cylinder",
+  "mechanic": "Six shots, automatic reload, defensive rift, stance lock and recovery",
+  "initial": {
+    "nearbyTarget": {"npc":"Terraria/BlueSlime","offset":[-150,-95],"health":5000},
+    "target": {
+      "npc": "Terraria/BlueSlime",
+      "offset": [
+        120,
+        0
+      ],
+      "health": 50000
+    }
+  },
+  "items": [
+    {
+      "item": "helluvia01/TheLastWitness",
+      "slot": 2
+    }
+  ],
+  "selectedSlot": 2,
+  "timeoutTicks": 1000,
+  "steps": [
+    {"op": "hostileLaser"},
+    {"op": "wait", "ticks": 5},
+    {"op": "capture", "name": "ordinary"},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 1},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 2},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 3},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 4},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 5},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "wait", "ticks": 20},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 6},
+    {"op": "press", "button": "primary", "aimOffset": [120, 0], "ticks": 1},
+    {"op": "assert", "metric": "spawned/helluvia01/WitnessRound", "eq": 6},
+    {"op":"wait","ticks":18},
+    {"op":"await","metric":"player.statDefense","min":32,"timeout":100},
+    {"op":"assert","metric":"spawned/helluvia01/WitnessRift","eq":1},
+    {"op":"wait","ticks":18},
+    {"op":"capture","name":"defensive-rift"},
+    {"op":"press","button":"alternate","aimOffset":[120,0],"ticks":1},
+    {"op":"await","metric":"player.statDefense","eq":0,"timeout":20},
+    {"op":"wait","ticks":25},
+    {"op":"press","button":"alternate","aimOffset":[120,0],"ticks":1},
+    {"op":"assert","metric":"player.statDefense","eq":0},
+    {"op":"capture","name":"painted"},
+    {"op":"sample","metric":"target.damage","name":"before-volley"},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"await","metric":"target.damage","relativeTo":"before-volley","min":800,"timeout":15},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"alternate","aimOffset":[120,0],"ticks":1},
+    {"op":"await","metric":"player.statDefense","min":32,"timeout":20},
+    {"op":"wait","ticks":19},
+    {"op":"press","button":"primary","aimOffset":[120,0],"ticks":1},
+    {"op":"await","metric":"spawned/helluvia01/WitnessRound","eq":13,"timeout":5},
+    {"op":"wait","ticks":25},
+    {"op":"press","button":"alternate","aimOffset":[120,0],"ticks":1},
+    {"op":"assert","metric":"player.statDefense","min":32}
+  ]
+}

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
@@ -72,6 +73,7 @@ public sealed class AbsoluteAfterstroke : ModProjectile
 
     public override void AI()
     {
+        Projectile.hide = !Pillar;
         if (Pillar)
         {
             Projectile.Center += Ray(0) * Math.Min(22, 1 + .72f * Age);
@@ -91,6 +93,12 @@ public sealed class AbsoluteAfterstroke : ModProjectile
                     BladeParticles.FallingPetal(Projectile.Center + Ray(i) * RayLength * Main.rand.NextFloat(.15f + j * .4f, .48f + j * .4f));
     }
 
+    public override void DrawBehind(int index, List<int> behindNPCsAndTiles, List<int> behindNPCs,
+        List<int> behindProjectiles, List<int> overPlayers, List<int> overWiresUI)
+    {
+        if (!Pillar) overPlayers.Add(index);
+    }
+
     public override bool PreDraw(ref Color lightColor)
     {
         Vector2 at = Projectile.Center;
@@ -100,18 +108,16 @@ public sealed class AbsoluteAfterstroke : ModProjectile
             if (height <= 0) return false;
             Vector2 mid = Top + Vector2.UnitY * (height * .5f);
             AbsoluteArt.Glow(mid, new(113, height), 0, .69f * Light);
-            AbsoluteArt.Draw("Throne/Effects/BeamColumn", mid, new(78, height), 0, AbsoluteArt.Ivory,
-                .82f * Light, source: new Rectangle(66, 79, 61, 96), emission: true);
+            AbsoluteArt.Laser(floor, -Vector2.UnitY, height, Light, width: 3f);
             AbsoluteArt.Glow(floor, new(108, 25), 0, .85f * Light);
             AbsoluteArt.Lightning(floor, -Vector2.UnitY, height, 41, Age * .38f, Light);
         }
         else
         {
             float open = AbsoluteArt.Ramp(Age, 1, 8);
-            Vector2 size = new(48 + 177 * open, 5 + 145 * open);
+            Vector2 size = new Vector2(48 + 177 * open, 5 + 145 * open) * 1.16f;
             float tilt = MathF.Atan2(size.Y, size.X) + .07f;
             AbsoluteArt.Glow(at, size * 1.25f, Aim, Light * .68f);
-            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt, AbsoluteArt.Ivory, .76f * Light);
             for (int i = -1; i <= 1; i++)
             {
                 Vector2 ray = Ray(i);
@@ -121,6 +127,10 @@ public sealed class AbsoluteAfterstroke : ModProjectile
                 AbsoluteArt.Laser(at, ray, RayLength, Light);
                 AbsoluteArt.Lightning(at, ray, RayLength, 10, Age * .42f + i * 2, Light);
             }
+            Vector2 across = (Aim + MathHelper.PiOver2).ToRotationVector2();
+            for (int side = -1; side <= 1; side += 2)
+                AbsoluteArt.Laser(at, across * side, 37 * open, Light, width: .43f);
+            AbsoluteArt.Draw("Combo/02_Rift/Rift_Open", at, size, Aim + tilt, AbsoluteArt.Ivory, .86f * Light);
         }
         return false;
     }

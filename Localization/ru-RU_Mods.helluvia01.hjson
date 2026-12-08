@@ -2,6 +2,11 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
+	TheLastWitness: {
+		DisplayName: Последний свидетель
+		Tooltip: Каждый шестой выстрел открывает защитный разлом, ранящий врагов. ПКМ — Нарисованный мир: выше урон и скорость, броня исчезает, входящий урон растёт. Через 2 с можно выйти. Нанесите 800 урона до выхода, чтобы зарядить барабан и получить щит.
+	}
+
 	Absolute: {
 		DisplayName: Абсолют
 		Tooltip: ЛКМ — Рассечение, Разрыв и Откровение. ПКМ — Нисхождение престола в указанную точку.
@@ -252,6 +257,20 @@ Configs: {
 			// Tooltip: ""
 		}
 	}
+
+	WitnessVisualSettings: {
+		// DisplayName: Witness Visual Settings
+
+		Intensity: {
+			// Label: Intensity
+			// Tooltip: ""
+		}
+
+		Deform: {
+			// Label: Deform
+			// Tooltip: ""
+		}
+	}
 }
 
 Projectiles: {
@@ -270,6 +289,11 @@ Projectiles: {
 	// LowCalBullet.DisplayName: Low Cal Bullet
 	// CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	// CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
+	// AbsoluteDeathBurst.DisplayName: Absolute Death Burst
+	WitnessGaze.DisplayName: Взгляд свидетелей
+	// WitnessHoldout.DisplayName: Witness Holdout
+	// WitnessImpact.DisplayName: Witness Impact
+	// WitnessRound.DisplayName: Witness Round
 	// CrescentEndFlash.DisplayName: Crescent End Flash
 	// CrescentImpactSlash.DisplayName: Crescent Impact Slash
 	// SolarRiftDash.DisplayName: Solar Rift Dash
@@ -290,6 +314,7 @@ Projectiles: {
 	// LonginusThrownSpear.DisplayName: Longinus Thrown Spear
 	// LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
 	// LonginusSpatialRift.DisplayName: Longinus Spatial Rift
+	// WitnessRift.DisplayName: Witness Rift
 }
 
 // "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
@@ -316,4 +341,9 @@ MonsterAffixes: {
 	// Voltaic.PrefixName: Voltaic
 	// Withering.PrefixName: Withering
 	// Voidborn.PrefixName: Voidborn
+}
+
+Witness: {
+	RealityStatus: Реальность · патронов: {0}
+	PaintedStatus: Нарисованный мир · {0} с
 }

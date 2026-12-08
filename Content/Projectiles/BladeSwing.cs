@@ -168,33 +168,38 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
             if (Profile.Particles != null) BladeParticles.Launch(tip, aim);
             if (shot.LaunchSound is { } sound) SoundEngine.PlaySound(sound, tip);
 
-            if (Profile.LaunchEffect is { } launch)
+            PlayLaunchEffect(origin, tip, aim);
+        }
+    }
+
+    protected void PlayLaunchEffect(Vector2 origin, Vector2 tip, Vector2 aim)
+    {
+        if (Profile.LaunchEffect is { } launch)
+        {
+            if (launch.FlashScale > 0f)
             {
-                if (launch.FlashScale > 0f)
-                {
-                    launchFlashProgress = 0.01f;
-                    launchFlashPos = origin;
-                    launchFlashRot = AimAngle;
-                }
+                launchFlashProgress = 0.01f;
+                launchFlashPos = origin;
+                launchFlashRot = AimAngle;
+            }
 
-                if (launch.TipSparkScale > 0f)
-                    tipSparkFlash = 1f;
+            if (launch.TipSparkScale > 0f)
+                tipSparkFlash = 1f;
 
-                if (launch.PunchStrength > 0f && Projectile.owner == Main.myPlayer)
-                {
-                    Main.instance.CameraModifiers.Add(new PunchCameraModifier(
-                        tip, aim, launch.PunchStrength, 6f, launch.PunchFrames, 600f
-                    ));
-                }
+            if (launch.PunchStrength > 0f && Projectile.owner == Main.myPlayer)
+            {
+                Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                    tip, aim, launch.PunchStrength, 6f, launch.PunchFrames, 600f
+                ));
+            }
 
-                if (launch.DustType is int dType && launch.DustCount > 0)
+            if (launch.DustType is int dType && launch.DustCount > 0)
+            {
+                for (int i = 0; i < launch.DustCount; i++)
                 {
-                    for (int i = 0; i < launch.DustCount; i++)
-                    {
-                        Vector2 spread = aim.RotatedByRandom(0.55f) * Main.rand.NextFloat(launch.DustSpeed * 0.55f, launch.DustSpeed * 1.45f);
-                        Dust d = Dust.NewDustPerfect(tip, dType, spread, Alpha: 60, Scale: launch.DustScale * Main.rand.NextFloat(0.85f, 1.25f));
-                        d.noGravity = true;
-                    }
+                    Vector2 spread = aim.RotatedByRandom(0.55f) * Main.rand.NextFloat(launch.DustSpeed * 0.55f, launch.DustSpeed * 1.45f);
+                    Dust d = Dust.NewDustPerfect(tip, dType, spread, Alpha: 60, Scale: launch.DustScale * Main.rand.NextFloat(0.85f, 1.25f));
+                    d.noGravity = true;
                 }
             }
         }

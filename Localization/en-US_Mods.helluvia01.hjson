@@ -2,6 +2,11 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
+	TheLastWitness: {
+		DisplayName: The Last Witness
+		Tooltip: Every sixth shot opens a defensive rift that hurts enemies. Right-click for the Painted World: gain damage and speed, lose armor and take increasing damage. Exit after 2 seconds. Deal 800 damage before exiting to reload and gain a shield.
+	}
+
 	Absolute: {
 		DisplayName: The Absolute
 		Tooltip: Hold left click for Severance, Rift and Revelation. Right click marks the descent of the Throne.
@@ -252,6 +257,20 @@ Configs: {
 			Tooltip: ""
 		}
 	}
+
+	WitnessVisualSettings: {
+		DisplayName: Witness Visual Settings
+
+		Intensity: {
+			Label: Intensity
+			Tooltip: ""
+		}
+
+		Deform: {
+			Label: Deform
+			Tooltip: ""
+		}
+	}
 }
 
 Projectiles: {
@@ -270,6 +289,11 @@ Projectiles: {
 	LowCalBullet.DisplayName: Low Cal Bullet
 	CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
+	AbsoluteDeathBurst.DisplayName: Absolute Death Burst
+	WitnessGaze.DisplayName: Witness Gaze
+	WitnessHoldout.DisplayName: Witness Holdout
+	WitnessImpact.DisplayName: Witness Impact
+	WitnessRound.DisplayName: Witness Round
 	CrescentEndFlash.DisplayName: Crescent End Flash
 	CrescentImpactSlash.DisplayName: Crescent Impact Slash
 	SolarRiftDash.DisplayName: Solar Rift Dash
@@ -290,6 +314,7 @@ Projectiles: {
 	LonginusThrownSpear.DisplayName: Longinus Thrown Spear
 	LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
 	LonginusSpatialRift.DisplayName: Longinus Spatial Rift
+	WitnessRift.DisplayName: Witness Rift
 }
 
 "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
@@ -316,4 +341,9 @@ MonsterAffixes: {
 	Voltaic.PrefixName: Voltaic
 	Withering.PrefixName: Withering
 	Voidborn.PrefixName: Voidborn
+}
+
+Witness: {
+	RealityStatus: Reality · rounds: {0}
+	PaintedStatus: Painted World · {0} s
 }

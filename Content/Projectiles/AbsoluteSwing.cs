@@ -108,34 +108,16 @@ public sealed class AbsoluteSwing : BladeSwing
             }
         }
         if (Stroke == 1 || Progress <= Move.Start) return;
+        base.DrawBehindBlade();
         DrawEyes();
-        float spacing = (Move.End - Move.Start) * .13f;
-        float fade = 1 - AbsoluteArt.Ramp(Progress, Move.End, Move.End + .17f);
-        if (fade <= 0) return;
-        for (int i = SlashLayers.Length - 1; i >= 0; i--)
-        {
-            float lag = i * spacing;
-            if (Progress <= Move.Start + lag) continue;
-            var layer = SlashLayers[i];
-            var texture = EffectDrawing.Texture(layer.Path).Value;
-            DrawArc(texture, new Vector2(166 + layer.Offset, 120), new Vector2(154 + layer.Offset, 411),
-                407, lag, 1, layer.Opacity * fade, Color.White, emission: true);
-        }
     }
-
-    private const string SlashPath = AbsoluteArt.Root + "Slash/";
-    private static readonly (string Path, float Offset, float Opacity)[] SlashLayers = {
-        (SlashPath + "swing_01_start", 76, .52f),
-        (SlashPath + "swing_02_extend", 0, .30f),
-        (SlashPath + "swing_03_peak", 76, .17f),
-        (SlashPath + "swing_04_fade", 0, .085f)
-    };
 
     protected override void OnAction()
     {
-        if (Projectile.owner != Main.myPlayer) return;
         Vector2 center = Stroke == 1 ? Projectile.Center + AimAngle.ToRotationVector2() * EdgeLength * .88f :
             Owner.MountedCenter + AimAngle.ToRotationVector2() * 52;
+        if (!Main.dedServ) PlayLaunchEffect(center, center, AimAngle.ToRotationVector2());
+        if (Projectile.owner != Main.myPlayer) return;
         Projectile.NewProjectile(Projectile.GetSource_FromThis(), center, Vector2.Zero, ModContent.ProjectileType<AbsoluteAfterstroke>(),
             Projectile.damage, Projectile.knockBack, Projectile.owner, Stroke, AimAngle, Handedness);
     }

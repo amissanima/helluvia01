@@ -207,9 +207,142 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
         return asset;
     }
 
+    private static readonly GlowStyleProfile WitnessInk = new(
+        PrimaryColor: Color.Black, SecondaryColor: Color.White, BloomOpacity: .085f);
+    private static Texture2D? witnessEdge;
+
+    private static void WitnessMark(Texture2D tex, Vector2 center, Vector2 size, float angle, Color tint)
+    {
+        Main.spriteBatch.Draw(tex, center, null, tint, angle, tex.Size()*.5f, size/tex.Size(), SpriteEffects.None, 0);
+    }
+
+    internal static void DrawWitnessCrack(Vector2 center, float height)
+    {
+        Vector2 size = new(Math.Min(height*.75f, 35), 2.5f);
+        WitnessMark(SoftDiamondShard, center, size, -1.2f, Surface(Color.Black,.78f));
+        WitnessMark(SoftDiamondShard, center+Vector2.UnitX, size*.72f, -1.2f, Emission(Color.White,.42f));
+    }
+
+    internal static void DrawWitnessRift(Vector2 world, int age, bool commanded, Mechanics.WitnessFireProfile cfg)
+    {
+        int elapsed = age-cfg.ChargeTicks;
+        float charge = Math.Min(1, age/(float)cfg.ChargeTicks);
+        float fade = MathHelper.Clamp((cfg.DomainTicks-elapsed)/(float)cfg.EdgeFadeOutTicks,0,1);
+        if (fade <= 0) return;
+        Vector2 center = world-Main.screenPosition;
+        float opening = MathHelper.SmoothStep(0,1,MathHelper.Clamp(elapsed/(float)cfg.EdgeFadeInTicks,0,1));
+        if (elapsed < 0)
+        {
+            // Two pencil strokes pull toward the seam, then part as the paper opens.
+            float ease = MathHelper.SmoothStep(0,1,charge);
+            Vector2 axis = (-.65f).ToRotationVector2();
+            Vector2 normal = new(-axis.Y,axis.X);
+            float gap = 1+3*ease;
+            Vector2 span = new(12+43*ease,2.4f);
+            WitnessMark(SoftDiamondShard,center+normal*gap,span,-.65f,Surface(Color.Black,.83f));
+            WitnessMark(SoftDiamondShard,center-normal*gap,span*.86f,-.68f,Emission(Color.White,.28f+.42f*ease));
+            return;
+        }
+        float size = (26+charge*34+opening*34)*(1+.09f*MathF.Sin(age*.12f));
+        Vector2 swirl = new(size,size*.74f);
+        float angle = age*(commanded ? .095f : .054f);
+        WitnessMark(SoftBloomCircle,center,new Vector2(size*1.35f),0,Emission(WitnessInk.SecondaryColor,WitnessInk.BloomOpacity*fade));
+        WitnessMark(SoftVortexSwirl,center,swirl,angle,Surface(WitnessInk.PrimaryColor,.88f*fade));
+        WitnessMark(SoftVortexSwirl,center+Vector2.UnitX,swirl*.89f,angle+.12f,Emission(Color.White,.43f*fade));
+        WitnessMark(SoftDiamondShard,center,new Vector2(size,2.4f),-.65f,Surface(Color.Black,fade));
+        WitnessMark(SoftDiamondShard,center+Vector2.UnitY,new Vector2(size*.74f,1.3f),-.74f,Emission(Color.White,.75f*fade));
+    }
+
+    internal static void DrawWitnessEntryBurst(Vector2 center, float zoom, int age, float intensity, Mechanics.WitnessFireProfile cfg)
+    {
+        const float angle = -.31f;
+        Color white = WitnessInk.SecondaryColor;
+        if (age < cfg.RiftEntryWindupTicks)
+        {
+            float charge = (age+1f)/cfg.RiftEntryWindupTicks;
+            WitnessMark(SoftBloomCircle, center, new Vector2(115, 48)*zoom*charge, angle, Emission(white, intensity*charge*.8f));
+            WitnessMark(SoftDiamondShard, center, new Vector2(400*charge, 8)*zoom, angle, Emission(white, intensity*charge));
+            return;
+        }
+        float t = (age-cfg.RiftEntryWindupTicks)/(float)cfg.RiftEntryBurstTicks;
+        float fade = (1-t*t)*intensity;
+        float expansion = 1-(1-t)*(1-t);
+        float size = (180+cfg.RiftEntryWaveDiameter*expansion)*zoom;
+        float flash = (1-MathHelper.SmoothStep(0,1,Math.Min(1,t*3)))*intensity;
+        WitnessMark(SoftBloomCircle, center, new Vector2(size*2.7f, size*1.6f), angle, Emission(white, flash));
+        WitnessMark(SoftDiamondShard, center, new Vector2(size*2.3f, 18*zoom), angle, Emission(white, flash));
+        WitnessMark(SoftBloomCircle, center, new Vector2(size*1.35f, size*.67f), angle, Emission(white, fade));
+        WitnessMark(SoftShockwaveRing, center, new Vector2(size, size*(.30f+.52f*expansion)), angle, Emission(white, fade*.85f));
+        for (int i=0; i<10; i++)
+        {
+            float ray = angle+i*MathHelper.TwoPi/10+.15f*MathF.Sin(i*2.7f);
+            float reach = size*(.32f+.12f*MathF.Cos(i*2));
+            WitnessMark(SoftDiamondShard, center+ray.ToRotationVector2()*reach,
+                new Vector2(reach*.74f, (2+3*(1-t))*zoom), ray, Emission(white, fade));
+        }
+    }
+
+    internal static void DrawWitnessExitFlash(Vector2 center, float zoom, float remaining, float intensity,
+        Mechanics.WitnessFireProfile cfg)
+    {
+        float age = 1-remaining;
+        float collapse = MathHelper.Clamp(age/.48f,0,1);
+        float radius = MathHelper.Lerp(cfg.RiftEntryWaveDiameter*.74f,18,MathHelper.SmoothStep(0,1,collapse))*zoom;
+        Color white = WitnessInk.SecondaryColor;
+        WitnessMark(SoftShockwaveRing,center,new Vector2(radius,radius*(.62f-.36f*collapse)),-.31f,
+            Emission(white,intensity*remaining));
+        WitnessMark(Mechanics.WitnessArt.Get("combat/rings/ring_01"),center,new Vector2(radius*.85f,radius*.49f),-.31f,Emission(white,intensity*remaining*.78f));
+        float peak = MathHelper.SmoothStep(.35f,1,collapse)*Math.Min(1,remaining/.52f);
+        WitnessMark(SoftBloomCircle,center,new Vector2(335,184)*zoom,-.31f,Emission(white,intensity*peak));
+        WitnessMark(SoftDiamondShard,center,new Vector2(520*remaining+64,8+9*peak)*zoom,-.31f,
+            Emission(white,intensity*peak));
+    }
+
+    // A 7.5% margin on each side leaves 0.85 squared of the viewport clear.
+    private static Texture2D WitnessEdge()
+    {
+        if (witnessEdge is { IsDisposed: false }) return witnessEdge;
+        const int n = 256;
+        var pixels = new Color[n*n];
+        for (int y=0;y<n;y++)
+        for (int x=0;x<n;x++)
+        {
+            int distance = Math.Min(Math.Min(x,n-1-x), Math.Min(y,n-1-y));
+            pixels[y*n+x] = Color.White*MathHelper.SmoothStep(1,0,Math.Min(1,distance/(n*.075f)));
+        }
+        witnessEdge = new Texture2D(Main.instance.GraphicsDevice,n,n);
+        witnessEdge.SetData(pixels);
+        return witnessEdge;
+    }
+
+    internal static void DrawWitnessEdges(int w, int h, int age, int transition, float progress, float intensity, Mechanics.WitnessFireProfile cfg)
+    {
+        float fade = MathHelper.SmoothStep(0,1,MathHelper.Clamp(age/(float)cfg.EdgeFadeInTicks,0,1));
+        float flash = transition/(float)cfg.TransitionTicks;
+        int padX = (int)(w*.035f*(1-progress)), padY = (int)(h*.035f*(1-progress));
+        var viewport = new Rectangle(-padX,-padY,w+2*padX,h+2*padY);
+        Main.spriteBatch.Draw(WitnessEdge(),viewport,Surface(Color.Black,cfg.MaxEdgeOpacity*fade*intensity));
+        Main.spriteBatch.Draw(WitnessEdge(),viewport,Emission(Color.White,.56f*flash*intensity));
+        for (int side=0;side<4;side++)
+        for (int i=0;i<24;i++)
+        {
+            float phase = i*2.39996f+side;
+            float t = (i+.5f+.28f*MathF.Sin(phase))/24;
+            Vector2 root = side switch { 0 => new(w*t,0), 1 => new(w,h*t), 2 => new(w*t,h), _ => new(0,h*t) };
+            float angle = (side+1)*MathHelper.PiOver2+.26f*MathF.Sin(phase+age*.024f);
+            float length = Math.Min(w,h)*(.026f+.018f*MathF.Cos(phase));
+            Vector2 mid = root+angle.ToRotationVector2()*length*.5f;
+            float alpha = intensity*fade;
+            WitnessMark(SoftDiamondShard,mid,new Vector2(length,3.2f),angle,Surface(Color.Black,.47f*alpha));
+            WitnessMark(SoftDiamondShard,mid,new Vector2(length*.80f,1.6f),angle,Emission(Color.White,.44f*alpha));
+        }
+    }
     internal static void Clear()
     {
         textures.Clear();
+        var edge = witnessEdge;
+        witnessEdge = null;
+        if (edge != null) Main.QueueMainThreadAction(edge.Dispose);
 
         if (_softBloomCircle != null)
         {

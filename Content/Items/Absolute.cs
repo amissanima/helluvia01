@@ -13,12 +13,24 @@ namespace helluvia01.Content.Items;
 public sealed class Absolute : CustomMeleeWeapon
 {
     protected override int SwingType => ModContent.ProjectileType<AbsoluteSwing>();
+    private const string Slash = AbsoluteArt.Root + "Slash/";
     public override MeleeWeaponProfile Profile { get; } = new()
     {
         Texture = AbsoluteArt.Root + "Sword/Item", ItemSize = new(46, 66),
         Damage = 195, Crit = 9, Knockback = 6, UseTicks = 49, AutoReuse = true,
         Value = Terraria.Item.sellPrice(gold: 25), Rarity = ItemRarityID.Red,
         Length = 105, Scale = 1.05f, ComboWindowTicks = 52,
+        Arcs = new BladeArc[] {
+            new(Slash + "swing_04_fade", new(166,120), new(154,411), 407, .125f, 1.07f, .13f, AbsoluteArt.Lilac, Emission: true),
+            new(Slash + "swing_03_peak", new(242,120), new(230,411), 407, .078f, 1.035f, .25f, AbsoluteArt.Gold, Emission: true),
+            new(Slash + "swing_02_extend", new(166,120), new(154,411), 407, .039f, .98f, .36f, AbsoluteArt.Ivory, Emission: true),
+            new(Slash + "swing_01_start", new(242,120), new(230,411), 407, 0, 1f, .54f, Color.White, Emission: true) },
+        SwingDust = new(DustID.GoldFlame, DustID.WhiteTorch, CountPerTick: 2, Scale: .65f,
+            MinBladeRatio: .63f, MaxBladeRatio: .99f, TangentialSpeed: 1.55f, SecondaryNoGravity: true),
+        LaunchEffect = new(FlashTexture: AbsoluteArt.Root + "Throne/Effects/CrossFlash",
+            FlashOpacity: .58f, FlashScale: .57f, FlashDuration: 12, FlashColor: AbsoluteArt.Gold,
+            FlashDarkColor: AbsoluteArt.Lilac, FlashCoreColor: Color.White, DustType: DustID.GoldFlame,
+            DustCount: 6, DustSpeed: 3.4f, DustScale: .75f, TipSparkScale: .46f, TipSparkOpacity: .52f),
         Combo = new MeleeStroke[] {
             new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
                 TipTrail: new TrailSettings {

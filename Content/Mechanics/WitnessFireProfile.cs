@@ -1,0 +1,51 @@
+namespace helluvia01.Content.Mechanics;
+
+public sealed class WitnessFireProfile : WeaponFireProfile
+{
+    public int BaseDamage { get; init; } = 128;
+    public float Knockback { get; init; } = 5f;
+    public int Capacity { get; init; } = 6;
+    public int ReloadTicks { get; init; } = 84;
+    public int RoundUpdates { get; init; } = 2;
+    public int RoundLifetime { get; init; } = 180;
+    public float HitDistortion { get; init; } = .115f;
+    public int ScarHoldTicks { get; init; } = 240;
+    public float DistortionDecay { get; init; } = .0018f;
+    public float VisualResponse { get; init; } = .06f;
+    public float GunScale { get; init; } = .21f;
+    public int ChargeTicks { get; init; } = 60;
+    public int TelegraphTicks { get; init; } = 12;
+    public int DomainTicks { get; init; } = 300;
+    public int ImpactTicks { get; init; } = 32;
+    public int EdgeFadeInTicks { get; init; } = 12;
+    public int EdgeFadeOutTicks { get; init; } = 20;
+    public float MaxEdgeOpacity { get; init; } = .60f;
+    public int ShotsToOpenRift { get; init; } = 6;
+    public float RiftVisualReach { get; init; } = 830f;
+    public float RiftOpeningRatio { get; init; } = .23f;
+    public int GlitchPeriodTicks { get; init; } = 91;
+    public int GlitchHoldTicks { get; init; } = 4;
+    public float Radius { get; init; } = 390f;
+    public int RiftDefenseBonus { get; init; } = 32;
+    public float RiftEnduranceBonus { get; init; } = .14f;
+    public int RiftRegenBonus { get; init; } = 10;
+    public int RiftDamagePerTick { get; init; } = 45;
+    public int RiftPulseInterval { get; init; } = 30;
+    public int PaintedWorldMinDurationTicks { get; init; } = 120;
+    public int PaintedWorldCooldownTicks { get; init; } = 240;
+    public float PaintedDamageBonus { get; init; } = .65f;
+    public float PaintedAttackSpeedBonus { get; init; } = .32f;
+    public float PaintedMoveSpeedBonus { get; init; } = .35f;
+    public float PaintedRiftBoost { get; init; } = 1.2f;
+    public float PaintedBaseIncomingDamageMult { get; init; } = 1.25f;
+    public float PaintedExtraIncomingDamagePerSec { get; init; } = .1f;
+    public int PaintedMaxHallucinationTicks { get; init; } = 390;
+    public int PaintedExitRewardThresholdDamage { get; init; } = 800;
+    public int PaintedExitShieldTicks { get; init; } = 90;
+    public float PaintedExitShieldReduction { get; init; } = .30f;
+    public int RiftEntryWindupTicks { get; init; } = 6;
+    public int RiftEntryBurstTicks { get; init; } = 21;
+    public float RiftEntryWaveDiameter { get; init; } = 640f;
+    public int RiftExitFlashTicks { get; init; } = 22;
+    public int TransitionTicks { get; init; } = 8;
+}

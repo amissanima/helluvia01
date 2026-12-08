@@ -161,6 +161,15 @@ public sealed class ScriptScenario : ModSystem
                 assertions++;
                 Entry.Emit("assertion", new { index, name, actual, expected = step, passed = true });
                 return true;
+            case "hostileLaser":
+                // The same vanilla threat crosses the camera at both distortion levels.
+                int laser = Projectile.NewProjectile(new EntitySource_Misc("VisualFixture"),
+                    Player.Center + new Vector2(-160, -54), new Vector2(3, 0),
+                    ProjectileID.DeathLaser, 1, 0, Main.myPlayer);
+                if (laser >= Main.maxProjectiles || !Main.projectile[laser].hostile)
+                    throw new InvalidOperationException("Hostile laser fixture failed.");
+                Main.projectile[laser].timeLeft = 50;
+                return true;
             case "capture":
                 string picture = (string)step["name"];
                 if (age == 0)
