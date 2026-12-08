@@ -216,6 +216,40 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
         Main.spriteBatch.Draw(tex, center, null, tint, angle, tex.Size()*.5f, size/tex.Size(), SpriteEffects.None, 0);
     }
 
+    // The existing WitnessInk material, rendered into the distant paper layer.
+    // Stable seed per activation; no new textures, render targets or classes.
+    internal static void DrawWitnessAmbient(Vector2 center,Vector2 parallax,int w,int h,
+        int seed,int age,float intensity)
+    {
+        var random=new Random(seed ^ 0x57494E4B);
+        float Range(float a,float b) => a+(b-a)*(float)random.NextDouble();
+        float time=age/60f;
+        float scale=Math.Clamp(h/720f,.65f,1.5f);
+        Color ink=WitnessInk.SecondaryColor;
+        for (int i=0;i<32;i++)
+        {
+            float x=Range(-.48f,.48f), y=Range(-.45f,.45f);
+            float phase=Range(0,MathHelper.TwoPi), speed=Range(.2f,.75f);
+            float depth=Range(.07f,.23f), length=Range(9,65)*scale;
+            float angle=Range(-.8f,-.2f);
+            var pos=center+new Vector2(x*w,y*h)+parallax*depth+
+                new Vector2(MathF.Sin(time*speed+phase)*12,MathF.Cos(time*.35f+phase)*6)*scale;
+            float pulse=.55f+.45f*MathF.Sin(time*.85f+phase);
+            float opacity=(Math.Abs(x)<.19f && Math.Abs(y)<.23f ? .045f : .12f)*pulse*intensity;
+            WitnessMark(SoftDiamondShard,pos,new Vector2(length,1.4f*scale),angle,Emission(ink,opacity));
+        }
+        for (int i=0;i<6;i++)
+        {
+            float x=(i%2==0 ? -1 : 1)*Range(.28f,.47f), y=Range(-.38f,.38f);
+            float phase=Range(0,MathHelper.TwoPi);
+            float pulse=.5f+.5f*MathF.Sin(time*.5f+phase);
+            float radius=Range(38,94)*scale*(.8f+.2f*pulse);
+            var pos=center+new Vector2(w*x,h*y)+parallax*.12f;
+            WitnessMark(SoftShockwaveRing,pos,new Vector2(radius,radius*.46f),-.31f,
+                Emission(ink,.055f*pulse*intensity));
+        }
+    }
+
     internal static void DrawWitnessCrack(Vector2 center, float height)
     {
         Vector2 size = new(Math.Min(height*.75f, 35), 2.5f);

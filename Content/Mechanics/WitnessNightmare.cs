@@ -25,7 +25,7 @@ public sealed class WitnessVisualSettings : ModConfig
 public sealed class WitnessNightmare : ModSystem
 {
     private RenderTarget2D scene, environment, heldFrame;
-    private bool holdingFrame;
+    private bool holdingFrame, localInk;
     private Texture2D edgeProfile;
     private Color[] edgeSamples, forkSamples;
     private RenderTargetBinding[] destination;
@@ -104,7 +104,6 @@ public sealed class WitnessNightmare : ModSystem
     }
 
     private int sceneId = int.MinValue;
-    private int? paintedSeed;
     private readonly string[] trees = new string[2];
     private string door, detail, oppositeDetail, number, glyph, inscription, eye, arrow, corridor;
     private static readonly string[] Inscriptions = { "text/again", "text/dont_count_them", "text/it_remembers",
@@ -144,6 +143,7 @@ public sealed class WitnessNightmare : ModSystem
 
     private void Prepare(GameTime time)
     {
+        localInk = false;
         float intensity = Main.gameMenu || Main.mapFullscreen ? 0 : ModContent.GetInstance<WitnessVisualSettings>().Intensity / 100f;
         strength = domainOpening = 0;
         if (intensity > 0)
@@ -167,15 +167,9 @@ public sealed class WitnessNightmare : ModSystem
                 if (projectile.owner == Main.myPlayer && projectile.ModProjectile is WitnessGaze swarm)
                     gazeShade = Math.Max(gazeShade,swarm.SceneFocus * intensity);
         if (strength == 0 || !State.ShowPaintedWorld) holdingFrame = false;
-        if (!IsVisible)
-        {
-            if (Main.gameMenu || (intensity > 0 && !State.IsInPaintedWorld)) paintedSeed = null;
-            return;
-        }
-        if (!State.IsInPaintedWorld) paintedSeed = null;
+        if (!IsVisible) return;
         int? riftSeed = State.Rift is { } activeRift ? (int)activeRift.Projectile.ai[2] : null;
-        if (State.IsInPaintedWorld) paintedSeed ??= riftSeed ?? (int)(Main.GameUpdateCount % int.MaxValue);
-        ChooseScene(paintedSeed ?? riftSeed ?? 0);
+        ChooseScene(State.ShowPaintedWorld && !PreviewScene ? State.PaintedSceneSeed : riftSeed ?? 0);
         var device = Main.graphics.GraphicsDevice;
         width = Main.screenWidth;
         height = Main.screenHeight;
@@ -228,9 +222,82 @@ public sealed class WitnessNightmare : ModSystem
 
             if (painted)
             {
-                // Paired signposts frame the clearing and keep the player's sightline open.
+                // Recreate the same random layout every frame of this activation.
+                // Only positions/opacity animate; textures and theme stay fixed.
                 float wing = width/(2*layout);
+                float ceiling = height/(2*layout);
                 float eyeY = -height/(layout*5);
+                float clock = State.PaintedTicks/60f;
+                var random = new Random(sceneId ^ 0x4C57544E);
+                float Range(float min,float max) => min+(max-min)*(float)random.NextDouble();
+                string Pick(string folder)
+                {
+                    var gallery = WitnessArt.Gallery(folder);
+                    return gallery[random.Next(gallery.Length)];
+                }
+                float Sway(float phase,float amplitude) => MathF.Sin(clock*.65f+phase)*amplitude;
+                string[] openEyes = { "eyes/variants/eye_3_01", "eyes/variants/eye_3_02",
+                    "eyes/variants/eye_3_04", "eyes/variants/eye_3_05", "wrong_door/eyes/eye_10" };
+                var blink = WitnessArt.Gallery("eyes/blink");
+
+                // A quiet distant layer; no large white shapes in the combat sightline.
+                global::helluvia01.Content.Particles.EffectDrawing.DrawWitnessAmbient(
+                    screenCenter,parallax,width,height,sceneId,State.PaintedTicks,strength);
+                switch (sceneId%3)
+                {
+                    case 0: // A corridor of impossible thresholds.
+                        Sign(corridor,0,-ceiling*.14f,wing*1.35f,.08f,.19f);
+                        for (int i=0;i<5;i++)
+                        {
+                            float x=(i-2)*wing*.36f+Range(-22,22);
+                            float y=ceiling*.24f+Range(-30,20);
+                            Sign(Pick("wrong_door/doors"),x,y,Range(45,90),.16f,.22f);
+                            Sign(Pick("wrong_door/numbers"),x,y-54,18,.16f,.3f);
+                        }
+                        break;
+                    case 1: // The empty forest; distant figures between the trunks.
+                        for (int i=0;i<9;i++)
+                        {
+                            float x=(i-4)*wing*.21f+Range(-24,24);
+                            Sign(Pick("environment/trees"),x,Range(-65,45),Range(70,150),.12f,.25f);
+                        }
+                        for (int i=0;i<3;i++)
+                            Sign(figure,(i-1)*wing*.49f+Range(-30,30),ceiling*.19f,Range(24,44),.27f,.36f);
+                        break;
+                    default: // Watching void; disjoint branches and impossible signs.
+                        for (int i=0;i<8;i++)
+                        {
+                            float x=(i-3.5f)*wing*.25f;
+                            float y=(i%2==0 ? -1 : 1)*ceiling*Range(.47f,.77f);
+                            Sign(Pick("environment/tree_details"),x+Sway(i,5),y,Range(55,125),.16f,.23f);
+                            Sign(Pick("symbols/marks"),x,y*.68f,Range(18,34),.29f,.42f);
+                        }
+                        break;
+                }
+                // A mid layer of independent blinking eyes, glyphs and broken messages.
+                for (int i=0;i<12;i++)
+                {
+                    float x=Range(-.91f,.91f)*wing;
+                    float y=(i%2==0 ? -1 : 1)*ceiling*Range(.47f,.86f);
+                    float size=Range(27,65);
+                    float depth=Range(.22f,.48f);
+                    float phase=Range(0,6.28f);
+                    string eyeKey=openEyes[random.Next(openEyes.Length)];
+                    int tick=(State.PaintedTicks+random.Next(150,310))%(145+i*7);
+                    if (tick<blink.Length*2) eyeKey=blink[tick/2];
+                    Sign(eyeKey,x+Sway(phase,7),y+Sway(phase+2,4),size,depth,.36f+.13f*MathF.Sin(clock+phase));
+                }
+                for (int i=0;i<7;i++)
+                {
+                    float side=i%2==0 ? -1 : 1;
+                    float x=side*wing*Range(.48f,.94f);
+                    float y=Range(-.75f,.8f)*ceiling;
+                    float depth=Range(.3f,.62f);
+                    Sign(Pick("wrong_door/fragments"),x+Sway(i,6),y,Range(23,56),depth,.30f);
+                    if (i%2==0) Sign(Pick("text"),x,y+26,Range(58,100),depth,.42f);
+                }
+
+                // Paired signposts frame the clearing and keep the player's sightline open.
                 Sign(trees[1], wing*.38f, -23, 105, .17f, .29f);
                 Sign(detail, -wing*.36f, -33, 72, .19f, .36f);
                 Sign(glyph, wing*.42f, eyeY+18, 30, .48f, .73f);
@@ -291,6 +358,8 @@ public sealed class WitnessNightmare : ModSystem
                             side*mirror>0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
                     break;
             }
+            if (!painted && !PreviewScene && strength >= .004f && domainOpening > 0)
+                DrawContours(Main.GameViewMatrix.TransformationMatrix,0,true);
             Main.spriteBatch.End();
 
             if (!painted && gazeShade > 0)
@@ -488,6 +557,15 @@ public sealed class WitnessNightmare : ModSystem
 
         parameters["DebugMask"].SetValue(PreviewMask ? 1f : 0f);
         }
+        if (localRadius>0 && !PreviewScene && strength >= .004f && domainOpening > 0)
+        {
+            // Like the ultimate, isolate all late entities on a transparent target.
+            // The untouched environment stays in its own render target. In EndCapture
+            // restore the colored world outside the rift, then mask FinalPainted.
+            localInk = true;
+            Main.graphics.GraphicsDevice.Clear(Color.Transparent);
+            return;
+        }
         if (localRadius>0)
         {
             // The original world has already been captured. Restore it and reveal the drawing
@@ -575,10 +653,55 @@ public sealed class WitnessNightmare : ModSystem
         Main.spriteBatch.End();
     }
 
+    private void DrawLocalInk(RenderTarget2D source,RenderTarget2D scratch)
+    {
+        var device=Main.graphics.GraphicsDevice;
+        int padX=(source.Width-width)/2, padY=(source.Height-height)/2;
+        device.SetRenderTarget(scratch);
+        device.Clear(Color.Black);
+        // Restore the ordinary world, including normal entities and additive particles.
+        Main.spriteBatch.Begin(SpriteSortMode.Deferred,BlendState.Opaque,SamplerState.PointClamp,
+            DepthStencilState.None,RasterizerState.CullNone);
+        Main.spriteBatch.Draw(environment,new Vector2(padX,padY),Color.White);
+        Main.spriteBatch.End();
+        Main.spriteBatch.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.PointClamp,
+            DepthStencilState.None,RasterizerState.CullNone);
+        Main.spriteBatch.Draw(source,Vector2.Zero,Color.White);
+        Main.spriteBatch.End();
+
+        // Reuse the already compiled outline shader. The source now contains only
+        // the late world layers, just as it does in the full-screen painted world.
+        composite.CurrentTechnique=composite.Techniques["FinalPainted"];
+        var p=composite.Parameters;
+        p["ScreenSize"].SetValue(new Vector2(source.Width,source.Height));
+        p["SceneSize"].SetValue(new Vector2(width,height));
+        p["Nightmare"].SetValue(scene);
+        p["Clock"].SetValue((Main.GameUpdateCount%216000)/60f);
+        // The local rift must remain attached to its pencil mask, not glitch the screen.
+        p["Deformation"].SetValue(0f);
+        Main.spriteBatch.Begin(SpriteSortMode.Deferred,BlendState.Opaque,SamplerState.PointClamp,
+            DepthStencilState.None,RasterizerState.CullNone,composite);
+        DrawInkSpans(source,padX,padY,edgeSamples);
+        DrawInkSpans(source,padX,padY,forkSamples);
+        Main.spriteBatch.End();
+        Main.spriteBatch.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.PointClamp,
+            DepthStencilState.None,RasterizerState.CullNone,null,Matrix.CreateTranslation(padX,padY,0));
+        DrawLead(edgeSamples);
+        DrawLead(forkSamples);
+        Main.spriteBatch.End();
+    }
+
     // Run after entities and particles have drawn. Both passes use the same signed edge distance.
     private void InkWorld(On_FilterManager.orig_EndCapture orig, FilterManager manager,
         RenderTarget2D final, RenderTarget2D source, RenderTarget2D scratch, Color clear)
     {
+        if (localInk && !PreviewScene && !Main.gameMenu && source != null && scratch != null && composite != null)
+        {
+            DrawLocalInk(source,scratch);
+            DrawPaintedOverlay(source.Width,source.Height);
+            orig(manager,final,scratch,source,clear);
+            return;
+        }
         if (strength > 0 && !PreviewScene && !Main.gameMenu && source != null && scratch != null && composite != null)
         {
             composite.CurrentTechnique = composite.Techniques[State.ShowPaintedWorld ? "FinalPainted" : "FinalInk"];
@@ -694,7 +817,7 @@ public sealed class WitnessNightmare : ModSystem
         Tile t = Main.tile[x,y];
         return t.HasUnactuatedTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
     }
-    private void DrawContours(Matrix matrix,float localRadius)
+    private void DrawContours(Matrix matrix,float localRadius,bool fullCanvas=false)
     {
         // Обратная матрица камеры переводит края экрана в координаты видимых тайлов.
         Matrix inverse = Matrix.Invert(matrix);
@@ -721,7 +844,7 @@ public sealed class WitnessNightmare : ModSystem
                     float margin = Vector2.Distance(from,to)*.5f+2;
                     if (mid.Y-margin<upper || mid.Y+margin>lower) return;
                 }
-                else if (!State.ShowPaintedWorld)
+                else if (!fullCanvas && !State.ShowPaintedWorld)
                 {
                     Bounds(mid.X,out float low,out float high);
                     if ((mid.Y<low || mid.Y>high) && !InsideLocalTear(mid)) return;
