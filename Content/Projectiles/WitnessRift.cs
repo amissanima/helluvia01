@@ -18,8 +18,19 @@ public sealed class WitnessRift : ModProjectile
     internal int Age => (int)Projectile.ai[0];
     internal bool Charging => Age < Cfg.ChargeTicks && Projectile.ai[1] == 0;
     internal bool Open => Age >= Cfg.ChargeTicks;
-    internal bool Contains(Vector2 pos) => Open && Vector2.DistanceSquared(Projectile.Center,pos) <= Cfg.Radius * Cfg.Radius;
+    private static int CloseStart => Cfg.ChargeTicks + Cfg.DomainTicks;
+    internal bool Closing => Age >= CloseStart;
+    internal float CloseProgress => MathHelper.Clamp((Age-CloseStart)/(float)Cfg.EdgeFadeOutTicks,0,1);
+    internal bool Contains(Vector2 pos) => Open && !Closing && Vector2.DistanceSquared(Projectile.Center,pos) <= Cfg.Radius * Cfg.Radius;
     private bool opened;
+
+    internal void BeginClosing(bool restart = false)
+    {
+        if (!Open) { Projectile.Kill(); return; }
+        if (Closing && !restart) return;
+        Projectile.ai[0] = CloseStart;
+        Projectile.netUpdate = true;
+    }
 
     public override void SetDefaults()
     {
@@ -37,12 +48,14 @@ public sealed class WitnessRift : ModProjectile
     public override void AI()
     {
         var owner = Main.player[Projectile.owner];
-        if (!owner.active || owner.dead || Age >= Cfg.ChargeTicks + Cfg.DomainTicks)
+        if (!owner.active || owner.dead || Age >= CloseStart + Cfg.EdgeFadeOutTicks)
         {
             Projectile.Kill();
             return;
         }
-        owner.GetModPlayer<WitnessPlayer>().RiftIndex = Projectile.whoAmI;
+        var state = owner.GetModPlayer<WitnessPlayer>();
+        if (!Closing || state.Rift == null)
+            state.RiftIndex = Projectile.whoAmI;
         Projectile.timeLeft = 2;
         Projectile.ai[0]++;
         if (Open && !opened)
@@ -64,7 +77,7 @@ public sealed class WitnessRift : ModProjectile
                 -Vector2.UnitY, 0, Color.White).noGravity = true;
     }
 
-    public override bool? CanDamage() => Open && (Age-Cfg.ChargeTicks)%Cfg.RiftPulseInterval == 0 && !Main.player[Projectile.owner].GetModPlayer<WitnessPlayer>().IsInPaintedWorld ? null : false;
+    public override bool? CanDamage() => Open && !Closing && (Age-Cfg.ChargeTicks)%Cfg.RiftPulseInterval == 0 && !Main.player[Projectile.owner].GetModPlayer<WitnessPlayer>().IsInPaintedWorld ? null : false;
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox) =>
         Vector2.DistanceSquared(Projectile.Center, Vector2.Clamp(Projectile.Center,targetHitbox.TopLeft(),targetHitbox.BottomRight())) <= Cfg.Radius * Cfg.Radius;
     public override bool PreDraw(ref Color lightColor)

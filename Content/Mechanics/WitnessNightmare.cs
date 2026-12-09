@@ -36,7 +36,7 @@ public sealed class WitnessNightmare : ModSystem
     private On_Main.orig_DrawCachedNPCs cached;
     private On_Main.orig_DrawWoF wallOfFlesh;
     private On_Main.orig_DoDraw_DrawNPCsBehindTiles behind;
-    private float strength, gazeShade, domainOpening;
+    private float strength, gazeShade, domainOpening, domainClosing;
     private Vector2 riftAnchor;
     private bool IsVisible => strength >= .004f || gazeShade >= .004f;
     private Vector2 scar;
@@ -145,20 +145,47 @@ public sealed class WitnessNightmare : ModSystem
     {
         localInk = false;
         float intensity = Main.gameMenu || Main.mapFullscreen ? 0 : ModContent.GetInstance<WitnessVisualSettings>().Intensity / 100f;
-        strength = domainOpening = 0;
+        strength = domainOpening = domainClosing = 0;
+        int? riftSeed = null;
         if (intensity > 0)
         {
             riftAnchor = State.Scar;
             if (PreviewScene)
                 strength = State.Visual * intensity;
             else if (State.ShowPaintedWorld) strength = intensity;
-            else if (State.Rift is { Open: true } rift)
+            else
             {
-                riftAnchor = rift.Projectile.Center;
+                // The gameplay index may already point to the next charging rift.
+                // Keep rendering the old open/closing one until its last tick.
+                WitnessRift visualRift = State.Rift;
+                if (visualRift is not { Open: true })
+                {
+                    visualRift = null;
+                    foreach (Projectile p in Main.ActiveProjectiles)
+                    {
+                        if (p.owner != Main.myPlayer || p.ModProjectile is not WitnessRift candidate || !candidate.Open) continue;
+                        if (visualRift == null || candidate.CloseProgress < visualRift.CloseProgress)
+                            visualRift = candidate;
+                    }
+                }
                 var cfg = TheLastWitness.Settings;
-                domainOpening = MathHelper.Clamp((rift.Age-cfg.ChargeTicks)/(float)cfg.EdgeFadeInTicks,0,1);
-                strength = intensity * MathHelper.SmoothStep(0,1,domainOpening) *
-                    MathHelper.Clamp((cfg.DomainTicks+cfg.ChargeTicks-rift.Age)/(float)cfg.EdgeFadeOutTicks,0,1);
+                if (visualRift != null)
+                {
+                    riftAnchor = visualRift.Projectile.Center;
+                    riftSeed = (int)visualRift.Projectile.ai[2];
+                    domainOpening = MathHelper.Clamp((visualRift.Age-cfg.ChargeTicks)/(float)cfg.EdgeFadeInTicks,0,1);
+                    domainClosing = visualRift.CloseProgress;
+                }
+                else if (State.ExitRiftTicks > 0)
+                {
+                    // Visual-only seam for a rift that expired while the ultimate hid it.
+                    riftAnchor = State.ExitRiftAnchor;
+                    riftSeed = State.ExitRiftSeed;
+                    domainOpening = 1f;
+                    domainClosing = MathHelper.Clamp(1f-State.ExitRiftTicks/(float)cfg.EdgeFadeOutTicks,0,1);
+                }
+                float inkFade = 1-MathHelper.SmoothStep(0,1,MathHelper.Clamp((domainClosing-.90f)/.10f,0,1));
+                strength = intensity * MathHelper.SmoothStep(0,1,domainOpening) * inkFade;
             }
         }
         gazeShade = 0;
@@ -168,7 +195,7 @@ public sealed class WitnessNightmare : ModSystem
                     gazeShade = Math.Max(gazeShade,swarm.SceneFocus * intensity);
         if (strength == 0 || !State.ShowPaintedWorld) holdingFrame = false;
         if (!IsVisible) return;
-        int? riftSeed = State.Rift is { } activeRift ? (int)activeRift.Projectile.ai[2] : null;
+        riftSeed ??= State.Rift is { } activeRift ? (int)activeRift.Projectile.ai[2] : null;
         ChooseScene(State.ShowPaintedWorld && !PreviewScene ? State.PaintedSceneSeed : riftSeed ?? 0);
         var device = Main.graphics.GraphicsDevice;
         width = Main.screenWidth;
@@ -189,7 +216,8 @@ public sealed class WitnessNightmare : ModSystem
         try
         {
             device.Clear(Color.Black);
-            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone);
+            Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend,
+                painted ? SamplerState.PointClamp : SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone);
             Vector2 screenCenter = new(width * .5f, height * .5f);
             Vector2 anchor = Vector2.Transform(riftAnchor - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
             Vector2 parallax = anchor - screenCenter;
@@ -222,99 +250,79 @@ public sealed class WitnessNightmare : ModSystem
 
             if (painted)
             {
-                // Recreate the same random layout every frame of this activation.
-                // Only positions/opacity animate; textures and theme stay fixed.
-                float wing = width/(2*layout);
-                float ceiling = height/(2*layout);
-                float eyeY = -height/(layout*5);
+                // Three hand-composed tableaux, with restrained native-resolution scaling.
                 float clock = State.PaintedTicks/60f;
                 var random = new Random(sceneId ^ 0x4C57544E);
-                float Range(float min,float max) => min+(max-min)*(float)random.NextDouble();
+                float Range(float a,float b) => a+(b-a)*(float)random.NextDouble();
                 string Pick(string folder)
                 {
                     var gallery = WitnessArt.Gallery(folder);
                     return gallery[random.Next(gallery.Length)];
                 }
-                float Sway(float phase,float amplitude) => MathF.Sin(clock*.65f+phase)*amplitude;
-                string[] openEyes = { "eyes/variants/eye_3_01", "eyes/variants/eye_3_02",
-                    "eyes/variants/eye_3_04", "eyes/variants/eye_3_05", "wrong_door/eyes/eye_10" };
+                float lean = Range(-.025f,.025f);
+                float lift = Range(-.020f,.020f);
+                float driftX = .009f*MathF.Sin(clock*.65f+sceneId%13);
+                float pulse = 1+.02f*MathF.Sin(clock*1.1f+sceneId%17);
+                string otherDoor = Pick("wrong_door/doors");
+                string otherEye = Pick("eyes/gaze");
+                string extraText = Pick("text");
+                string fragment = Pick("wrong_door/fragments");
+                string extraBranch = Pick("environment/tree_details");
                 var blink = WitnessArt.Gallery("eyes/blink");
+                int blinkTick = (State.PaintedTicks+random.Next(30,210))%230;
+                string watching = blinkTick<blink.Length*2 ? blink[blinkTick/2] : eye;
 
-                // A quiet distant layer; no large white shapes in the combat sightline.
-                global::helluvia01.Content.Particles.EffectDrawing.DrawWitnessAmbient(
-                    screenCenter,parallax,width,height,sceneId,State.PaintedTicks,strength);
+                // Cap enlargement at 1.5x of the real texture dimensions. This is
+                // measured in screen pixels, independent of resolution and zoom.
+                void Stage(string key,float x,float y,float w,float h,float depth,float opacity)
+                {
+                    var tex = WitnessArt.Get(key);
+                    float scale = Math.Min(1.5f,Math.Min(w*width/tex.Width,h*height/tex.Height));
+                    Art(key,(x+lean)*width/layout,(y+lift)*height/layout,scale/layout,depth,opacity);
+                }
+
                 switch (sceneId%3)
                 {
-                    case 0: // A corridor of impossible thresholds.
-                        Sign(corridor,0,-ceiling*.14f,wing*1.35f,.08f,.19f);
-                        for (int i=0;i<5;i++)
-                        {
-                            float x=(i-2)*wing*.36f+Range(-22,22);
-                            float y=ceiling*.24f+Range(-30,20);
-                            Sign(Pick("wrong_door/doors"),x,y,Range(45,90),.16f,.22f);
-                            Sign(Pick("wrong_door/numbers"),x,y-54,18,.16f,.3f);
-                        }
+                    case 0: // A clearing of isolated doors, not a corridor.
+                        Stage(trees[1],-.32f,-.04f,.28f,.76f,.11f,.36f);
+                        Stage(extraBranch,.31f,-.13f,.30f,.65f,.14f,.38f);
+                        Stage(otherDoor,-.24f,.025f,.24f,.60f,.25f,.63f);
+                        Stage(door,.24f,.09f,.29f,.68f,.43f,.90f);
+                        Stage(otherEye,-.16f,-.27f,.26f,.22f,.28f,.64f);
+                        Stage(watching,.23f,-.26f+driftX,.29f*pulse,.23f,.40f,.87f);
+                        Stage(figure,-.32f,.21f,.18f,.42f,.51f,.82f);
+                        Stage(inscription,.23f,.36f,.31f,.13f,.43f,.81f);
+                        Stage(arrow,-.15f,.30f,.15f,.18f,.38f,.62f);
+                        Stage(detail,-.43f,-.04f,.30f,.77f,.74f,.79f);
+                        Stage(oppositeDetail,.43f,.05f,.30f,.79f,.85f,.85f);
                         break;
-                    case 1: // The empty forest; distant figures between the trunks.
-                        for (int i=0;i<9;i++)
-                        {
-                            float x=(i-4)*wing*.21f+Range(-24,24);
-                            Sign(Pick("environment/trees"),x,Range(-65,45),Range(70,150),.12f,.25f);
-                        }
-                        for (int i=0;i<3;i++)
-                            Sign(figure,(i-1)*wing*.49f+Range(-30,30),ceiling*.19f,Range(24,44),.27f,.36f);
+                    case 1: // Interleaved trees, eyes and a lone witness.
+                        Stage(trees[0],-.15f,-.04f,.29f,.77f,.08f,.36f);
+                        Stage(trees[1],.22f,-.025f,.29f,.79f,.13f,.43f);
+                        Stage(extraBranch,.04f,-.28f,.30f,.44f,.20f,.38f);
+                        Stage(door,.29f,.14f,.21f,.52f,.33f,.60f);
+                        Stage(otherEye,-.28f,-.24f,.23f,.23f,.30f,.64f);
+                        Stage(watching,.15f,-.29f+driftX,.30f*pulse,.24f,.38f,.85f);
+                        Stage(figure,-.21f,.20f,.18f,.44f,.47f,.84f);
+                        Stage(fragment,.32f,.26f,.20f,.28f,.55f,.52f);
+                        Stage(inscription,-.07f,.33f,.31f,.13f,.42f,.76f);
+                        Stage(detail,-.42f,.04f,.32f,.84f,.78f,.91f);
+                        Stage(oppositeDetail,.42f,-.035f,.32f,.82f,.88f,.90f);
                         break;
-                    default: // Watching void; disjoint branches and impossible signs.
-                        for (int i=0;i<8;i++)
-                        {
-                            float x=(i-3.5f)*wing*.25f;
-                            float y=(i%2==0 ? -1 : 1)*ceiling*Range(.47f,.77f);
-                            Sign(Pick("environment/tree_details"),x+Sway(i,5),y,Range(55,125),.16f,.23f);
-                            Sign(Pick("symbols/marks"),x,y*.68f,Range(18,34),.29f,.42f);
-                        }
+                    default: // Watching void; grouped objects with dark gaps between them.
+                        Stage(trees[1],.11f,-.02f,.30f,.68f,.08f,.30f);
+                        Stage(otherDoor,-.28f,.08f,.24f,.57f,.25f,.60f);
+                        Stage(door,.28f,.14f,.25f,.62f,.34f,.74f);
+                        Stage(watching,-.03f,-.26f+driftX,.35f*pulse,.27f,.20f,.90f);
+                        Stage(otherEye,.29f,-.19f,.22f,.20f,.42f,.71f);
+                        Stage(fragment,-.28f,-.22f,.22f,.30f,.48f,.57f);
+                        Stage(figure,.16f,.21f,.19f,.43f,.54f,.80f);
+                        Stage(inscription,-.18f,.33f,.31f,.13f,.40f,.81f);
+                        Stage(extraText,.28f,.34f,.25f,.12f,.52f,.61f);
+                        Stage(detail,-.42f,.06f,.31f,.78f,.78f,.79f);
+                        Stage(oppositeDetail,.42f,-.045f,.31f,.79f,.84f,.87f);
                         break;
                 }
-                // A mid layer of independent blinking eyes, glyphs and broken messages.
-                for (int i=0;i<12;i++)
-                {
-                    float x=Range(-.91f,.91f)*wing;
-                    float y=(i%2==0 ? -1 : 1)*ceiling*Range(.47f,.86f);
-                    float size=Range(27,65);
-                    float depth=Range(.22f,.48f);
-                    float phase=Range(0,6.28f);
-                    string eyeKey=openEyes[random.Next(openEyes.Length)];
-                    int tick=(State.PaintedTicks+random.Next(150,310))%(145+i*7);
-                    if (tick<blink.Length*2) eyeKey=blink[tick/2];
-                    Sign(eyeKey,x+Sway(phase,7),y+Sway(phase+2,4),size,depth,.36f+.13f*MathF.Sin(clock+phase));
-                }
-                for (int i=0;i<7;i++)
-                {
-                    float side=i%2==0 ? -1 : 1;
-                    float x=side*wing*Range(.48f,.94f);
-                    float y=Range(-.75f,.8f)*ceiling;
-                    float depth=Range(.3f,.62f);
-                    Sign(Pick("wrong_door/fragments"),x+Sway(i,6),y,Range(23,56),depth,.30f);
-                    if (i%2==0) Sign(Pick("text"),x,y+26,Range(58,100),depth,.42f);
-                }
-
-                // Paired signposts frame the clearing and keep the player's sightline open.
-                Sign(trees[1], wing*.38f, -23, 105, .17f, .29f);
-                Sign(detail, -wing*.36f, -33, 72, .19f, .36f);
-                Sign(glyph, wing*.42f, eyeY+18, 30, .48f, .73f);
-                Sign(inscription, wing*.42f, eyeY+55, 152, .48f, .94f);
-                for (int i=0; i<2; i++)
-                {
-                    int side = i*2-1;
-                    float x = side*wing*.74f;
-                    Sign(trees[i], x, 12, 210, .55f, .77f);
-                    Sign(i==0 ? detail : oppositeDetail, x+side*64, eyeY+18, 147, .72f, .9f);
-                    Sign(i==0 ? eye : "eyes/variants/eye_3_01",
-                        x-side*38, eyeY+drift*2, 45+i*13, .72f, .95f);
-                    Sign(i==0 ? "wrong_door/fragments/fragment_02" : number, x-side*52, 94, 37, .55f, .74f);
-                    Art(arrow, x*.67f, 64, 46f/WitnessArt.Get(arrow).Width, .48f, .82f,
-                        side*mirror>0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
-                }
-                Sign("text/you_were_here_before", -wing*.47f, 97, 135, .48f, .83f);
                 DrawContours(Main.GameViewMatrix.TransformationMatrix, 0);
             }
             else switch (sceneId % 3)
@@ -462,31 +470,45 @@ public sealed class WitnessNightmare : ModSystem
             edgeSamples = new Color[width];
             forkSamples = new Color[width];
         }
-        float clock=(Main.GameUpdateCount%216000)/60f;
+        var cfg = TheLastWitness.Settings;
         float scale=Math.Clamp(height/820f,.85f,1.5f);
+        // First the branches retract, then the lips meet, then the seam shortens.
+        float widthFactor = 1-MathHelper.SmoothStep(0,1,MathHelper.Clamp(domainClosing/Math.Max(.001f,cfg.PencilCloseWidthEnd),0,1));
+        float forkFactor = 1-MathHelper.SmoothStep(0,1,MathHelper.Clamp(domainClosing/Math.Max(.001f,cfg.PencilCloseForkEnd),0,1));
+        float lengthFactor = MathHelper.Lerp(1f,cfg.PencilCloseMinLengthScale,MathHelper.SmoothStep(0,1,
+            MathHelper.Clamp((domainClosing-cfg.PencilCloseLengthStart)/Math.Max(.001f,1-cfg.PencilCloseLengthStart),0,1)));
+        reach = Math.Max(1f,reach*lengthFactor);
         for (int x=0;x<width;x++)
         {
             float dx=x+.5f-scar.X;
             float t=Math.Abs(dx)/reach;
-            float taper=Math.Max(0,1-t);
-            float aperture=Math.Min(spread+localWidth,reach*TheLastWitness.Settings.RiftOpeningRatio);
+            if (t>=1) { edgeSamples[x]=forkSamples[x]=default; continue; }
+            float taper=1-t;
+            float aperture=Math.Min(spread+localWidth,reach*TheLastWitness.Settings.RiftOpeningRatio)*widthFactor;
             float bend=Fold(dx/(reach*.72f)+.17f)*.16f+Fold(dx/(reach*.31f))*.055f;
             float center=scar.Y+slope*dx+aperture*taper*bend;
-            float grain=Fold(dx/(47*scale)+clock*.08f)*2+Fold(dx/(19*scale)-clock*.09f);
+            // The mask is static: only the drawings on top switch frames.
+            float grain=(Fold(dx/(47*scale))*2+Fold(dx/(19*scale)))*cfg.PencilContourGrainScale;
             float thickness=aperture*taper*(1+.18f*Fold(dx/(reach*.59f)+.23f));
+            grain *= Math.Min(1f,thickness/4f);
             float top=center-thickness*(.91f+.10f*Fold(dx/(reach*.33f)))+grain*taper;
             float bottom=center+thickness*(.89f+.13f*Fold(dx/(reach*.46f)))-grain*taper;
+            // A real one-pixel seam survives after the aperture has closed.
+            if (domainClosing>0 && bottom-top<cfg.PencilMaskSeamWidthPx)
+            {
+                top=center-cfg.PencilMaskSeamWidthPx*.5f;
+                bottom=center+cfg.PencilMaskSeamWidthPx*.5f;
+            }
             edgeSamples[x]=PackSpan(top,bottom);
 
-            // One splinter follows the upper lip to the right, the other the lower lip to the left.
             float side=dx>0 ? -1 : 1;
             float start=dx>0 ? .19f : .31f;
             float u=(t-start)/(dx>0 ? .55f : .57f);
-            if (u<=0 || u>=1) { forkSamples[x]=default; continue; }
+            if (u<=0 || u>=1 || forkFactor<=0) { forkSamples[x]=default; continue; }
             float lip=side<0 ? top : bottom;
-            float gap=aperture*u*(.48f+.18f*Fold(1.7f*u));
+            float gap=aperture*u*(.48f+.18f*Fold(1.7f*u))*forkFactor;
             float inner=lip+side*gap;
-            float outer=inner+side*aperture*.17f*Math.Min(1,u*7)*(1-u);
+            float outer=inner+side*aperture*.17f*Math.Min(1,u*7)*(1-u)*forkFactor;
             forkSamples[x]=PackSpan(Math.Min(inner,outer),Math.Max(inner,outer));
         }
         edgeProfile.SetData(edgeSamples);
@@ -608,39 +630,112 @@ public sealed class WitnessNightmare : ModSystem
 
     private void DrawLead(Color[] path)
     {
-        var tex=Terraria.GameContent.TextureAssets.MagicPixel.Value;
-        var pixel=new Rectangle(0,0,1,1);
-        const int pencilLength = 12;
-        bool OnEdge(int column)
+        var cfg = TheLastWitness.Settings;
+        int frame = (int)((Main.GameUpdateCount / (uint)Math.Max(1,cfg.PencilFrameTicks))
+            % (uint)Math.Max(1,cfg.PencilFrameCount));
+        int anchor = (int)MathF.Round(scar.X);
+        int step = Math.Max(1,cfg.PencilContourStepPx);
+        int spacing = Math.Max(1,cfg.PencilClusterSpacingPx);
+        float close = 1-MathHelper.SmoothStep(0,1,MathHelper.Clamp(
+            domainClosing/Math.Max(.001f,cfg.PencilHatchCloseEnd),0,1));
+
+        float Ink(int column,int salt)
         {
-            var c=path[column];
-            return c.R!=c.B || c.G!=c.A;
+            uint n = unchecked((uint)((column-anchor)*374761393+frame*668265263
+                +salt*1274126177+sceneId*1442695041));
+            n = unchecked((n^(n>>13))*1274126177u);
+            return (n^(n>>16))/4294967295f;
         }
-        for (int x=0;x<width-1;)
+        float Top(int x) => (path[x].R<<8)+path[x].G-32768;
+        float Bottom(int x) => (path[x].B<<8)+path[x].A-32768;
+        bool OnEdge(int x) => Bottom(x)>Top(x);
+        bool Seam(int x) => domainClosing>0 && Bottom(x)-Top(x)<=cfg.PencilSeamThresholdPx;
+        float Y(int x,int side) => Seam(x) ? (Top(x)+Bottom(x))*.5f : side<0 ? Top(x) : Bottom(x);
+        void Line(Vector2 from,Vector2 to,float widthPx,float opacity,bool dark=false) =>
+            global::helluvia01.Content.Particles.EffectDrawing.DrawWitnessPencilLine(
+                from,to,widthPx,opacity*strength,dark);
+
+        // The pencil drawing IS the border. Every stroke follows the sampled lip;
+        // there are no detached hatch marks and no static white outline underneath.
+        int run=0;
+        while (run<width)
         {
-            if (!OnEdge(x)) { x++; continue; }
-            int end=Math.Min(width-1,x+pencilLength);
-            while (end>x && !OnEdge(end)) end--;
-            if (end==x) { x++; continue; }
-            var a=path[x]; var b=path[end];
-            float top=(a.R<<8)+a.G-32768, bottom=(a.B<<8)+a.A-32768;
-            float nextTop=(b.R<<8)+b.G-32768, nextBottom=(b.B<<8)+b.A-32768;
-            void Trace(float y,float next,float side)
+            while (run<width && !OnEdge(run)) run++;
+            if (run>=width) break;
+            int last=run;
+            while (last+1<width && OnEdge(last+1)) last++;
+
+            // Dark backing preserves contrast; the visible white line is redrawn.
+            for (int x=run;x<last;)
             {
-                var step=new Vector2(end-x,next-y);
-                var normal=new Vector2(-step.Y,step.X)/step.Length();
-                var pos=new Vector2(x,y);
-                float pressure=.5f+.5f*MathF.Sin(x*.07f+side);
-                float grain=((x*29+(int)y*17)&15)/15f;
-                void Line(Vector2 start,float thickness,Color tint) =>
-                    Main.spriteBatch.Draw(tex,start,pixel,tint*strength,step.ToRotation(),new Vector2(0,.5f),
-                        new Vector2(step.Length()+.6f,thickness),SpriteEffects.None,0);
-                Line(pos,4f,Color.Black*.55f);
-                Line(pos,1.35f+.95f*pressure,Color.White*(.55f+.18f*pressure+.19f*grain));
-                Line(pos+normal*(side*(2.5f+pressure)),.8f,Color.Silver*(.19f+.24f*grain));
+                int end=Math.Min(last,x+step);
+                for (int side=-1;side<=1;side+=2)
+                {
+                    if (side>0 && Seam(x) && Seam(end)) continue;
+                    Vector2 a=new(x,Y(x,side)), b=new(end,Y(end,side));
+                    Line(a,b,cfg.PencilUnderlayThicknessPx,cfg.PencilUnderlayOpacity,true);
+                    if (!cfg.EnablePencilHatching || (Seam(x) && Seam(end)))
+                        Line(a,b,Seam(x) && Seam(end) ? cfg.PencilSeamWidthPx : cfg.PencilContourWidthPx,
+                            cfg.PencilContourOpacity);
+                }
+                x=end;
             }
-            Trace(top,nextTop,1); Trace(bottom,nextBottom,-1);
-            x=end;
+            if (cfg.EnablePencilHatching)
+            {
+                int first=run+((anchor-run)%spacing+spacing)%spacing-spacing;
+                int passes=Math.Max(1,cfg.PencilStrokesPerCluster);
+                for (int side=-1;side<=1;side+=2)
+                for (int pass=0;pass<passes;pass++)
+                for (int x=first;x<last;x+=spacing)
+                {
+                    int salt=pass*31+(side<0 ? 17 : 503)+(ReferenceEquals(path,forkSamples) ? 1021 : 0);
+                    bool main=pass==0;
+                    if (!main && (close<=0 || Ink(x,salt)<cfg.PencilStrokeSkipChance)) continue;
+                    int jitter=Math.Max(0,(int)MathF.Round(cfg.PencilStartJitterPx));
+                    int start=x+(int)MathF.Round((Ink(x,salt+1)*2-1)*jitter);
+                    // The main pass overlaps its neighbours even at maximum start jitter.
+                    int len=Math.Max(main ? spacing+2*jitter+step : 1,(int)MathF.Round(MathHelper.Lerp(
+                        cfg.PencilStrokeLengthMinPx,cfg.PencilStrokeLengthMaxPx,Ink(x,salt+2))));
+                    int finish=Math.Min(last,start+len);
+                    int begin=Math.Max(run,start);
+                    if (finish<=begin) continue;
+                    float thickness=MathHelper.Lerp(cfg.PencilStrokeThicknessMinPx,
+                        cfg.PencilStrokeThicknessMaxPx,Ink(x,salt+3));
+                    float opacity=MathHelper.Lerp(cfg.PencilStrokeOpacityMin,
+                        cfg.PencilStrokeOpacityMax,Ink(x,salt+4));
+                    if (main) opacity=Math.Max(opacity,cfg.PencilContourOpacity);
+                    else opacity*=cfg.PencilRetraceOpacityScale*close;
+                    float offset=main ? 0f : (Ink(x,salt+5)*2-1)*cfg.PencilRetraceOffsetPx*close;
+                    float taper=Math.Clamp(cfg.PencilTaperFraction,.001f,.49f);
+                    for (int at=begin;at<finish;)
+                    {
+                        int end=Math.Min(finish,at+step);
+                        if (!(Seam(at) && Seam(end)))
+                        {
+                            // Follow the actual lip at every sample, not the chord between
+                            // the endpoints of the complete stroke. Only subpixel retracing.
+                            Vector2 a=new(at,Y(at,side)), b=new(end,Y(end,side));
+                            Vector2 delta=b-a;
+                            Vector2 normal=new Vector2(-delta.Y,delta.X).SafeNormalize(Vector2.UnitY);
+                            float t=((at+end)*.5f-start)/len;
+                            float pressure=MathHelper.SmoothStep(0,1,MathHelper.Clamp(
+                                Math.Min(t,1-t)/taper,0,1));
+                            float gap=Math.Min(Bottom(at)-Top(at),Bottom(end)-Top(end));
+                            float retrace=MathHelper.Clamp((gap-cfg.PencilSeamThresholdPx)
+                                /Math.Max(.001f,cfg.PencilHatchFadeWidthPx),0,1);
+                            if (main || retrace>0)
+                            {
+                                Vector2 shift=normal*offset*retrace;
+                                float w=thickness*MathHelper.Lerp(cfg.PencilTipThicknessScale,1,pressure);
+                                float alpha=opacity*MathHelper.Lerp(cfg.PencilTipOpacityScale,1,pressure);
+                                Line(a+shift,b+shift,w,alpha*(main ? 1f : retrace));
+                            }
+                        }
+                        at=end;
+                    }
+                }
+            }
+            run=last+1;
         }
     }
 

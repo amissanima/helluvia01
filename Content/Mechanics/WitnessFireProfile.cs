@@ -18,11 +18,49 @@ public sealed class WitnessFireProfile : WeaponFireProfile
     public int DomainTicks { get; init; } = 300;
     public int ImpactTicks { get; init; } = 32;
     public int EdgeFadeInTicks { get; init; } = 12;
-    public int EdgeFadeOutTicks { get; init; } = 20;
+    public int EdgeFadeOutTicks { get; init; } = 54;
     public float MaxEdgeOpacity { get; init; } = .60f;
     public int ShotsToOpenRift { get; init; } = 6;
     public float RiftVisualReach { get; init; } = 830f;
     public float RiftOpeningRatio { get; init; } = .23f;
+
+    // Карандашная анимация разлома: один рисунок держится N тиков, затем сменяется целиком.
+    public bool EnablePencilHatching { get; init; } = true;
+    public int PencilFrameTicks { get; init; } = 5;             // 60 / 5 = 12 кадров/с
+    public int PencilFrameCount { get; init; } = 8;             // Число рисунков в цикле
+    public int PencilClusterSpacingPx { get; init; } = 18;      // Шаг групп штрихов
+    public int PencilStrokesPerCluster { get; init; } = 3;      // Плотность графита
+    public float PencilStrokeLengthMinPx { get; init; } = 28f;
+    public float PencilStrokeLengthMaxPx { get; init; } = 62f;
+    public float PencilStartJitterPx { get; init; } = 4f;       // Разброс начала отдельных штрихов
+    public float PencilRetraceOffsetPx { get; init; } = .55f;   // Максимальный сдвиг повторной обводки, px
+    public float PencilRetraceOpacityScale { get; init; } = .62f; // Яркость повторных обводок
+    public float PencilStrokeThicknessMinPx { get; init; } = .8f;
+    public float PencilStrokeThicknessMaxPx { get; init; } = 2.3f;
+    public float PencilStrokeOpacityMin { get; init; } = .28f;
+    public float PencilStrokeOpacityMax { get; init; } = .92f;
+    public float PencilStrokeSkipChance { get; init; } = .22f;  // Пропуски между штрихами (0–1)
+    public float PencilTaperFraction { get; init; } = .23f;    // Длина тонкого кончика от половины штриха
+    public float PencilTipThicknessScale { get; init; } = .42f;
+    public float PencilTipOpacityScale { get; init; } = .62f;
+
+    // Контур, точность следования границе и тонкий шов при закрытии.
+    public int PencilContourStepPx { get; init; } = 3;
+    public float PencilContourWidthPx { get; init; } = 1.15f;
+    public float PencilContourOpacity { get; init; } = .62f;
+    public float PencilContourGrainScale { get; init; } = 1f;  // Статическая шероховатость маски
+    public float PencilUnderlayThicknessPx { get; init; } = 3.2f;
+    public float PencilUnderlayOpacity { get; init; } = .50f;
+    public float PencilHatchFadeWidthPx { get; init; } = 4f;
+    public float PencilMaskSeamWidthPx { get; init; } = 1.3f;
+    public float PencilSeamThresholdPx { get; init; } = 2f;
+    public float PencilSeamWidthPx { get; init; } = 1.1f;
+    public float PencilCloseWidthEnd { get; init; } = .72f;     // К этому моменту края сходятся
+    public float PencilCloseForkEnd { get; init; } = .48f;      // Ответвления втягиваются первыми
+    public float PencilCloseLengthStart { get; init; } = .48f;  // Когда шов начинает сокращаться
+    public float PencilCloseMinLengthScale { get; init; } = .012f;
+    public float PencilHatchCloseEnd { get; init; } = .72f;     // Штриховка исчезает до тонкого шва
+
     public int GlitchPeriodTicks { get; init; } = 91;
     public int GlitchHoldTicks { get; init; } = 4;
     public float Radius { get; init; } = 390f;
@@ -46,6 +84,6 @@ public sealed class WitnessFireProfile : WeaponFireProfile
     public int RiftEntryWindupTicks { get; init; } = 6;
     public int RiftEntryBurstTicks { get; init; } = 21;
     public float RiftEntryWaveDiameter { get; init; } = 640f;
-    public int RiftExitFlashTicks { get; init; } = 22;
+    public int RiftExitFlashTicks { get; init; } = 12;
     public int TransitionTicks { get; init; } = 8;
 }

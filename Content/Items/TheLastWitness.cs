@@ -102,6 +102,9 @@ public sealed class WitnessPlayer : ModPlayer
     internal bool IsInPaintedWorld;
     internal int PaintedTicks, PaintedWorldCooldown, ShieldTicks, Transition;
     internal Vector2? EntryRiftCenter;
+    internal int ExitRiftTicks, ExitRiftSeed;
+    internal Vector2 ExitRiftAnchor;
+    private bool hadPaintedRift;
     internal bool ShowPaintedWorld => IsInPaintedWorld && (EntryRiftCenter == null || PaintedTicks >= Cfg.RiftEntryWindupTicks);
     private int damageDealt, shots;
     internal bool CanToggle => IsInPaintedWorld ? PaintedTicks >= Cfg.PaintedWorldMinDurationTicks : PaintedWorldCooldown == 0;
@@ -141,14 +144,18 @@ public sealed class WitnessPlayer : ModPlayer
     }
     private void CloseRift()
     {
-        // Clear all owned rifts, not just the cached projectile slot. The server
-        // and the projectile owner may both receive the exit transition.
+        // Keep the live projectile indexed so the renderer can finish the closing animation.
+        RiftIndex = -1;
         if (Main.netMode != NetmodeID.MultiplayerClient || Player.whoAmI == Main.myPlayer)
         {
             foreach (var p in Main.ActiveProjectiles)
             {
                 if (p.owner != Player.whoAmI) continue;
-                if (p.ModProjectile is WitnessRift) p.Kill();
+                if (p.ModProjectile is WitnessRift rift)
+                {
+                    rift.BeginClosing(true);
+                    if (p.active) RiftIndex = p.whoAmI;
+                }
                 else if (p.ModProjectile is WitnessRound && p.ai[2] == 1)
                 {
                     // A primed shot still in flight must not reopen an old rift.
@@ -157,7 +164,8 @@ public sealed class WitnessPlayer : ModPlayer
                 }
             }
         }
-        RiftIndex = -1;
+        ExitRiftTicks = RiftIndex < 0 && hadPaintedRift ? Cfg.EdgeFadeOutTicks : 0;
+        hadPaintedRift = false;
         shots = nextTear = 0;
         Distortion = Visual = 0;
         ScarAge = 300;
@@ -176,6 +184,9 @@ public sealed class WitnessPlayer : ModPlayer
     {
         if (IsInPaintedWorld && !Main.dedServ && Player.whoAmI == Main.myPlayer)
         {
+            ExitRiftTicks = 0;
+            hadPaintedRift = false;
+            RememberPaintedRift();
             // Client-only layout seed: independent of the defensive rift.
             // Consecutive ultimate activations cannot pick the same theme.
             lastPaintedScenery = lastPaintedScenery < 0 ? Main.rand.Next(3) :
@@ -260,9 +271,21 @@ public sealed class WitnessPlayer : ModPlayer
     }
 
     internal int ScarAge = 300;
+    private void RememberPaintedRift()
+    {
+        if (Rift is not { Open: true } rift) return;
+        hadPaintedRift = true;
+        ExitRiftAnchor = rift.Projectile.Center;
+        ExitRiftSeed = (int)rift.Projectile.ai[2];
+    }
     public override void PostUpdate()
     {
-        if (IsInPaintedWorld) PaintedTicks++;
+        if (IsInPaintedWorld)
+        {
+            PaintedTicks++;
+            if (!Main.dedServ && Player.whoAmI == Main.myPlayer) RememberPaintedRift();
+        }
+        else if (ExitRiftTicks > 0) ExitRiftTicks--;
         if (PaintedTicks >= Cfg.RiftEntryWindupTicks + Cfg.RiftEntryBurstTicks) EntryRiftCenter = null;
         else if (PaintedWorldCooldown > 0) PaintedWorldCooldown--;
         if (ShieldTicks > 0) ShieldTicks--;
@@ -278,6 +301,8 @@ public sealed class WitnessPlayer : ModPlayer
     public override void UpdateDead()
     {
         EntryRiftCenter = null;
+        ExitRiftTicks = 0;
+        hadPaintedRift = false;
         IsInPaintedWorld = false;
         shots = damageDealt = PaintedTicks = PaintedWorldCooldown = ShieldTicks = Transition = 0;
         Distortion = Visual = 0;

@@ -121,10 +121,11 @@ public sealed class WitnessRound : ModProjectile
         var state = Main.LocalPlayer.GetModPlayer<WitnessPlayer>();
         if (Projectile.ai[2] == 1 && !state.IsInPaintedWorld)
         {
-            state.Rift?.Projectile.Kill();
-            Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
+            state.Rift?.BeginClosing();
+            int riftIndex = Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
                 ModContent.ProjectileType<WitnessRift>(), TheLastWitness.Settings.RiftDamagePerTick,
                 Projectile.knockBack, Projectile.owner, ai2: state.NextSceneSeed());
+            if (riftIndex >= 0 && riftIndex < Main.maxProjectiles) state.RiftIndex = riftIndex;
         }
         Vector2 delta = Projectile.Center - start;
         Main.LocalPlayer.GetModPlayer<WitnessPlayer>().OpenTear(start, Projectile.Center, false);

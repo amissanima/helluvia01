@@ -216,6 +216,34 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
         Main.spriteBatch.Draw(tex, center, null, tint, angle, tex.Size()*.5f, size/tex.Size(), SpriteEffects.None, 0);
     }
 
+    // Pencil marks use the shared WitnessInk palette, not a separate effect system.
+    internal static void DrawWitnessPencilLine(Vector2 from, Vector2 to, float thickness,
+        float opacity, bool dark)
+    {
+        Vector2 delta=to-from;
+        if (thickness<=0 || opacity<=0 || delta.LengthSquared()<.0001f) return;
+        Color tint=Surface(dark ? WitnessInk.PrimaryColor : WitnessInk.SecondaryColor,opacity);
+        var tex=TextureAssets.MagicPixel.Value;
+        Main.spriteBatch.Draw(tex,from,new Rectangle(0,0,1,1),tint,delta.ToRotation(),
+            new Vector2(0,.5f),new Vector2(delta.Length(),thickness),SpriteEffects.None,0);
+    }
+
+    internal static void DrawWitnessPencilStroke(Vector2 from,Vector2 mid,Vector2 to,
+        float thickness,float opacity,bool dark,Mechanics.WitnessFireProfile cfg)
+    {
+        // Two narrow tips and two fuller segments form a bent, pressure-sensitive stroke.
+        // No per-frame textures and no glow: these are graphite marks, not light rays.
+        float taper=Math.Clamp(cfg.PencilTaperFraction,0,.49f);
+        Vector2 head=Vector2.Lerp(from,mid,taper);
+        Vector2 tail=Vector2.Lerp(to,mid,taper);
+        float tipWidth=thickness*cfg.PencilTipThicknessScale;
+        float tipOpacity=opacity*cfg.PencilTipOpacityScale;
+        DrawWitnessPencilLine(from,head,tipWidth,tipOpacity,dark);
+        DrawWitnessPencilLine(head,mid,thickness,opacity,dark);
+        DrawWitnessPencilLine(mid,tail,thickness,opacity,dark);
+        DrawWitnessPencilLine(tail,to,tipWidth,tipOpacity,dark);
+    }
+
     // The existing WitnessInk material, rendered into the distant paper layer.
     // Stable seed per activation; no new textures, render targets or classes.
     internal static void DrawWitnessAmbient(Vector2 center,Vector2 parallax,int w,int h,
@@ -261,7 +289,8 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
     {
         int elapsed = age-cfg.ChargeTicks;
         float charge = Math.Min(1, age/(float)cfg.ChargeTicks);
-        float fade = MathHelper.Clamp((cfg.DomainTicks-elapsed)/(float)cfg.EdgeFadeOutTicks,0,1);
+        float closing = MathHelper.Clamp((elapsed-cfg.DomainTicks)/(float)cfg.EdgeFadeOutTicks,0,1);
+        float fade = 1-MathHelper.SmoothStep(0,1,MathHelper.Clamp((closing-.86f)/.14f,0,1));
         if (fade <= 0) return;
         Vector2 center = world-Main.screenPosition;
         float opening = MathHelper.SmoothStep(0,1,MathHelper.Clamp(elapsed/(float)cfg.EdgeFadeInTicks,0,1));
@@ -278,9 +307,12 @@ private static readonly VertexPositionColorTexture[] _swingVertices = new Vertex
             return;
         }
         float size = (26+charge*34+opening*34)*(1+.09f*MathF.Sin(age*.12f));
-        Vector2 swirl = new(size,size*.74f);
+        float seamLength = MathHelper.Lerp(1f,.03f,MathHelper.SmoothStep(0,1,MathHelper.Clamp((closing-.32f)/.68f,0,1)));
+        float seamHeight = MathHelper.Lerp(1f,.015f,MathHelper.SmoothStep(0,1,MathHelper.Clamp(closing/.76f,0,1)));
+        size *= seamLength;
+        Vector2 swirl = new(size,Math.Max(1f,size*.74f*seamHeight));
         float angle = age*(commanded ? .095f : .054f);
-        WitnessMark(SoftBloomCircle,center,new Vector2(size*1.35f),0,Emission(WitnessInk.SecondaryColor,WitnessInk.BloomOpacity*fade));
+        WitnessMark(SoftBloomCircle,center,new Vector2(size*1.35f),0,Emission(WitnessInk.SecondaryColor,WitnessInk.BloomOpacity*fade*seamHeight));
         WitnessMark(SoftVortexSwirl,center,swirl,angle,Surface(WitnessInk.PrimaryColor,.88f*fade));
         WitnessMark(SoftVortexSwirl,center+Vector2.UnitX,swirl*.89f,angle+.12f,Emission(Color.White,.43f*fade));
         WitnessMark(SoftDiamondShard,center,new Vector2(size,2.4f),-.65f,Surface(Color.Black,fade));
