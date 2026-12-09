@@ -691,11 +691,18 @@ public sealed class WitnessNightmare : ModSystem
                     int salt=pass*31+(side<0 ? 17 : 503)+(ReferenceEquals(path,forkSamples) ? 1021 : 0);
                     bool main=pass==0;
                     if (!main && (close<=0 || Ink(x,salt)<cfg.PencilStrokeSkipChance)) continue;
-                    int jitter=Math.Max(0,(int)MathF.Round(cfg.PencilStartJitterPx));
-                    int start=x+(int)MathF.Round((Ink(x,salt+1)*2-1)*jitter);
-                    // The main pass overlaps its neighbours even at maximum start jitter.
-                    int len=Math.Max(main ? spacing+2*jitter+step : 1,(int)MathF.Round(MathHelper.Lerp(
+                    int jitter=Math.Clamp((int)MathF.Round(cfg.PencilStartJitterPx),0,(spacing-1)/2);
+                    int StartAt(int column) => column+(int)MathF.Round((Ink(column,salt+1)*2-1)*jitter);
+                    int start=StartAt(x);
+                    int len=Math.Max(1,(int)MathF.Round(MathHelper.Lerp(
                         cfg.PencilStrokeLengthMinPx,cfg.PencilStrokeLengthMaxPx,Ink(x,salt+2))));
+                    if (main)
+                    {
+                        // Join neighbouring strokes, but avoid long stacked white cores.
+                        int distance=Math.Max(1,StartAt(x+spacing)-start);
+                        len=Math.Clamp(len,distance,distance+Math.Max(0,cfg.PencilMainOverlapPx));
+                        if (x+spacing>=last) len=Math.Max(len,last-start);
+                    }
                     int finish=Math.Min(last,start+len);
                     int begin=Math.Max(run,start);
                     if (finish<=begin) continue;
@@ -703,9 +710,13 @@ public sealed class WitnessNightmare : ModSystem
                         cfg.PencilStrokeThicknessMaxPx,Ink(x,salt+3));
                     float opacity=MathHelper.Lerp(cfg.PencilStrokeOpacityMin,
                         cfg.PencilStrokeOpacityMax,Ink(x,salt+4));
-                    if (main) opacity=Math.Max(opacity,cfg.PencilContourOpacity);
+                    if (main) opacity*=cfg.PencilMainOpacityScale;
                     else opacity*=cfg.PencilRetraceOpacityScale*close;
-                    float offset=main ? 0f : (Ink(x,salt+5)*2-1)*cfg.PencilRetraceOffsetPx*close;
+                    // Alternate the retracing lanes inside/outside the same lip.
+                    // Never let all the graphite lines collapse onto the central one.
+                    float lane = (pass%2==1 ? side : -side);
+                    float offset=main ? 0f : lane*cfg.PencilRetraceOffsetPx*close*MathHelper.Lerp(
+                        MathHelper.Clamp(cfg.PencilRetraceMinOffsetScale,0,1),1,Ink(x,salt+5));
                     float taper=Math.Clamp(cfg.PencilTaperFraction,.001f,.49f);
                     for (int at=begin;at<finish;)
                     {
@@ -713,7 +724,7 @@ public sealed class WitnessNightmare : ModSystem
                         if (!(Seam(at) && Seam(end)))
                         {
                             // Follow the actual lip at every sample, not the chord between
-                            // the endpoints of the complete stroke. Only subpixel retracing.
+                            // the endpoints of the complete stroke. Retracing stays parallel to the lip.
                             Vector2 a=new(at,Y(at,side)), b=new(end,Y(end,side));
                             Vector2 delta=b-a;
                             Vector2 normal=new Vector2(-delta.Y,delta.X).SafeNormalize(Vector2.UnitY);

@@ -26,23 +26,27 @@ public sealed class WitnessFireProfile : WeaponFireProfile
 
     // Карандашная анимация разлома: один рисунок держится N тиков, затем сменяется целиком.
     public bool EnablePencilHatching { get; init; } = true;
-    public int PencilFrameTicks { get; init; } = 5;             // 60 / 5 = 12 кадров/с
+    public int PencilFrameTicks { get; init; } = 6;             // 60 / 6 = 10 кадров/с
     public int PencilFrameCount { get; init; } = 8;             // Число рисунков в цикле
-    public int PencilClusterSpacingPx { get; init; } = 18;      // Шаг групп штрихов
+    public int PencilClusterSpacingPx { get; init; } = 32;      // Шаг групп штрихов
     public int PencilStrokesPerCluster { get; init; } = 3;      // Плотность графита
     public float PencilStrokeLengthMinPx { get; init; } = 28f;
-    public float PencilStrokeLengthMaxPx { get; init; } = 62f;
-    public float PencilStartJitterPx { get; init; } = 4f;       // Разброс начала отдельных штрихов
-    public float PencilRetraceOffsetPx { get; init; } = .55f;   // Максимальный сдвиг повторной обводки, px
-    public float PencilRetraceOpacityScale { get; init; } = .62f; // Яркость повторных обводок
-    public float PencilStrokeThicknessMinPx { get; init; } = .8f;
-    public float PencilStrokeThicknessMaxPx { get; init; } = 2.3f;
-    public float PencilStrokeOpacityMin { get; init; } = .28f;
-    public float PencilStrokeOpacityMax { get; init; } = .92f;
-    public float PencilStrokeSkipChance { get; init; } = .22f;  // Пропуски между штрихами (0–1)
+    public float PencilStrokeLengthMaxPx { get; init; } = 48f;
+    public float PencilStartJitterPx { get; init; } = 5f;       // Разброс начала отдельных штрихов
+    public float PencilRetraceOffsetPx { get; init; } = 5f;   // Максимальный сдвиг повторной обводки, px
+    public float PencilRetraceOpacityScale { get; init; } = .95f; // Яркость повторных обводок
+    public float PencilStrokeThicknessMinPx { get; init; } = 1.1f;
+    public float PencilStrokeThicknessMaxPx { get; init; } = 2.6f;
+    public float PencilStrokeOpacityMin { get; init; } = .48f;
+    public float PencilStrokeOpacityMax { get; init; } = .88f;
+    public float PencilStrokeSkipChance { get; init; } = .34f;  // Пропуски между штрихами (0–1)
     public float PencilTaperFraction { get; init; } = .23f;    // Длина тонкого кончика от половины штриха
     public float PencilTipThicknessScale { get; init; } = .42f;
     public float PencilTipOpacityScale { get; init; } = .62f;
+    // Раздельные росчерки вдоль кромки, без сплошной пересвеченной полосы.
+    public float PencilMainOpacityScale { get; init; } = .65f; // Яркость основного росчерка
+    public int PencilMainOverlapPx { get; init; } = 5;         // Нахлёст соседних росчерков
+    public float PencilRetraceMinOffsetScale { get; init; } = .62f; // Минимальная доля отступа повторной линии
 
     // Контур, точность следования границе и тонкий шов при закрытии.
     public int PencilContourStepPx { get; init; } = 3;
