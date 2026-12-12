@@ -10,6 +10,8 @@ using Terraria.Graphics.CameraModifiers;
 using Terraria.ID;
 using Terraria.ModLoader;
 using static helluvia01.Content.Mechanics.MeleeStroke;
+using helluvia01.Content.Items;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Projectiles;
 
@@ -79,8 +81,14 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
         if (Cutting && Profile.Particles != null)
             EmitSlash();
 
-        if (!Main.dedServ && Cutting && Profile.SwingDust is { } dustCfg)
-            EmitSwingDust(dustCfg);
+        if (!Main.dedServ && Cutting)
+        {
+            if (Profile.SwingDust is { } dustCfg)
+                EmitSwingDust(dustCfg);
+
+            if (Projectile.owner == Main.myPlayer && Profile.HeavySwing is { SwingDistortion.IsEmpty: false } heavySwing)
+                heavySwing.SwingDistortion.SubmitTo(Projectile.Center + Projectile.rotation.ToRotationVector2() * (EdgeLength * 0.65f));
+        }
 
         float light = Casting ? ChargeIntensity() : TrailIntensity(Progress, 0f);
         if (Profile.BladeLight is Vector3 color)
@@ -168,38 +176,33 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
             if (Profile.Particles != null) BladeParticles.Launch(tip, aim);
             if (shot.LaunchSound is { } sound) SoundEngine.PlaySound(sound, tip);
 
-            PlayLaunchEffect(origin, tip, aim);
-        }
-    }
-
-    protected void PlayLaunchEffect(Vector2 origin, Vector2 tip, Vector2 aim)
-    {
-        if (Profile.LaunchEffect is { } launch)
-        {
-            if (launch.FlashScale > 0f)
+            if (Profile.LaunchEffect is { } launch)
             {
-                launchFlashProgress = 0.01f;
-                launchFlashPos = origin;
-                launchFlashRot = AimAngle;
-            }
-
-            if (launch.TipSparkScale > 0f)
-                tipSparkFlash = 1f;
-
-            if (launch.PunchStrength > 0f && Projectile.owner == Main.myPlayer)
-            {
-                Main.instance.CameraModifiers.Add(new PunchCameraModifier(
-                    tip, aim, launch.PunchStrength, 6f, launch.PunchFrames, 600f
-                ));
-            }
-
-            if (launch.DustType is int dType && launch.DustCount > 0)
-            {
-                for (int i = 0; i < launch.DustCount; i++)
+                if (launch.FlashScale > 0f)
                 {
-                    Vector2 spread = aim.RotatedByRandom(0.55f) * Main.rand.NextFloat(launch.DustSpeed * 0.55f, launch.DustSpeed * 1.45f);
-                    Dust d = Dust.NewDustPerfect(tip, dType, spread, Alpha: 60, Scale: launch.DustScale * Main.rand.NextFloat(0.85f, 1.25f));
-                    d.noGravity = true;
+                    launchFlashProgress = 0.01f;
+                    launchFlashPos = origin;
+                    launchFlashRot = AimAngle;
+                }
+
+                if (launch.TipSparkScale > 0f)
+                    tipSparkFlash = 1f;
+
+                if (launch.PunchStrength > 0f && Projectile.owner == Main.myPlayer)
+                {
+                    Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                        tip, aim, launch.PunchStrength, 6f, launch.PunchFrames, 600f
+                    ));
+                }
+
+                if (launch.DustType is int dType && launch.DustCount > 0)
+                {
+                    for (int i = 0; i < launch.DustCount; i++)
+                    {
+                        Vector2 spread = aim.RotatedByRandom(0.55f) * Main.rand.NextFloat(launch.DustSpeed * 0.55f, launch.DustSpeed * 1.45f);
+                        Dust d = Dust.NewDustPerfect(tip, dType, spread, Alpha: 60, Scale: launch.DustScale * Main.rand.NextFloat(0.85f, 1.25f));
+                        d.noGravity = true;
+                    }
                 }
             }
         }
@@ -214,12 +217,21 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
             if (heavy.HitstopTicks > 0)
                 TriggerHitstop(heavy.HitstopTicks);
 
-            if (!Main.dedServ && heavy.HitstopShake > 0f && Projectile.owner == Main.myPlayer)
+            if (!Main.dedServ && Projectile.owner == Main.myPlayer)
             {
-                Vector2 dir = Projectile.rotation.ToRotationVector2();
-                Main.instance.CameraModifiers.Add(new PunchCameraModifier(
-                    target.Center, dir, heavy.HitstopShake, 8f, 8, 500f
-                ));
+                if (heavy.HitstopShake > 0f)
+                {
+                    Vector2 dir = Projectile.rotation.ToRotationVector2();
+                    Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                        target.Center, dir, heavy.HitstopShake, 8f, 8, 500f
+                    ));
+                }
+
+                if (heavy.ImpactFrameTicks > 0)
+                    ScreenPostProcessSystem.TriggerImpactFrame(target.Center, heavy.ImpactFrameTicks, withDesaturate: false);
+
+                if (heavy.HitFisheyeStrength > 0.004f)
+                    ScreenPostProcessSystem.TriggerFisheye(target.Center, heavy.HitFisheyeStrength, radius: 0.85f, decay: 0.14f);
             }
         }
     }
@@ -268,6 +280,7 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
             }
         }
         DrawShaderSwingTrail();
+        DrawSilkSteelTrail();
 
         // 3. Текстурные дуги взмаха
         var arcs = Move.Arcs ?? Profile.Arcs;
@@ -333,6 +346,54 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
                 Projectile.rotation, glint.Size() * .5f, new Vector2(46f, 18f) * unit, SpriteEffects.None);
             Main.EntitySpriteDraw(glint, point, null, EffectDrawing.Surface(new Color(255, 231, 215), .88f * pulse),
                 Projectile.rotation + MathHelper.PiOver2, glint.Size() * .5f, 16f * unit, SpriteEffects.None);
+        }
+        // 1.5. Звезда на кончике клинка перед завершением удара в комбо
+        if (BladeType == ModContent.ItemType<VajraDuelistBlade>()
+            && VajraDuelistBlade.Grace is { EnableComboTipStar: true } graceCfg
+            && Progress >= graceCfg.ComboTipStarStartProgress)
+        {
+            float starT = MathHelper.Clamp(
+                (Progress - graceCfg.ComboTipStarStartProgress) / Math.Max(0.01f, 1f - graceCfg.ComboTipStarStartProgress),
+                0f, 1f
+            );
+
+            // Пробегает от середины лезвия до самого кончика за первую половину интервала, затем сидит на острие
+            float slideT = 1f - MathF.Pow(1f - Math.Min(1f, starT * 1.45f), 2.2f);
+            float bladeDist = EdgeLength * MathHelper.Lerp(0.45f, 1.01f, slideT);
+            Vector2 starPos = Projectile.Center - Main.screenPosition + blade * bladeDist;
+
+            // Плавно увеличивается в размере и растворяется через opacity к самому концу удара
+            float sizeGrow = MathHelper.Lerp(0.35f, 1.45f, MathF.Pow(starT, 0.75f));
+            float starOpacity = starT < 0.25f
+                ? starT / 0.25f
+                : MathF.Pow(1f - (starT - 0.25f) / 0.75f, 1.4f);
+
+            if (starOpacity > 0.01f)
+            {
+                Texture2D starTex = EffectDrawing.PointedStarRay;
+                Vector2 starOrigin = starTex.Size() * 0.5f;
+                float maxSpan = graceCfg.ComboTipStarSizePx * sizeGrow;
+                float thickness = 4.2f * sizeGrow;
+
+                Color halo = graceCfg.ComboTipStarColor == default
+                    ? new Color(200, 225, 255)
+                    : graceCfg.ComboTipStarColor;
+
+                Vector2 hScale = new(maxSpan / starTex.Width, thickness / starTex.Height);
+                Vector2 vScale = new((maxSpan * 0.85f) / starTex.Width, (thickness * 0.9f) / starTex.Height);
+
+                // Внешнее серебристое сияние креста
+                Main.EntitySpriteDraw(starTex, starPos, null, EffectDrawing.Emission(halo, 0.90f * starOpacity),
+                    Projectile.rotation, starOrigin, hScale * 1.15f, SpriteEffects.None);
+                Main.EntitySpriteDraw(starTex, starPos, null, EffectDrawing.Emission(halo, 0.90f * starOpacity),
+                    Projectile.rotation + MathHelper.PiOver2, starOrigin, vScale * 1.15f, SpriteEffects.None);
+
+                // Яркое белое ядро
+                Main.EntitySpriteDraw(starTex, starPos, null, EffectDrawing.Emission(Color.White, starOpacity),
+                    Projectile.rotation, starOrigin, hScale * new Vector2(0.75f, 0.45f), SpriteEffects.None);
+                Main.EntitySpriteDraw(starTex, starPos, null, EffectDrawing.Emission(Color.White, starOpacity),
+                    Projectile.rotation + MathHelper.PiOver2, starOrigin, vScale * new Vector2(0.75f, 0.45f), SpriteEffects.None);
+            }
         }
 
         // 2. Заряд на кончике при замахе
@@ -456,9 +517,80 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
                     awakenStyle, 1f, fx, Projectile.Center);
             }
         }
+        // -1. Святой меч в форме латинского креста из нестабильного света (HolyCrossLight)
+        if (Profile.HolyCrossLight is { } holyCross)
+        {
+            float comboRatio = Profile.ComboCount > 1
+                ? Stroke / (float)(Profile.ComboCount - 1)
+                : 0f;
+            bool isFinisher = Stroke >= Profile.ComboCount - 1;
+
+            float swingWindow = Cutting
+                ? MathF.Sin(MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f) * MathHelper.Pi)
+                : 0.45f;
+
+            float lengthScale = (EdgeLength / Math.Max(1f, Profile.Length ?? EdgeLength)) * (1f + comboRatio * 0.14f);
+            float envelope = MathHelper.Clamp(0.65f + 0.45f * swingWindow, 0f, 1f);
+
+            var activeCross = holyCross with
+            {
+                BladeLength = EdgeLength,
+                GuardHalfLength = holyCross.GuardHalfLength * lengthScale,
+                PommelLength = holyCross.PommelLength * lengthScale,
+                BladeThickness = holyCross.BladeThickness * (1f + comboRatio * 0.18f),
+                GuardThickness = holyCross.GuardThickness * (1f + comboRatio * 0.15f),
+                HubRaysDiameter = holyCross.HubRaysDiameter * (1f + comboRatio * 0.28f),
+                Instability = holyCross.Instability * (1f + comboRatio * 0.55f),
+                PulseSpeed = holyCross.PulseSpeed * (1f + comboRatio * 0.30f)
+            };
+
+            SpriteBatch sb = Main.spriteBatch;
+            Vector2 gripScreen = Projectile.Center - Main.screenPosition;
+
+            sb.End();
+            EffectDrawing.DrawHolyCrossLightSword(
+                sb,
+                gripScreen,
+                Projectile.rotation,
+                in activeCross,
+                intensity: envelope
+            );
+
+            // На завершающих фазах комбо вокруг перекрестия вспыхивают ангельские руны
+            if (Stroke >= 1 && swingWindow > 0.12f)
+            {
+                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                    DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+
+                Vector2 crossHub = gripScreen + blade * (activeCross.PommelLength * 0.58f);
+                int runeCount = isFinisher ? 4 : 2;
+                float time = Main.GlobalTimeWrappedHourly;
+
+                for (int i = 0; i < runeCount; i++)
+                {
+                    Texture2D? glyph = EffectDrawing.GetAngelicGlyph(i + Stroke);
+                    if (glyph == null)
+                        continue;
+
+                    float a = Projectile.rotation + MathHelper.TwoPi * i / runeCount + time * 2.4f;
+                    Vector2 pos = crossHub + a.ToRotationVector2() * (32f + comboRatio * 12f);
+                    float gScale = 18f / Math.Max(glyph.Width, glyph.Height);
+
+                    sb.Draw(glyph, pos, null, EffectDrawing.Emission(new Color(125, 228, 255), 0.78f * swingWindow),
+                        a + MathHelper.PiOver2, glyph.Size() * 0.5f, gScale * 1.22f, SpriteEffects.None, 0f);
+                    sb.Draw(glyph, pos, null, Color.White * swingWindow,
+                        a + MathHelper.PiOver2, glyph.Size() * 0.5f, gScale, SpriteEffects.None, 0f);
+                }
+
+                sb.End();
+            }
+
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
     }
 
-    protected void DrawArc(Texture2D texture, Vector2 top, Vector2 bottom, float sourceDepth, float lag, float radiusScale,
+    private void DrawArc(Texture2D texture, Vector2 top, Vector2 bottom, float sourceDepth, float lag, float radiusScale,
         float opacity, Color tint, bool emission)
     {
         float t = Math.Clamp(Progress - lag, Move.Start, Move.End);
@@ -507,69 +639,131 @@ public ReadOnlyMemory<Vector2>? TrailPoints => tipHistory.AsMemory(0, tipCount);
         }
     }
     private void DrawShaderSwingTrail()
-{
-    var trail = Move.SwingTrail ?? Profile.SwingTrail;
-    if (trail == null || Progress <= Move.Start)
-        return;
-
-    float swept = 0f;
-    const int angleSamples = 8;
-    float prevAngle = AngleAt(Move.Start);
-    for (int i = 1; i <= angleSamples; i++)
     {
-        float sampleT = MathHelper.Lerp(Move.Start, Move.End, i / (float)angleSamples);
-        float nextAngle = AngleAt(sampleT);
-        swept += MathHelper.WrapAngle(nextAngle - prevAngle);
-        prevAngle = nextAngle;
+        var trail = Move.SwingTrail ?? Profile.SwingTrail;
+        if (trail == null || Progress <= Move.Start)
+            return;
+
+        float swept = 0f;
+        const int angleSamples = 8;
+        float prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, Move.End, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            swept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        int swingDir = Math.Sign(swept);
+        if (swingDir == 0)
+            return;
+
+        float cutProgress = Math.Min(Progress, Move.End);
+        float currentSwept = 0f;
+        prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, cutProgress, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            currentSwept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        float absCurrentSwept = MathF.Abs(currentSwept);
+        float fadeIn = Ease((Progress - Move.Start) / 0.12f);
+        float fadeOut = Progress <= Move.End
+            ? 1f
+            : 1f - Ease((Progress - Move.End) / 0.14f);
+        float strength = fadeIn * fadeOut;
+
+        if (absCurrentSwept < 0.06f || strength <= 0.01f)
+            return;
+
+        float dynamicArc = Math.Min(absCurrentSwept, trail.ArcLengthRadians) * fadeOut;
+
+        float dynamicTilt = 0f;
+        if (Move.PerspectiveTilt > 0f)
+        {
+            float cutT = MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
+            dynamicTilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * MathF.Sin(cutT * MathHelper.Pi);
+        }
+
+        EffectDrawing.SwingTrailProfile activeProfile = trail with
+        {
+            ArcLengthRadians = dynamicArc
+        };
+
+        EffectDrawing.DrawSwingTrail(
+            pivotWorldPos: Projectile.Center,
+            currentAngle: Projectile.rotation,
+            swingDirection: swingDir,
+            bladeLength: EdgeLength,
+            perspectiveTilt: dynamicTilt,
+            profile: activeProfile,
+            fadeMultiplier: strength
+        );
     }
-
-    int swingDir = Math.Sign(swept);
-    if (swingDir == 0)
-        return;
-
-    float cutProgress = Math.Min(Progress, Move.End);
-    float currentSwept = 0f;
-    prevAngle = AngleAt(Move.Start);
-    for (int i = 1; i <= angleSamples; i++)
+    private void DrawSilkSteelTrail()
     {
-        float sampleT = MathHelper.Lerp(Move.Start, cutProgress, i / (float)angleSamples);
-        float nextAngle = AngleAt(sampleT);
-        currentSwept += MathHelper.WrapAngle(nextAngle - prevAngle);
-        prevAngle = nextAngle;
+        var trail = Move.SilkSteelTrail ?? Profile.SilkSteelTrail;
+        if (trail == null || Progress <= Move.Start)
+            return;
+
+        float swept = 0f;
+        const int angleSamples = 8;
+        float prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, Move.End, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            swept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        int swingDir = Math.Sign(swept);
+        if (swingDir == 0)
+            return;
+
+        float cutProgress = Math.Min(Progress, Move.End);
+        float currentSwept = 0f;
+        prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, cutProgress, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            currentSwept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        float absCurrentSwept = MathF.Abs(currentSwept);
+        float fadeIn = Ease((Progress - Move.Start) / 0.12f);
+        float fadeOut = Progress <= Move.End ? 1f : 1f - Ease((Progress - Move.End) / 0.14f);
+        float strength = fadeIn * fadeOut;
+
+        if (absCurrentSwept < 0.06f || strength <= 0.01f)
+            return;
+
+        float dynamicTilt = 0f;
+        if (Move.PerspectiveTilt > 0f)
+        {
+            float cutT = MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
+            dynamicTilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * MathF.Sin(cutT * MathHelper.Pi);
+        }
+
+        var activeProfile = trail with
+        {
+            ArcLengthRadians = Math.Min(absCurrentSwept, trail.ArcLengthRadians) * fadeOut
+        };
+
+        EffectDrawing.DrawSilkSteelTrail(
+            pivotWorldPos: Projectile.Center,
+            currentAngle: Projectile.rotation,
+            swingDirection: swingDir,
+            bladeLength: EdgeLength,
+            perspectiveTilt: dynamicTilt,
+            profile: activeProfile,
+            fadeMultiplier: strength
+        );
     }
-
-    float absCurrentSwept = MathF.Abs(currentSwept);
-    float fadeIn = Ease((Progress - Move.Start) / 0.12f);
-    float fadeOut = Progress <= Move.End
-        ? 1f
-        : 1f - Ease((Progress - Move.End) / 0.14f);
-    float strength = fadeIn * fadeOut;
-
-    if (absCurrentSwept < 0.06f || strength <= 0.01f)
-        return;
-
-    float dynamicArc = Math.Min(absCurrentSwept, trail.ArcLengthRadians) * fadeOut;
-
-    float dynamicTilt = 0f;
-    if (Move.PerspectiveTilt > 0f)
-    {
-        float cutT = MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
-        dynamicTilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * MathF.Sin(cutT * MathHelper.Pi);
-    }
-
-    EffectDrawing.SwingTrailProfile activeProfile = trail with
-    {
-        ArcLengthRadians = dynamicArc
-    };
-
-    EffectDrawing.DrawSwingTrail(
-        pivotWorldPos: Projectile.Center,
-        currentAngle: Projectile.rotation,
-        swingDirection: swingDir,
-        bladeLength: EdgeLength,
-        perspectiveTilt: dynamicTilt,
-        profile: activeProfile,
-        fadeMultiplier: strength
-    );
-}
 }

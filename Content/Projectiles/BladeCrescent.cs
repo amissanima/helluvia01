@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using helluvia01.Content.Effects;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -41,6 +42,8 @@ public sealed class BladeCrescent : ModProjectile
     private readonly List<ContourDust> _contourDust = new(64);
 
     private int Lifetime => Math.Max(1, Shot?.Lifetime ?? 84);
+    private float EffectiveArcScale =>
+        Math.Max(0f, Shot?.ArcScale ?? 1f) * DiabolicalChaosGlobalProjectile.GetFriendlyScaleMultiplier(Projectile);
     private bool started;
     private const int TrailSamples = 24;
     private bool bloomed;
@@ -134,7 +137,7 @@ public sealed class BladeCrescent : ModProjectile
 
         if (Shot.Texture?.Contains("Solaris", StringComparison.OrdinalIgnoreCase) == true)
         {
-            float arcScale = Math.Max(0f, Shot.ArcScale ?? 1f) * CurrentScaleFactor();
+            float arcScale = EffectiveArcScale * CurrentScaleFactor();
 
             float d = Math.Max(1f, geom.Depth);
             float h = Math.Max(1f, geom.HalfSpanY);
@@ -177,7 +180,7 @@ public sealed class BladeCrescent : ModProjectile
             return false;
 
         CrescentHitbox hb = Shot?.Hitbox ?? new CrescentHitbox();
-        float mult = lifeScale * (hb.ScaleWithArc ? Math.Max(0f, Shot?.ArcScale ?? 1f) : 1f);
+        float mult = lifeScale * (hb.ScaleWithArc ? EffectiveArcScale : DiabolicalChaosGlobalProjectile.GetFriendlyScaleMultiplier(Projectile));
         if (mult <= 0.05f)
             return false;
 
@@ -310,7 +313,7 @@ public sealed class BladeCrescent : ModProjectile
         Vector2 head = Projectile.Center - Main.screenPosition;
         Vector2 origin = new(crescent.Width * .85f, crescent.Height * .5f);
 
-        float arcScale = Math.Max(0f, Shot.ArcScale ?? 1f) * CurrentScaleFactor();
+        float arcScale = EffectiveArcScale * CurrentScaleFactor();
         float opacity = CurrentOpacity();
         int age = Lifetime - Projectile.timeLeft;
         DrawLaunchFlare(age, opacity);
@@ -740,7 +743,7 @@ public sealed class BladeCrescent : ModProjectile
 
     private void SpawnFlightDust(CrescentDustProfile cfg)
     {
-        float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
+        float arcScale = EffectiveArcScale * CurrentScaleFactor();
         if (arcScale <= 0.1f)
             return;
 
@@ -781,7 +784,7 @@ public sealed class BladeCrescent : ModProjectile
 
     private void UpdateContourDust(CrescentDustProfile cfg)
     {
-        float arcScale = Math.Max(0f, Shot?.ArcScale ?? 1f) * CurrentScaleFactor();
+        float arcScale = EffectiveArcScale * CurrentScaleFactor();
 
         for (int i = _contourDust.Count - 1; i >= 0; i--)
         {
@@ -915,8 +918,8 @@ public sealed class BladeCrescent : ModProjectile
         if (age >= flareDuration || _spawnPos == Vector2.Zero)
             return;
 
-        float fullArcScale = Math.Max(1f, Shot?.ArcScale ?? 1f);
-
+        float fullArcScale = Math.Max(1f, EffectiveArcScale);
+        
         EffectDrawing.DrawSharpCrossFlare(
             screenPos: _spawnPos - Main.screenPosition,
             forwardRotation: Projectile.rotation,

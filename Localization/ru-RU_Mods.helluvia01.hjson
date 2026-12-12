@@ -2,11 +2,6 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
-	TheLastWitness: {
-		DisplayName: Последний свидетель
-		Tooltip: Каждый шестой выстрел открывает защитный разлом, ранящий врагов. ПКМ — Нарисованный мир: выше урон и скорость, броня исчезает, входящий урон растёт. Через 2 с можно выйти. Нанесите 800 урона до выхода, чтобы зарядить барабан и получить щит.
-	}
-
 	Absolute: {
 		DisplayName: Абсолют
 		Tooltip: ЛКМ — Рассечение, Разрыв и Откровение. ПКМ — Нисхождение престола в указанную точку.
@@ -102,11 +97,65 @@ Items: {
 		// DisplayName: Longinus Crimson Spear
 		// Tooltip: ""
 	}
+
+	SacredOmen: {
+		// DisplayName: The Sacred Omen
+		// Tooltip: ""
+	}
+
+	VajraDuelistBlade: {
+		// DisplayName: Vajra Duelist Blade
+		// Tooltip: ""
+	}
+
+	BlasphemousBlade: {
+		// DisplayName: Blasphemous Blade
+		// Tooltip: ""
+	}
+
+	BloodOathRelic: {
+		// DisplayName: Blood Oath Relic
+		// Tooltip: ""
+	}
+
+	VeinsplitterScourge: {
+		// DisplayName: Veinsplitter Scourge
+		// Tooltip: ""
+	}
+
+	StLineasEpitaph: {
+		// DisplayName: St Lineas Epitaph
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
 
 Configs: {
+	ChallengeConfig: {
+		// DisplayName: Challenge Settings
+
+		SacredOmenRunSpeedBonusPercent: {
+			// Label: The Sacred Omen — Run Speed Bonus (%)
+			// Tooltip: Adjusts the movement speed bonus granted while wearing The Sacred Omen.
+		}
+
+		EnableSpelunkerVision: {
+			// Label: The Sacred Omen — Spelunker Vision
+			// Tooltip: Highlights nearby ores, chests, and treasures while wearing The Sacred Omen.
+		}
+
+		EnableHunterVision: {
+			// Label: The Sacred Omen — Hunter Vision
+			// Tooltip: Highlights nearby enemies while wearing The Sacred Omen.
+		}
+
+		EnableSacredOmenAura: {
+			// Label: The Sacred Omen — Character Aura
+			// Tooltip: Displays the rotating sigil and embers behind your character while wearing The Sacred Omen.
+		}
+	}
+
 	SakuraVisualConfig: {
 		DisplayName: Эффекты сакуры
 
@@ -257,20 +306,14 @@ Configs: {
 			// Tooltip: ""
 		}
 	}
+}
 
-	WitnessVisualSettings: {
-		// DisplayName: Witness Visual Settings
-
-		Intensity: {
-			// Label: Intensity
-			// Tooltip: ""
-		}
-
-		Deform: {
-			// Label: Deform
-			// Tooltip: ""
-		}
-	}
+Keybinds: {
+	// ToggleSpelunkerVision.DisplayName: Toggle Spelunker Vision (Sacred Omen)
+	// ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
+	// "Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
+	// VeilJudasTwin.DisplayName: Veil Judas Twin
+	// DetonateOccultRings.DisplayName: Detonate Occult Rings
 }
 
 Projectiles: {
@@ -289,11 +332,6 @@ Projectiles: {
 	// LowCalBullet.DisplayName: Low Cal Bullet
 	// CrimsonAvengerSpin.DisplayName: Crimson Avenger Spin
 	// CrimsonAvengerSwing.DisplayName: Crimson Avenger Swing
-	// AbsoluteDeathBurst.DisplayName: Absolute Death Burst
-	WitnessGaze.DisplayName: Взгляд свидетелей
-	// WitnessHoldout.DisplayName: Witness Holdout
-	// WitnessImpact.DisplayName: Witness Impact
-	// WitnessRound.DisplayName: Witness Round
 	// CrescentEndFlash.DisplayName: Crescent End Flash
 	// CrescentImpactSlash.DisplayName: Crescent Impact Slash
 	// SolarRiftDash.DisplayName: Solar Rift Dash
@@ -314,10 +352,18 @@ Projectiles: {
 	// LonginusThrownSpear.DisplayName: Longinus Thrown Spear
 	// LonginusPhantomSpear.DisplayName: Longinus Phantom Spear
 	// LonginusSpatialRift.DisplayName: Longinus Spatial Rift
-	// WitnessRift.DisplayName: Witness Rift
+	// WaterfowlBladeDance.DisplayName: Waterfowl Blade Dance
+	// BlasphemousCyclone.DisplayName: Blasphemous Cyclone
+	// EventHorizonOrbiter.DisplayName: Event Horizon Orbiter
+	// CinderVeilBurstProj.DisplayName: Cinder Veil Burst Proj
+	// XaephMirrorRiftProj.DisplayName: Xaeph Mirror Rift Proj
+	// OccultShockwaveProj.DisplayName: Occult Shockwave Proj
+	// OccultCadenceSlashProj.DisplayName: Occult Cadence Slash Proj
+	// HemorrhagicRuptureProj.DisplayName: Hemorrhagic Rupture Proj
+	// FalseProphetRetributionProj.DisplayName: False Prophet Retribution Proj
+	// FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
+	// VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
 }
-
-// "Keybinds.Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
 
 MonsterAffixes: {
 	// Exploding.PrefixName: Exploding
@@ -343,7 +389,11 @@ MonsterAffixes: {
 	// Voidborn.PrefixName: Voidborn
 }
 
-Witness: {
-	RealityStatus: Реальность · патронов: {0}
-	PaintedStatus: Нарисованный мир · {0} с
+Buffs: {
+	FalseProphetGraceBuff: {
+		// DisplayName: False Prophet Grace Buff
+		// Description: Mods.helluvia01.Buffs.FalseProphetGraceBuff.Description
+	}
 }
+
+// DamageClasses.OccultDamageClass.DisplayName: occult damage

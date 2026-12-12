@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using helluvia01.Content.Graphics;
 using helluvia01.Content.Items.Weapons.Melee;
 using helluvia01.Content.Mechanics;
 using helluvia01.Content.Particles;
@@ -52,18 +53,33 @@ public sealed class LonginusThrownSpear : ModProjectile
         {
             Projectile.rotation = Projectile.velocity.ToRotation();
 
+        
             if (!Main.dedServ)
             {
-                Dust d = Dust.NewDustPerfect(
-                    Projectile.Center + Main.rand.NextVector2Circular(8f, 8f),
-                    DustID.CrimsonTorch,
-                    -Projectile.velocity * 0.15f,
-                    Alpha: 20,
-                    Scale: 1.15f + 0.35f * ChargeStage
-                );
-                d.noGravity = true;
+                int stage = (int)Projectile.ai[0];
+                Vector2 flightDir = Projectile.velocity.SafeNormalize(Vector2.UnitX);
+                Vector2 backVel = -flightDir * Main.rand.NextFloat(2.5f, 7.5f) + Main.rand.NextVector2Circular(1.8f, 1.8f);
+                Vector2 spawnPos = Projectile.Center + Main.rand.NextVector2Circular(12f, 12f);
 
-                Lighting.AddLight(Projectile.Center, new Vector3(1.1f, 0.1f, 0.2f) * (0.6f + 0.3f * ChargeStage));
+                ParticleSystem.Spawn(
+                    ParticlePresets.CrimsonNeedle,
+                    spawnPos,
+                    backVel,
+                    scaleMult: 0.8f + stage * 0.22f,
+                    lifetimeOverride: 18
+                );
+
+                if (stage >= 2 && Main.rand.NextBool(2))
+                {
+                    ParticleSystem.Spawn(
+                        ParticlePresets.AbyssAsh,
+                        spawnPos,
+                        backVel * 0.55f + new Vector2(0f, -1.2f),
+                        scaleMult: 0.85f + stage * 0.2f
+                    );
+                }
+
+            Lighting.AddLight(Projectile.Center, new Vector3(1.1f, 0.1f, 0.2f) * (0.6f + 0.3f * ChargeStage));
             }
             return;
         }
@@ -81,9 +97,30 @@ public sealed class LonginusThrownSpear : ModProjectile
 
         // 1-я стадия — без варпа; 2-я — слабый шлейф (0.28f); 3-я — полный варп (1.0f)
         if (ChargeStage == 2)
-            LonginusCinematicSystem.RequestSpearWarp(Projectile.Center, 0.28f);
+        {
+            ScreenPostProcessSystem.RequestFocusWarp(
+                worldCenter: Projectile.Center,
+                strength: 0.28f,
+                powerScale: 0.15f,
+                maxRadius: 0.34f,
+                chroma: 0f,
+                rise: 0.25f,
+                fall: 0.14f
+            );
+        }
         else if (ChargeStage >= 3)
-            LonginusCinematicSystem.RequestSpaceDistortion(Projectile.Center, 1.0f);
+        {
+            ScreenPostProcessSystem.ConfigureCoreSingularityWarp(threshold: 0.85f, powerScale: 0.65f, maxRadius: 0.167f);
+            ScreenPostProcessSystem.RequestWorldSpaceWarp(
+                worldCenter: Projectile.Center,
+                strength: 1.0f,
+                powerScale: 0.30f,
+                maxRadius: 1.32f,
+                chroma: 0f,
+                rise: 0.48f,
+                fall: 0.035f
+            );
+        }
 
         if (!Main.dedServ)
         {
@@ -112,6 +149,24 @@ public sealed class LonginusThrownSpear : ModProjectile
     {
         if (_impaled)
             return;
+        if (!Main.dedServ)
+        {
+            int stage = (int)Projectile.ai[0];
+            ParticleSystem.SpawnBurst(
+                ParticlePresets.CrimsonNeedle,
+                Projectile.Center,
+                count: 10 + stage * 6,
+                minSpeed: 4f,
+                maxSpeed: 10f + stage * 2f
+            );
+            ParticleSystem.SpawnBurst(
+                ParticlePresets.CrimsonStar,
+                Projectile.Center,
+                count: 3 + stage * 2,
+                minSpeed: 2f,
+                maxSpeed: 6f
+            );
+        }
 
         BeginImpale(Projectile.Center, target.whoAmI, Projectile.Center - target.Center);
     }
@@ -129,6 +184,8 @@ public sealed class LonginusThrownSpear : ModProjectile
     private void BeginImpale(Vector2 anchorPos, int npcIndex, Vector2 npcOffset)
     {
         _impaled = true;
+         if (npcIndex == -1 && ChargeStage >= 2 && !Main.dedServ)
+             ScreenPostProcessSystem.AddScorchCrack(anchorPos, 0.85f + 0.25f * ChargeStage, 260);
         _impaleTimer = 0;
         _impaleAnchorPos = anchorPos;
         _impaledNpcIndex = npcIndex;
@@ -146,6 +203,24 @@ public sealed class LonginusThrownSpear : ModProjectile
 
     public override void OnKill(int timeLeft)
     {
+        if (!Main.dedServ)
+        {
+            int stage = (int)Projectile.ai[0];
+            ParticleSystem.SpawnBurst(
+                ParticlePresets.CrimsonNeedle,
+                Projectile.Center,
+                count: 10 + stage * 6,
+                minSpeed: 4f,
+                maxSpeed: 10f + stage * 2f
+            );
+            ParticleSystem.SpawnBurst(
+                ParticlePresets.CrimsonStar,
+                Projectile.Center,
+                count: 3 + stage * 2,
+                minSpeed: 2f,
+                maxSpeed: 6f
+            );
+        }
         if (!_detonated)
             TriggerCataclysm(_impaled ? _impaleAnchorPos : Projectile.Center);
     }
