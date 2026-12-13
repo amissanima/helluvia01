@@ -20,11 +20,15 @@ public sealed class FamiliarPet : BaseCompanionPet
     private readonly FamiliarMovement movement=new();
     private readonly Queue<ulong> clicks=new();
     private int memeCooldown;
-    private readonly FamiliarDialogue dialogue=new();
+    private readonly FamiliarDialogue dialogue=new(),manulDialogue=new();
+    internal bool IsManul=>Skin.Id==FamiliarSkins.ManulId;
+    internal int EatTicks {get;private set;}
+    internal int GrumbleTicks {get;private set;}
     private int attentionCooldown, lowHealthCooldown, rainCooldown;
     private bool wasWorried, wasRaining;
     internal byte SpeechVariant {get;private set;}
     internal byte LightStrength {get;private set;}=100;
+    internal Color LanternColor {get;private set;}=FamiliarCosmetics.DefaultLantern;
     internal int PetTicks {get;private set;}
     internal int MemeTicks {get;private set;}
     internal int JoyTicks {get;private set;}
@@ -47,7 +51,7 @@ public sealed class FamiliarPet : BaseCompanionPet
         {if(p.owner==Main.myPlayer||!owner.active)p.Kill();return;}
         p.timeLeft=2;state??=new PetStateMachine(p);state.Tick();
         var data=owner.GetModPlayer<FamiliarPlayer>();data.PetIndex=p.whoAmI;
-        if(PetTicks>0)PetTicks--;
+        if(PetTicks>0)PetTicks--;if(EatTicks>0)EatTicks--;if(GrumbleTicks>0)GrumbleTicks--;
         if(MemeTicks>0)
         {
             if(--MemeTicks==0 && Speech==FamiliarSpeech.Meme)SpeechTicks=0;
@@ -58,7 +62,13 @@ public sealed class FamiliarPet : BaseCompanionPet
         if(p.owner==Main.myPlayer)
         {
             var selected=FamiliarSkins.Resolve(data.SkinId);
-            if(Skin!=selected && MemeTicks==0){Skin=selected;p.netUpdate=true;}
+            if(Skin!=selected)
+            {
+                // Stop the old skin's gag and transient visuals before installing a different profile.
+                Skin=selected;MemeTicks=PetTicks=JoyTicks=AlertTicks=SpeechTicks=EatTicks=GrumbleTicks=0;
+                Speech=FamiliarSpeech.None;clicks.Clear();state.Enter(Pose.Idle);p.netUpdate=true;
+                if(IsManul)Say(FamiliarSpeech.ManulGreeting,true);
+            }
             // Keep the existing pet hotkey usable as an alternative to the mouse.
             if(owner.GetModPlayer<CompanionPlayer>().ConsumeScratch() && (Hovered || owner.Distance(p.Center)<FamiliarSettings.InteractionRange))PetClick();
             // Stop the gag when recalled from a distance, disabled or unsafe. The audio callback stops too.
@@ -78,6 +88,7 @@ public sealed class FamiliarPet : BaseCompanionPet
                 if(Task!=brain.Task || CarryType!=brain.CarryType){Task=brain.Task;CarryType=brain.CarryType;p.netUpdate=true;}
                 movement.Step(this,owner,state,brain);
             }
+            if(LanternColor!=data.Care.LanternColor){LanternColor=data.Care.LanternColor;p.netUpdate=true;}
             if(LightStrength!=data.LanternBrightness){LightStrength=(byte)data.LanternBrightness;p.netUpdate=true;}
             if((data.Quiet || data.TalkFrequency==0) && Speech!=FamiliarSpeech.Meme)SpeechTicks=0;
             if(attentionCooldown>0)attentionCooldown--;
@@ -90,13 +101,13 @@ public sealed class FamiliarPet : BaseCompanionPet
             bool raining=Main.raining && owner.ZoneOverworldHeight && !brain.BossActive;
             if(raining && !wasRaining && rainCooldown==0){rainCooldown=3600;Say(FamiliarSpeech.Rain);}
             wasRaining=raining;
-            if(!brain.BossActive && movement.IdleTicks>data.Care.AttentionDelay && movement.IdleTicks<data.Care.IdleSleep && attentionCooldown==0)
-            {attentionCooldown=1800;Say(FamiliarSpeech.NeedAttention);}
-            if(movement.IdleTicks==data.Care.IdleSleep)Say(FamiliarSpeech.Sleep);
+            if(!brain.BossActive && movement.IdleTicks>data.AttentionDelay && movement.IdleTicks<data.IdleSleep && attentionCooldown==0)
+            {attentionCooldown=1800;Say(IsManul?FamiliarSpeech.ManulBored:FamiliarSpeech.NeedAttention);}
+            if(movement.IdleTicks==data.IdleSleep)Say(FamiliarSpeech.Sleep,IsManul);
             if(Main.GameUpdateCount%30==0)p.netUpdate=true;
         }
         p.spriteDirection=state.Facing;
-        if(!Main.dedServ && MemeTicks==0 && Task==FamiliarTask.Light && (p.owner!=Main.myPlayer || data.LightMode))Lighting.AddLight(p.Center,(p.owner==Main.myPlayer && data.Care.LanternTint!=FamiliarLanternTint.Amber?FamiliarCosmetics.Lantern(data.Care.LanternTint).ToVector3()*.92f:new Vector3(.92f,.72f,.39f))*(LightStrength/100f));
+        if(!Main.dedServ && MemeTicks==0 && Task==FamiliarTask.Light && (p.owner!=Main.myPlayer || data.LightMode))Lighting.AddLight(p.Center,(LanternColor.ToVector3()*.92f)*(LightStrength/100f));
     }
     internal void CancelJob()
     {
@@ -111,24 +122,35 @@ public sealed class FamiliarPet : BaseCompanionPet
         // Extra clicks during the gag must not restart its clock or overlap the audio.
         if(MemeTicks>0)return;
         while(clicks.Count>0 && now-clicks.Peek()>FamiliarSettings.ClickWindow)clicks.Dequeue();
+        if(IsManul)
+        {
+            // No meme: rapid scratches trigger a short ordinary grumble, without cancelling jobs.
+            if(GrumbleTicks>0)return;
+            clicks.Enqueue(now);data.PetBond();
+            if(clicks.Count>=4){clicks.Clear();GrumbleTicks=48;PetTicks=0;Say(FamiliarSpeech.Grumble,true);}
+            else {PetTicks=FamiliarSettings.PetDuration;Say(FamiliarSpeech.Pet);}
+            Projectile.netUpdate=true;return;
+        }
         if(data.MemeEnabled && memeCooldown==0)clicks.Enqueue(now);else clicks.Clear();
         if(data.MemeEnabled && memeCooldown==0 && clicks.Count>=FamiliarSettings.ClickThreshold)
         {
             MemeTicks=FamiliarSettings.MemeDuration;memeCooldown=FamiliarSettings.MemeCooldown;
             PetTicks=0;JoyTicks=0;AlertTicks=0;clicks.Clear();data.Work.Cancel();
             data.SortingRequested=false;data.SortAnchor=null;brain.CancelJob();Task=FamiliarTask.Follow;CarryType=0;
-            Say(FamiliarSpeech.Meme,true);FamiliarMeme.Play(this);Projectile.netUpdate=true;return;
+            Speech=FamiliarSpeech.None;SpeechTicks=0;FamiliarMeme.Play(this);Projectile.netUpdate=true;return;
         }
         PetTicks=FamiliarSettings.PetDuration;data.PetBond();Say(FamiliarSpeech.Pet);
         Projectile.netUpdate=true;
     }
+    internal void Eat(){if(IsManul)EatTicks=90;}
     internal void Warn(){AlertTicks=Math.Max(AlertTicks,60);Projectile.netUpdate=true;}
     internal void Joy(){JoyTicks=45;Projectile.netUpdate=true;}
     internal void Say(FamiliarSpeech speech,bool force=false)
     {
         var data=Main.player[Projectile.owner].GetModPlayer<FamiliarPlayer>();
         if(!force && MemeTicks>0)return;
-        if(!dialogue.TryChoose(speech,data,brain.BossActive,force,out byte variant))return;
+        bool manul=IsManul;
+        if(!(manul?manulDialogue:dialogue).TryChoose(speech,data,brain.BossActive,force,manul,out byte variant))return;
         Speech=speech;SpeechVariant=variant;
         SpeechTicks=speech==FamiliarSpeech.Meme?FamiliarSettings.MemeDuration:150;
         Projectile.netUpdate=true;
@@ -136,7 +158,7 @@ public sealed class FamiliarPet : BaseCompanionPet
     public override void SendExtraAI(BinaryWriter writer)
     {
         writer.Write((ushort)PetTicks);writer.Write((ushort)MemeTicks);writer.Write((ushort)JoyTicks);writer.Write((ushort)AlertTicks);
-        writer.Write((byte)Speech);writer.Write((ushort)SpeechTicks);writer.Write((byte)Task);writer.Write(CarryType);writer.Write(SpeechVariant);writer.Write(LightStrength);writer.Write(FamiliarSkins.Index(Skin));
+        writer.Write((byte)Speech);writer.Write((ushort)SpeechTicks);writer.Write((byte)Task);writer.Write(CarryType);writer.Write(SpeechVariant);writer.Write(LightStrength);writer.Write(FamiliarSkins.Index(Skin));writer.Write(LanternColor.R);writer.Write(LanternColor.G);writer.Write(LanternColor.B);
     }
     public override void ReceiveExtraAI(BinaryReader reader)
     {
@@ -147,7 +169,8 @@ public sealed class FamiliarPet : BaseCompanionPet
         Task=(FamiliarTask)reader.ReadByte();CarryType=reader.ReadInt32();
         SpeechVariant=(byte)Math.Min((int)reader.ReadByte(),FamiliarDialogue.VariantCount-1);
         LightStrength=(byte)Math.Min((int)reader.ReadByte(),100);
-        Skin=FamiliarSkins.At(reader.ReadByte());
+        Skin=FamiliarSkins.At(reader.ReadByte());if(IsManul){MemeTicks=0;if(Speech==FamiliarSpeech.Meme)SpeechTicks=0;}
+        LanternColor=new Color((int)reader.ReadByte(),(int)reader.ReadByte(),(int)reader.ReadByte());
         if(!Enum.IsDefined(typeof(FamiliarSpeech),Speech))Speech=FamiliarSpeech.None;
         if(!Enum.IsDefined(typeof(FamiliarTask),Task))Task=FamiliarTask.Follow;
         if(CarryType<0 || CarryType>=ItemLoader.ItemCount)CarryType=0;

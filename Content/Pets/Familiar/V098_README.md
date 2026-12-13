@@ -1,0 +1,8 @@
+# v0.9.8 — манульчик и дневник
+Install on top of v0.9.7. Build + Reload.
+
+- Main journal: bottom-right grip replaces +/- and percentage buttons. Hold LMB and drag, 70–160% saved zoom (smaller effective fit if screen requires); top-left stays in place unless screen edge forces it inward. Test with combat log visible, at small resolution, and after reopening. Existing settings center button still works.
+- Manul: first signature lines on summon, first hurt, four rapid pets, falling asleep, waking, sorting start, idle boredom and base return. They share the existing cooldown, mute and profanity filters. Base is within the existing radius of a familiar chest or within 30 tiles of the marked resting spot, after at least 16 seconds away (sampled every 2 seconds); must have been visited in this session. This is not arbitrary house recognition. No meme added.
+- Flight: full-size balloon and two animated cords; new legs and tail. Swim has dedicated strokes and trailing bubbles; existing movement now uses the swim profile when appropriate. Walk/run/jump/landing/sleep/rest/stretch/investigate/groom/eat sheets revised, idle source retained. Glasses and scarf align to facial landmarks in wardrobe and animation; inspect both mirrored directions.
+- Existing inventory, save format, keys, combat logs, Munchkin art, OIIA sound and seal untouched. No new keybinds. Profanity switch remains available; no Workshop approval claimed.
+- Verification: atlas dimensions, alpha, frame bounds, cosmetic sheet alignment dimensions, localization key parity, model tests for speech filter and resize, C# delimiter balance; no Terraria compiler or runtime available. Test artwork in-game; the animated preview is an atlas-based mockup, not gameplay footage.

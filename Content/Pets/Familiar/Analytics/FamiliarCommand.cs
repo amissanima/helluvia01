@@ -23,7 +23,7 @@ public sealed class FamiliarCommand : ModCommand
             case "name":
                 if(args.Length>1 && !data.Care.SetName(string.Join(" ",args,1,args.Length-1)))
                 {caller.Reply(FamiliarText.Get("NameInvalid"),Color.Salmon);break;}
-                caller.Reply(FamiliarText.Get("PetName",data.Care.DisplayName),Color.Wheat);break;
+                caller.Reply(FamiliarText.Get("PetName",data.DisplayName),Color.Wheat);break;
             case "work":
                 string action=args.Length>1?args[1].ToLowerInvariant():"";
                 switch(action)
@@ -81,7 +81,7 @@ public sealed class FamiliarCommand : ModCommand
             case "follow":data.SetMode(FamiliarTask.Follow);break;
             case "keys":
                 if(args.Length>1 && args[1].ToLowerInvariant()=="reset")
-                    caller.Reply(FamiliarPlayer.RestoreShortcutDefaults()?"Familiar: O / L / K":"Familiar: no input profile",Color.Wheat);
+                    caller.Reply(FamiliarPlayer.RestoreShortcutDefaults()?"Familiar: O / L / K / J":"Familiar: no input profile",Color.Wheat);
                 caller.Reply(FamiliarPlayer.KeySummary(),Color.Wheat);
                 caller.Reply(data.ShortcutDiagnostics(),Color.Wheat);
                 if(FamiliarPlayer.KeyConflict())caller.Reply(FamiliarText.Get("KeyConflict"),Color.Salmon);

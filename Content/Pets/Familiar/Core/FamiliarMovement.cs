@@ -12,6 +12,8 @@ internal sealed class FamiliarMovement
     public int IdleTicks=>idle;
     public int StretchTicks {get;private set;}
     private bool slept;
+    private static bool WaterAt(Vector2 position,int width,int height)=>Collision.WetCollision(position,width,height) && !Collision.LavaCollision(position,width,height);
+    internal static bool InWater(Projectile p)=>WaterAt(p.position,p.width,p.height);
     public void Step(FamiliarPet pet,Player owner,PetStateMachine state,FamiliarBrain brain)
     {
         Projectile p=pet.Projectile;PetProfile profile=pet.Profile;
@@ -19,7 +21,7 @@ internal sealed class FamiliarMovement
         var data=owner.GetModPlayer<FamiliarPlayer>();
         if(StretchTicks>0)StretchTicks--;
         if(state.State==Pose.Sleep)slept=true;
-        else if(slept){slept=false;if(data.Care.Habits&&!data.Quiet&&!brain.BossActive&&(brain.Task is FamiliarTask.Follow or FamiliarTask.Rest)){StretchTicks=25;pet.Say(FamiliarSpeech.Stretch);}}
+        else if(slept){slept=false;if(data.Care.Habits&&!data.Quiet&&!brain.BossActive&&(brain.Task is FamiliarTask.Follow or FamiliarTask.Rest)){StretchTicks=25;pet.Say(pet.IsManul?FamiliarSpeech.ManulWake:FamiliarSpeech.Stretch,pet.IsManul);}}
         if(Math.Abs(owner.velocity.X)>.5f)direction=Math.Sign(owner.velocity.X);
         var context=new PetContext(p,owner,profile,direction);
         bool grounded=p.velocity.Y>=0 && PetContext.Supported(p);
@@ -37,6 +39,23 @@ internal sealed class FamiliarMovement
         bool rest=brain.Task==FamiliarTask.Rest;
         bool wait=brain.Task==FamiliarTask.Wait || rest;
         Vector2 target=job||wait?brain.Target:owner.Center+new Vector2(-direction*follow.Trail,-12);
+        bool followSwimmer=pet.IsManul && !job && !wait && owner.wet && !owner.lavaWet;
+        if(followSwimmer)
+        {
+            // Pick a submerged follow point rather than the usual point above the player.
+            target=owner.Center-new Vector2(direction*follow.Trail,0);
+            if(!WaterAt(target-p.Size/2,p.width,p.height))target=owner.Center-new Vector2(direction*follow.Trail*.5f,0);
+            if(!WaterAt(target-p.Size/2,p.width,p.height))target=owner.Center;
+        }
+        // ignoreWater deliberately keeps vanilla drag disabled, so use actual liquid geometry.
+        // Swimming takes precedence over EVERY flight/job pose (including investigate and wait).
+        if(pet.IsManul && InWater(p))
+        {
+            p.tileCollide=false;idle=0;stuck=0;airborne=0;state.Enter(Pose.Swim);
+            FluidMovement.Steer(p,target,profile.Swim);
+            FaceTarget(state,p,target.X-p.Center.X);return;
+        }
+        if(pet.IsManul && state.State==Pose.Swim)state.Enter(Pose.Fly);
         // An airborne wait point must remain airborne. Landing logic previously
         // let the pet fall, then fly back up, producing a repeated bounce.
         // The marked rest site is a grounded center. Switch back to gravity on arrival.
@@ -48,7 +67,7 @@ internal sealed class FamiliarMovement
             FluidMovement.Steer(p,target,profile.Flight);
             FaceTarget(state,p,target.X-p.Center.X);return;
         }
-        if(job || p.lavaWet || p.wet || dist>follow.FlightDistance || stuck>45 || (!onGround && ++airborne>45))
+        if(job || followSwimmer || p.lavaWet || p.wet || dist>follow.FlightDistance || stuck>45 || (!onGround && ++airborne>45))
         {
             p.tileCollide=false;idle=0;stuck=0;
             state.Enter((brain.Task==FamiliarTask.Investigate || brain.Task==FamiliarTask.Work) && p.Distance(target)<22 && context.Free(p.Center)
@@ -57,8 +76,8 @@ internal sealed class FamiliarMovement
             FaceTarget(state,p,target.X-p.Center.X);return;
         }
         if(onGround)airborne=0;
-        if(state.State==Pose.Fly && wait){state.Enter(Pose.Idle);p.tileCollide=true;}
-        if(state.State==Pose.Fly)
+        if((state.State==Pose.Fly || state.State==Pose.Swim) && wait){state.Enter(Pose.Idle);p.tileCollide=true;}
+        if(state.State==Pose.Fly || state.State==Pose.Swim)
         {
             p.tileCollide=false;
             Vector2 surface;
@@ -74,12 +93,19 @@ internal sealed class FamiliarMovement
         float dx=(wait?target.X:context.GroundX)-p.Center.X;
         bool followNeeded=!wait && Math.Abs(dx)>follow.DeadZone && context.NeedsGroundHop;
         p.velocity.Y=Math.Min(motion.MaxFall,p.velocity.Y+motion.Gravity);
+        if(pet.IsManul && grounded && !brain.BossActive && !context.Moving && !followNeeded)
+        {
+            if(pet.EatTicks>0){p.velocity.X*=.7f;idle=0;state.Enter(FamiliarPose.Eat);return;}
+            if(pet.GrumbleTicks>0){p.velocity.X*=.7f;idle=0;state.Enter(FamiliarPose.Grumble);return;}
+        }
         if(pet.PetTicks>0 && grounded && !brain.BossActive && !context.Moving && !followNeeded)
         {p.velocity.X*=.7f;idle=0;state.Enter(Pose.Petted);return;}
         if(pet.JoyTicks>0 && grounded && !context.Moving && !followNeeded)
         {p.velocity.X*=.7f;idle=0;state.Enter(FamiliarPose.Joy);return;}
         if(pet.AlertTicks>0 && grounded && !followNeeded)
         {p.velocity.X*=.7f;idle=0;state.Enter(FamiliarPose.Alert);return;}
+        if(pet.IsManul && StretchTicks>0 && grounded && !brain.BossActive && !context.Moving && !followNeeded)
+        {p.velocity.X*=.7f;state.Enter(FamiliarPose.Stretch);return;}
         if(!grounded)
         {
             if(state.State!=Pose.Hop)state.Enter(Pose.Hop);
@@ -117,14 +143,16 @@ internal sealed class FamiliarMovement
             {FaceTarget(state,p,hook.Center.X-p.Center.X);if(idle%180==1)pet.Say(FamiliarSpeech.Fishing);state.Enter(FamiliarPose.Sit);return;}
         }
         else bobberIndex=-1;
-        if(data.Care.Habits&&!data.Quiet&&data.Care.Temperament!=FamiliarTemperament.Gentle&&!brain.BossActive&&!wait&&idle>60&&idle<300&&idle%90==0)
+        if(!pet.IsManul&&data.Care.Habits&&!data.Quiet&&data.Care.Temperament!=FamiliarTemperament.Gentle&&!brain.BossActive&&!wait&&idle>60&&idle<300&&idle%90==0)
         {
             foreach(var npc in Main.ActiveNPCs)
                 if(npc.type==Terraria.ID.NPCID.Butterfly && npc.Distance(p.Center)<120 && Collision.CanHitLine(p.Center,1,1,npc.Center,1,1))
                 {FaceTarget(state,p,npc.Center.X-p.Center.X);pet.Say(FamiliarSpeech.Butterfly);break;}
         }
-        if(idle>=data.Care.IdleSleep)state.Enter(Pose.Sleep);
-        else if(idle>=FamiliarSettings.IdleSit || wait)state.Enter(FamiliarPose.Sit);
+        if(idle>=data.IdleSleep)state.Enter(Pose.Sleep);
+        else if(pet.IsManul && data.Care.Habits && !data.Quiet && !brain.BossActive && idle>=310 && idle<350)state.Enter(FamiliarPose.Groom);
+        else if(pet.IsManul && (idle>=360 || (idle>=160 && data.Care.Habits && owner.HasBuff(Terraria.ID.BuffID.Campfire))))state.Enter(FamiliarPose.Rest);
+        else if(idle>=(pet.IsManul?90:FamiliarSettings.IdleSit) || wait)state.Enter(FamiliarPose.Sit);
         else state.Enter(Pose.Idle);
     }
     private static void FaceTarget(PetStateMachine state,Projectile p,float dx)

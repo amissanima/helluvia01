@@ -1,0 +1,7 @@
+# v0.9.11 — treats and bond
+Install over v0.9.10. Build + Reload. Single-player item handling only.
+- Fish and meat bites unlock the same 10 additional slots for 15 minutes of active, living-player single-player game updates (54,000 ticks). No stacking or early refresh. Ordinary food does not extend the bag. Previous satiety collection boost removed.
+- All 25 slots are permanently serialized in the existing bag list. Expired extra slots are withdraw-only; automatic depositing can also empty them. Manual insertion, swapping, auto-collection and ground-loot delivery cannot fill expired slots. Do not downgrade to older builds while bonus slots contain items (old loaders read only 15).
+- Bond maximum 10,000, trusted reaction at 1,000. Existing points kept unchanged. +1 for petting at most once per 30 seconds, cooldown saved across sessions. Food gives +5/+8, bites +10/+14. No hunger penalties or new progression perks.
+- Test: feed each treat, inspect 25 slots and timer, fill slot 25, save/reload, wait for expiry, attempt manual insertion/swapping, auto-filter and ground-loot delivery with base slots full; withdraw from slot 25 or use auto-deposit; save/reload while expired. Test 30-second cooldown across world reload, and existing 15-slot character migration. Confirm no changes to hotkeys, skin, RGB or speech.
+- Static checks only, no tModLoader build or in-game test in this environment.

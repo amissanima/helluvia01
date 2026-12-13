@@ -123,6 +123,10 @@ public sealed class CovenantWitchRitual : ModProjectile
                 _impact = target.Center;
         }
         if (Authority && !_resolved && _age >= WitchOccultProfile.CastWindup) Resolve();
+        if (!Main.dedServ && Kind != RitualKind.Cancelled && TargetIndex >= 0 &&
+            GetNpc(CasterIndex)?.ModNPC is CovenantWitchNPC witch)
+            witch.ShowRitualPose(_age, _resolved, _impact.X);
+
         if (_resolved && !_playedImpact && !Main.dedServ && Kind != RitualKind.Cancelled)
         {
             _playedImpact = true;

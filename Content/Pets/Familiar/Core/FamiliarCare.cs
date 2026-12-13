@@ -1,8 +1,10 @@
 using System;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
 using Terraria.ModLoader.IO;
+using Terraria.ModLoader;
 
 namespace helluvia01.Content.Pets.Familiar;
 
@@ -17,7 +19,7 @@ internal sealed class FamiliarCare
     public int Autonomy=60;
     public bool Habits=true;
     public FamiliarAccessory Accessory;
-    public FamiliarLanternTint LanternTint;
+    public Color LanternColor=FamiliarCosmetics.DefaultLantern;
     public Item Favorite=new();
     public FamiliarLootMode LootMode;
     public bool DeliverToPlayer;
@@ -33,17 +35,19 @@ internal sealed class FamiliarCare
         if(value.Length==0 || value.Length>24 || value.Any(c=>char.IsControl(c)||c=='['||c==']'))return false;
         Name=value;return true;
     }
-    public static bool IsFood(Item item)=>!item.IsAir && !item.favorited && item.consumable && item.type>=0 && item.type<ItemID.Sets.IsFood.Length && ItemID.Sets.IsFood[item.type];
-    public bool Likes(Item item)=>IsFood(item) && (!Favorite.IsAir?Favorite.type==item.type:item.type==ItemID.CookedFish);
+    public static bool IsTreat(Item item)=>item.type==ModContent.ItemType<FamiliarFishTreat>() || item.type==ModContent.ItemType<FamiliarMeatTreat>();
+    public static bool IsFood(Item item)=>!item.IsAir && !item.favorited && item.consumable && (IsTreat(item) || item.type>=0 && item.type<ItemID.Sets.IsFood.Length && ItemID.Sets.IsFood[item.type]);
+    public static int DefaultTreat(bool manul)=>manul?ModContent.ItemType<FamiliarMeatTreat>():ModContent.ItemType<FamiliarFishTreat>();
+    public bool Likes(Item item,bool manul)=>IsFood(item) && (!Favorite.IsAir?Favorite.type==item.type:item.type==DefaultTreat(manul) || item.type==(manul?ItemID.Bacon:ItemID.CookedFish));
     public bool SetFavorite(Item item)
     {
         if(!IsFood(item))return false;
         Favorite=item.Clone();Favorite.stack=1;Favorite.favorited=false;return true;
     }
-    public string Mood(FamiliarPlayer data)=>FamiliarText.Get(data.FedTicks>32400?"MoodHappy":data.Bond>=100?"MoodTrusted":data.FedTicks==0?"MoodSnack":"MoodCalm");
+    public string Mood(FamiliarPlayer data)=>FamiliarText.Get(data.IsManul?(data.FedTicks>32400?"ManulMoodHappy":data.Bond>=FamiliarSettings.BondTrust?"ManulMoodTrusted":data.FedTicks==0?"ManulMoodSnack":"ManulMoodCalm"):(data.FedTicks>32400?"MoodHappy":data.Bond>=FamiliarSettings.BondTrust?"MoodTrusted":data.FedTicks==0?"MoodSnack":"MoodCalm"));
     public void Save(TagCompound tag)
     {
-        tag["familiarCareV1"]=new TagCompound{{"name",Name},{"temperament",(int)Temperament},{"autonomy",Autonomy},{"favorite",ItemIO.Save(Favorite)},{"loot",(int)LootMode},{"deliver",DeliverToPlayer},{"cargo",ItemIO.Save(Cargo)},{"habits",Habits},{"accessory",(int)Accessory},{"lanternTint",(int)LanternTint}};
+        tag["familiarCareV1"]=new TagCompound{{"name",Name},{"temperament",(int)Temperament},{"autonomy",Autonomy},{"favorite",ItemIO.Save(Favorite)},{"loot",(int)LootMode},{"deliver",DeliverToPlayer},{"cargo",ItemIO.Save(Cargo)},{"habits",Habits},{"accessory",(int)Accessory},{"lanternR",(int)LanternColor.R},{"lanternG",(int)LanternColor.G},{"lanternB",(int)LanternColor.B}};
     }
     public void Load(TagCompound tag)
     {
@@ -52,7 +56,9 @@ internal sealed class FamiliarCare
         SetName(t.GetString("name"));Temperament=(FamiliarTemperament)Math.Clamp(t.GetInt("temperament"),0,2);
         Autonomy=t.ContainsKey("autonomy")?Math.Clamp(t.GetInt("autonomy"),0,100):60;
         Habits=!t.ContainsKey("habits")||t.GetBool("habits");
-        Accessory=(FamiliarAccessory)Math.Clamp(t.GetInt("accessory"),0,3);LanternTint=(FamiliarLanternTint)Math.Clamp(t.GetInt("lanternTint"),0,2);
+        Accessory=(FamiliarAccessory)Math.Clamp(t.GetInt("accessory"),0,3);LanternColor=t.ContainsKey("lanternR") && t.ContainsKey("lanternG") && t.ContainsKey("lanternB")
+            ? new Color(Math.Clamp(t.GetInt("lanternR"),0,255),Math.Clamp(t.GetInt("lanternG"),0,255),Math.Clamp(t.GetInt("lanternB"),0,255))
+            : FamiliarCosmetics.LegacyLantern(t.GetInt("lanternTint"));
         LootMode=(FamiliarLootMode)Math.Clamp(t.GetInt("loot"),0,5);DeliverToPlayer=t.GetBool("deliver");
         if(t.ContainsKey("favorite"))Favorite=ItemIO.Load(t.GetCompound("favorite"))??new Item();
         if(t.ContainsKey("cargo"))Cargo=ItemIO.Load(t.GetCompound("cargo"))??new Item();

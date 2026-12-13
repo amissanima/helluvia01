@@ -74,6 +74,7 @@ internal sealed class FamiliarBrain
             if(Task!=FamiliarTask.Sort || destination!=data.SortAnchor.Value)
             {
                 destination=data.SortAnchor.Value; Set(FamiliarTask.Sort); age=0; CarryType=0;
+                if(pet.IsManul)pet.Say(FamiliarSpeech.ManulSorting,true);
             }
             int id=FamiliarStorage.At(destination);
             if(id<0 || owner.Distance(FamiliarStorage.Center(id))>FamiliarSettings.WorkRange || ++age>FamiliarSettings.TaskTimeout ||

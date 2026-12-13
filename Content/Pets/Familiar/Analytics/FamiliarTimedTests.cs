@@ -16,6 +16,7 @@ internal sealed record FamiliarTestResult(string Weapon,string Target,int Target
 // reach the existing player hit hook. Conditions are displayed alongside results.
 internal sealed class FamiliarTimedTests
 {
+    internal Action<string> Log;
     public FamiliarTestResult Latest {get;private set;}
     public FamiliarTestResult Previous {get;private set;}
     public bool Active {get;private set;}
@@ -35,7 +36,7 @@ internal sealed class FamiliarTimedTests
         seconds=duration;end=Main.GameUpdateCount+(ulong)(duration*60);
         var held=player.HeldItem;weapon=held.IsAir?FamiliarText.Get("EmptyHand"):held.AffixName();
         weaponType=held.type;weaponPrefix=held.prefix;target="";defense=0;mixed=false;
-        damage=taken=0;hits=crits=0;targets.Clear();sources.Clear();build=FamiliarBuildSnapshot.Capture(player);buildChanged=false;nextSnapshot=Main.GameUpdateCount+30;Active=true;return true;
+        damage=taken=0;hits=crits=0;targets.Clear();sources.Clear();build=FamiliarBuildSnapshot.Capture(player);buildChanged=false;nextSnapshot=Main.GameUpdateCount+30;Active=true;Log?.Invoke(FamiliarText.Get("TestStarted",duration));return true;
     }
     private void CheckWeapon(Player player)
     {if(player.HeldItem.type!=weaponType || player.HeldItem.prefix!=weaponPrefix)mixed=true;}
@@ -46,7 +47,7 @@ internal sealed class FamiliarTimedTests
         CheckWeapon(player);buildChanged|=FamiliarBuildSnapshot.Capture(player)!=build;
         Active=false;Previous=Latest;
         Latest=new FamiliarTestResult(weapon,target,defense,targets.Count,mixed,seconds,damage,taken,hits,crits,build,buildChanged,sources.Top(6));
-        return true;
+        Log?.Invoke(Latest.Summary);return true;
     }
     public void Hit(Player player,NPC npc,int amount,bool crit)
     {
@@ -58,7 +59,7 @@ internal sealed class FamiliarTimedTests
     public void Source(FamiliarDamageSource source,int amount){if(Active && Main.GameUpdateCount<end)sources.Add(source,amount);}
     public string Conditions()=>Latest==null||Previous==null?"":FamiliarText.Get(Latest.Build!=Previous.Build||Latest.BuildChanged||Previous.BuildChanged||Latest.Target!=Previous.Target||Latest.TargetDefense!=Previous.TargetDefense||Latest.TargetTypes!=Previous.TargetTypes||Latest.Seconds!=Previous.Seconds||Latest.MixedWeapon||Previous.MixedWeapon?"ConditionsDiffer":"ConditionsSimilar");
     public void Hurt(int amount){if(Active && Main.GameUpdateCount<end)taken+=amount;}
-    public bool Cancel(){bool was=Active;Active=false;return was;}
+    public bool Cancel(){bool was=Active;Active=false;if(was)Log?.Invoke(FamiliarText.Get("TestCancelled"));return was;}
     public void Clear(){Cancel();Latest=Previous=null;targets.Clear();}
     public string Comparison()
     {

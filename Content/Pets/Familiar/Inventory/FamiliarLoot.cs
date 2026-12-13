@@ -35,7 +35,7 @@ internal sealed class FamiliarLoot
     }
     private static bool Reachable(Item i,FamiliarPlayer data)=>Vector2.DistanceSquared(i.Center,data.Player.Center)<=Radius*Radius && Collision.CanHitLine(data.Player.position,data.Player.width,data.Player.height,i.position,i.width,i.height);
     private static bool ToPlayer(Item item,FamiliarPlayer data)=>data.Care.DeliverToPlayer && !FamiliarInventory.Matches(item,data.Filters);
-    private static bool Space(Item item,FamiliarPlayer data)=>FamiliarInventory.CanFit(item,data.Bag,true) || (ToPlayer(item,data)&&FamiliarInventory.CanFit(item,data.Player.inventory,true,10,50,true));
+    private static bool Space(Item item,FamiliarPlayer data)=>FamiliarInventory.CanFit(item,data.Bag,true,end:data.BagCapacity) || (ToPlayer(item,data)&&FamiliarInventory.CanFit(item,data.Player.inventory,true,10,50,true));
     public bool CanDeliver(FamiliarPlayer data)=>!data.Care.Cargo.IsAir && Space(data.Care.Cargo,data);
     public bool Find(FamiliarPlayer data,out Vector2 target)
     {
@@ -75,7 +75,7 @@ internal sealed class FamiliarLoot
         if(!Allowed(data)||data.Care.Cargo.IsAir)return 0;
         int moved=0;
         if(ToPlayer(data.Care.Cargo,data))moved+=FamiliarInventory.Transfer(ref data.Care.Cargo,data.Player.inventory,true,10,50,true);
-        if(!data.Care.Cargo.IsAir)moved+=FamiliarInventory.Transfer(ref data.Care.Cargo,data.Bag);
+        if(!data.Care.Cargo.IsAir)moved+=FamiliarInventory.Transfer(ref data.Care.Cargo,data.Bag,end:data.BagCapacity);
         if(moved>0)Recipe.FindRecipes();return moved;
     }
 }

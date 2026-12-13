@@ -17,7 +17,7 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.NPCs.Town;
 
 [AutoloadHead]
-public sealed class CovenantWitchNPC : ModNPC
+public sealed partial class CovenantWitchNPC : ModNPC
 {
     private enum DialogueTopic : byte
     {
@@ -28,17 +28,13 @@ public sealed class CovenantWitchNPC : ModNPC
 
     private DialogueTopic _topic = DialogueTopic.Greeting;
 
-    /// <summary>
-    /// Временный фоллбэк на Дриаду до добавления кастомного листа анимации CovenantWitchNPC.png
-    /// и иконки головы CovenantWitchNPC_Head.png.
-    /// </summary>
     public override string Texture => "helluvia01/Content/Assets/NPCs/CovenantWitchNPC";
     public override string HeadTexture => "helluvia01/Content/Assets/NPCs/CovenantWitchNPC_Head";
 
     public override void SetStaticDefaults()
     {
-        Main.npcFrameCount[Type] = 23;
-        NPCID.Sets.ExtraFramesCount[Type] = 9;
+        Main.npcFrameCount[Type] = FrameCount;
+        NPCID.Sets.ExtraFramesCount[Type] = FrameCount - WalkEnd;
         NPCID.Sets.AttackFrameCount[Type] = 4;
         NPCID.Sets.NPCFramingGroup[Type] = NPCID.Sets.NPCFramingGroup[NPCID.Mechanic];
         NPCID.Sets.DangerDetectRange[Type] = 650;
@@ -81,88 +77,6 @@ public sealed class CovenantWitchNPC : ModNPC
         AnimationType = NPCID.Mechanic;
     }
 
-    // BEGIN WITCH WALK V2
-    private const int WitchWalkFirst = 2;
-    private const int WitchWalkCount = 12;
-    private const float WitchWalkPixelsPerFrame = 5f;
-    private float _witchWalkPhase;
-    private bool _witchWasWalking;
-    private bool _witchFrameHookLogged;
-    private bool _witchCycleLogged;
-    private int _witchWalkTransitions;
-    private int _witchPreviousWalkFrame = -1;
-    private Vector2 _witchPreviousPosition;
-    private bool _witchHasPreviousPosition;
-
-    public override void FindFrame(int frameHeight)
-    {
-        if (Main.dedServ || frameHeight <= 0)
-            return;
-
-        // NPCLoader already calls VanillaFindFrame using AnimationType.
-        // Keep its social/attack/sitting frames; own only idle, jump and walk.
-        if (!_witchFrameHookLogged)
-        {
-            _witchFrameHookLogged = true;
-            Mod.Logger.Info($"[WitchAnimV2] frameHeight={frameHeight}, frames={Main.npcFrameCount[Type]}, animationType={AnimationType}");
-        }
-
-        Vector2 delta = _witchHasPreviousPosition ? NPC.position - _witchPreviousPosition : Vector2.Zero;
-        _witchPreviousPosition = NPC.position;
-        _witchHasPreviousPosition = true;
-
-        // Ignore position discontinuities from town teleportation/network snaps.
-        bool smallDelta = System.MathF.Abs(delta.X) <= 8f && System.MathF.Abs(delta.Y) <= 8f;
-        float vx = System.MathF.Abs(NPC.velocity.X);
-        if (smallDelta)
-            vx = System.MathF.Max(vx, System.MathF.Abs(delta.X));
-
-        bool grounded = NPC.collideY || System.MathF.Abs(NPC.velocity.Y) <= 0.05f ||
-            (smallDelta && System.MathF.Abs(delta.Y) <= 0.15f && NPC.velocity.Y >= 0f && NPC.velocity.Y <= 0.45f);
-        bool locomotion = NPC.ai[0] == 0f || NPC.ai[0] == 1f || NPC.ai[0] == 8f;
-        int frame = System.Math.Clamp(NPC.frame.Y / frameHeight, 0, 22);
-
-        if (locomotion && grounded && vx > 0.08f)
-        {
-            if (!_witchWasWalking)
-                _witchWalkPhase = 0f;
-            else
-                _witchWalkPhase = (_witchWalkPhase + System.Math.Clamp(vx, 0.25f, 4f) / WitchWalkPixelsPerFrame) % WitchWalkCount;
-
-            frame = WitchWalkFirst + (int)_witchWalkPhase;
-            _witchWasWalking = true;
-            if (NPC.direction != 0)
-                NPC.spriteDirection = NPC.direction;
-
-            if (frame != _witchPreviousWalkFrame)
-            {
-                _witchPreviousWalkFrame = frame;
-                _witchWalkTransitions++;
-                if (!_witchCycleLogged && _witchWalkTransitions >= WitchWalkCount)
-                {
-                    _witchCycleLogged = true;
-                    Mod.Logger.Info($"[WitchAnimV2] walk frames advanced { _witchWalkTransitions } times; frame={frame}, vx={vx:F2}, ai={NPC.ai[0]}");
-                }
-            }
-        }
-        else
-        {
-            _witchWasWalking = false;
-            _witchWalkPhase = 0f;
-            _witchPreviousWalkFrame = -1;
-            if (locomotion)
-            {
-                frame = grounded ? 0 : 1;
-                if (NPC.direction != 0)
-                    NPC.spriteDirection = NPC.direction;
-            }
-        }
-
-        NPC.frame.X = 0;
-        NPC.frame.Y = frame * frameHeight;
-        NPC.frame.Height = frameHeight;
-    }
-    // END WITCH WALK V2
 
     public override void SetBestiary(BestiaryDatabase database, BestiaryEntry bestiaryEntry)
     {
@@ -204,6 +118,7 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override string GetChat()
     {
+        _gestureStart = Main.GameUpdateCount;
         _topic = DialogueTopic.Greeting;
         int helluviaCount = Main.LocalPlayer.CountItem(ModContent.ItemType<HelluviaSigilItem>());
 
@@ -229,6 +144,7 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override void OnChatButtonClicked(bool firstButton, ref string shopName)
     {
+        _gestureStart = Main.GameUpdateCount;
         if (firstButton)
         {
             Main.npcChatText = string.Empty;
