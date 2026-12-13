@@ -7,6 +7,7 @@ using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Mechanics.Tower.Archetypes;
 using helluvia01.Content.Mechanics.Tower.Loot;
 using helluvia01.Content.Mechanics.Tower.Profiles;
+using helluvia01.Content.Mechanics.Tower.Rendering;
 using helluvia01.Content.Mechanics.Tower.Sanctum;
 using helluvia01.Content.Mechanics.Tower.Subworlds;
 using helluvia01.Content.Particles;
@@ -15,6 +16,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SubworldLibrary;
 using Terraria;
+using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -24,39 +26,61 @@ namespace helluvia01.Content.Mechanics.Tower.Runtime;
 
 public sealed class TowerRunSystem : ModSystem
 {
-    public const int HubHeightTiles = 22;
+    public const int HubHeightTiles = 28;
 
-    // --- Основные настраиваемые параметры башни ---
     public static string ActiveDifficultyId { get; set; } = "Standard";
     public static int CurrentFloorIndex { get; private set; } = 1;
     public static int PendingSubworldFloor { get; private set; } = 1;
     public static int RemainingFloorTicks { get; private set; }
     public static int MaxFloorTicks { get; private set; }
     public static int CurrentWave { get; private set; }
+    public static int TotalWavesOnFloor { get; private set; }
+    public static int AliveEnemiesCount { get; private set; }
     public static bool IsFloorCleared { get; private set; }
     public static bool IsRunActive { get; private set; }
 
-    /// Прямоугольник монолитной башни в основном мире (100% сплошной блок без комнат).
     public static Rectangle TowerMonumentBounds { get; private set; }
+    public static Point SpireSummitTile { get; private set; }
+    public static Point[] CrystalAnchorTiles { get; private set; } = Array.Empty<Point>();
+
+    public static void RegisterGeneratedTower(Rectangle monumentBounds, Point entrance, Point summitTile, Point[] crystalAnchors)
+    {
+        TowerMonumentBounds = monumentBounds;
+        OutsideEntranceTile = entrance;
+        SpireSummitTile = summitTile;
+        CrystalAnchorTiles = crystalAnchors;
+    }
     public static Point OutsideEntranceTile { get; private set; }
 
     private static TowerFloorLayoutData? _activeFloorLayout;
     private static readonly List<string> _activeSanctumModifiers = new();
     private static readonly HashSet<Point> _openedChests = new();
     private static readonly HashSet<Point> _usedSanctums = new();
-    private static readonly List<int> _trackedNpcIndices = new(48);
+    private static readonly List<int> _trackedNpcIndices = new(96);
+    private static readonly HashSet<int> _trackedNpcSet = new();
+    private static readonly Dictionary<int, float> _enemyHomeWorldY = new();
+    public static bool TryGetEnemyHomeY(int npcWhoAmI, out float homeWorldY) =>
+        _enemyHomeWorldY.TryGetValue(npcWhoAmI, out homeWorldY);
 
     private static int _elapsedFloorTicks;
+    private static bool _initialWaveSpawned;
     private static bool _pendingOverdueExecution;
+    private static bool _wasInTowerSubworld;
 
     public static IReadOnlyList<string> ActiveSanctumModifiers => _activeSanctumModifiers;
     public static TowerDifficultyProfile CurrentDifficulty => TowerDifficultyRegistry.GetOrDefault(ActiveDifficultyId);
-    public static bool IsInTowerSubworld => SubworldSystem.IsActive<CrimsonSpireSubworld>();
+    public static TowerFloorLayoutData? ActiveFloorLayout => _activeFloorLayout;
+
+    public static bool IsInTowerSubworld =>
+        SubworldSystem.IsActive<CrimsonSpireSubworld>() &&
+        Main.maxTilesX == CrimsonSpireSubworld.SpireWidth &&
+        Main.maxTilesY == CrimsonSpireSubworld.SpireHeight;
 
     public static bool IsInsideTowerBounds(int tileX, int tileY) =>
         IsInTowerSubworld || (!TowerMonumentBounds.IsEmpty && TowerMonumentBounds.Contains(tileX, tileY));
 
-    /// Вычисляет верхний левый угол хитбокса игрока так, чтобы его ноги стояли ровно на полу под standTile.
+    public static bool IsTrackedTowerEnemy(int npcWhoAmI) => _trackedNpcSet.Contains(npcWhoAmI);
+
     public static Vector2 GetPlayerStandPosition(Point standTile, Player player) =>
         new(standTile.X * 16f + 8f - player.width * 0.5f, (standTile.Y + 1) * 16f - player.height);
 
@@ -85,7 +109,7 @@ public sealed class TowerRunSystem : ModSystem
         CurrentFloorIndex = 1;
 
         if (IsInTowerSubworld)
-            StartOrEnterFloor(1);
+            StartOrEnterFloor(1, rebuildGeometry: true);
         else
             SubworldSystem.Enter<CrimsonSpireSubworld>();
     }
@@ -102,7 +126,7 @@ public sealed class TowerRunSystem : ModSystem
         PendingSubworldFloor = nextFloor;
         if (IsInTowerSubworld)
         {
-            StartOrEnterFloor(nextFloor);
+            StartOrEnterFloor(nextFloor, rebuildGeometry: true);
             if (_activeFloorLayout != null)
                 TeleportGroupOrPlayer(player, GetPlayerStandPosition(_activeFloorLayout.EntryTile, player));
         }
@@ -117,13 +141,12 @@ public sealed class TowerRunSystem : ModSystem
         IsRunActive = false;
         ClearActiveFloorEntities();
 
-        if (IsInTowerSubworld)
+        if (SubworldSystem.IsActive<CrimsonSpireSubworld>())
             SubworldSystem.Exit();
         else if (OutsideEntranceTile != Point.Zero)
             TeleportGroupOrPlayer(player, GetPlayerStandPosition(OutsideEntranceTile, player));
     }
 
-    /// Вызывается из CrimsonSpireSubworld.Tasks при генерации subworld.
     internal static void BuildSubworldFloorOnLoad(int width, int height)
     {
         int floorIdx = Math.Clamp(PendingSubworldFloor, 1, Math.Max(1, TowerFloorRegistry.FloorCount));
@@ -131,15 +154,16 @@ public sealed class TowerRunSystem : ModSystem
             ? p
             : TowerFloorRegistry.All[0];
 
-        _activeFloorLayout = BuildFloorGeometryInSubworld(width, height, floorIdx, profile);
+        _activeFloorLayout = BuildFloorGeometryCore(width, height, floorIdx, profile);
         Main.spawnTileX = _activeFloorLayout.EntryTile.X;
         Main.spawnTileY = _activeFloorLayout.EntryTile.Y;
     }
 
-    /// Вызывается из CrimsonSpireSubworld.OnEnter() после загрузки subworld.
     internal static void OnSubworldEntered(Player localPlayer)
     {
-        StartOrEnterFloor(PendingSubworldFloor);
+        _wasInTowerSubworld = true;
+        StartOrEnterFloor(PendingSubworldFloor, rebuildGeometry: _activeFloorLayout == null);
+
         if (_activeFloorLayout != null && localPlayer is { active: true })
         {
             Vector2 standPos = GetPlayerStandPosition(_activeFloorLayout.EntryTile, localPlayer);
@@ -152,15 +176,34 @@ public sealed class TowerRunSystem : ModSystem
     internal static void OnSubworldExited()
     {
         IsRunActive = false;
+        IsFloorCleared = false;
         _activeFloorLayout = null;
+        _initialWaveSpawned = false;
+        AliveEnemiesCount = 0;
+        TowerHazardEngine.Reset();
         ClearActiveFloorEntities();
     }
 
-    public static void StartOrEnterFloor(int floorIndex)
+    public override void OnWorldUnload()
+    {
+        IsRunActive = false;
+        IsFloorCleared = false;
+        _activeFloorLayout = null;
+        _trackedNpcIndices.Clear();
+        _trackedNpcSet.Clear();
+        _enemyHomeWorldY.Clear();
+        _initialWaveSpawned = false;
+        AliveEnemiesCount = 0;
+        TowerHazardEngine.Reset();
+        Main.tileSolid[ModContent.TileType<TowerGateSealTile>()] = true;
+    }
+
+    public static void StartOrEnterFloor(int floorIndex, bool rebuildGeometry = true)
     {
         if (!IsInTowerSubworld || TowerFloorRegistry.FloorCount == 0)
             return;
 
+        _wasInTowerSubworld = true;
         int clamped = Math.Clamp(floorIndex, 1, TowerFloorRegistry.FloorCount);
         TowerFloorProfile profile = TowerFloorRegistry.TryGet(clamped, out var p) && p != null
             ? p
@@ -171,7 +214,10 @@ public sealed class TowerRunSystem : ModSystem
         IsRunActive = true;
         IsFloorCleared = false;
         CurrentWave = 1;
+        TotalWavesOnFloor = profile.WaveCount + (profile.FloorBossNpcType.HasValue ? 1 : 0);
+        AliveEnemiesCount = 0;
         _elapsedFloorTicks = 0;
+        _initialWaveSpawned = false;
 
         Main.tileSolid[ModContent.TileType<TowerGateSealTile>()] = true;
 
@@ -187,29 +233,31 @@ public sealed class TowerRunSystem : ModSystem
 
         if (Main.netMode != NetmodeID.MultiplayerClient)
         {
+            TowerHazardEngine.InitializeForFloor(profile, Main.rand);
             ClearActiveFloorEntities();
-            _activeFloorLayout = BuildFloorGeometryInSubworld(Main.maxTilesX, Main.maxTilesY, clamped, profile);
-            SyncSubworldTilesToClients();
+            if (rebuildGeometry || _activeFloorLayout == null)
+            {
+                _activeFloorLayout = BuildFloorGeometryCore(Main.maxTilesX, Main.maxTilesY, clamped, profile);
+                SyncSubworldTilesToClients();
+            }
 
             TowerFloorArchetype archetype = TowerArchetypeRegistry.GetOrDefault(profile.ArchetypeId);
             archetype.OnFloorEntered(_activeFloorLayout, profile);
-
-            SpawnFloorWave(_activeFloorLayout, profile, CurrentWave);
             TowerNetHandler.SyncTowerState();
         }
     }
 
-    private static TowerFloorLayoutData BuildFloorGeometryInSubworld(int width, int height, int floorIndex, TowerFloorProfile profile)
+    private static TowerFloorLayoutData BuildFloorGeometryCore(int width, int height, int floorIndex, TowerFloorProfile profile)
     {
         int brickTile = ModContent.TileType<TowerMonolithTile>();
         int brickWall = ModContent.WallType<TowerMonolithWall>();
 
+        // Опускаем верх башни до Y = 50 (ниже границы мира Y ~ 42), чтобы в хабе игрок никогда не упирался головой в потолок мира
         int left = 12;
         int right = width - 13;
-        int top = 12;
-        int bottom = height - 13;
+        int top = 50;
+        int bottom = Math.Max(top + 160, height - 48);
 
-        // 1. Заливаем весь контур subworld неразрушимым монолитом
         for (int y = top; y <= bottom; y++)
         {
             for (int x = left; x <= right; x++)
@@ -225,10 +273,11 @@ public sealed class TowerRunSystem : ModSystem
             }
         }
 
-        // 2. Верхняя часть — просторный Хаб, нижняя — огромный Боевой Этаж
+        // Хаб расположен на Y = 56..82, а боевой этаж начинается на 6 тайлов ниже (Y = 88)
         int hubTop = top + 6;
-        int hubBottom = hubTop + HubHeightTiles;
-        Rectangle combatBounds = new(left, hubBottom, right - left + 1, bottom - hubBottom + 1);
+        int hubBottom = hubTop + 26;
+        int combatTop = hubBottom + 6;
+        Rectangle combatBounds = new(left, combatTop, right - left + 1, bottom - combatTop + 1);
 
         var layout = new TowerFloorLayoutData
         {
@@ -239,20 +288,47 @@ public sealed class TowerRunSystem : ModSystem
         TowerFloorArchetype archetype = TowerArchetypeRegistry.GetOrDefault(profile.ArchetypeId);
         archetype.CarveFloorGeometry(layout, profile, Main.rand);
 
-        CarveHubChamber(left, hubTop, right - left + 1, HubHeightTiles, brickWall, out Point hubCenter);
-        layout.HubSpawnTile = hubCenter;
+        if (!layout.HasCustomHub)
+        {
+            // Пробиваем 15-тайловую шахту подъёма из боевого зала сквозь перекрытие до пола верхнего хаба
+            for (int y = hubBottom; y <= combatTop + 2; y++)
+            {
+                for (int gx = layout.ExitGateTile.X - 7; gx <= layout.ExitGateTile.X + 7; gx++)
+                {
+                    if (!WorldGen.InWorld(gx, y, 4))
+                        continue;
+
+                    Tile t = Main.tile[gx, y];
+                    if (t.HasTile && t.TileType == ModContent.TileType<TowerGateSealTile>())
+                        continue;
+
+                    t.ClearTile();
+                    t.WallType = (ushort)brickWall;
+                }
+            }
+
+            CarveHubChamber(left, hubTop, right - left + 1, 26, brickWall, layout.ExitGateTile.X, layout);
+        }
 
         return layout;
     }
 
-    private static void CarveHubChamber(int leftX, int topY, int width, int height, int wallType, out Point hubCenter)
+    private static void CarveHubChamber(
+        int leftX,
+        int topY,
+        int width,
+        int height,
+        int wallType,
+        int gateCenterX,
+        TowerFloorLayoutData layout)
     {
-        int innerLeft = leftX + 8;
-        int innerRight = leftX + width - 8;
+        int innerLeft = Math.Max(leftX + 12, gateCenterX - 66);
+        int innerRight = Math.Min(leftX + width - 12, gateCenterX + 66);
         int innerTop = topY;
-        int innerBottom = topY + height;
+        int innerBottom = topY + height; // Y = 82 — сам этот ряд остаётся твёрдым полом хаба!
 
-        for (int y = innerTop; y <= innerBottom; y++)
+        // Вырезаем полость хаба СТРОГО до innerBottom - 1, оставляя Y = innerBottom твёрдым полом
+        for (int y = innerTop; y <= innerBottom - 1; y++)
         {
             for (int x = innerLeft; x <= innerRight; x++)
             {
@@ -265,11 +341,47 @@ public sealed class TowerRunSystem : ModSystem
             }
         }
 
-        int centerX = (innerLeft + innerRight) / 2;
-        hubCenter = new Point(centerX, innerBottom - 2);
+        // Украшаем хаб витражами, фресками и люстрами
+        int midHubY = innerTop + height / 2;
+        for (int wx = innerLeft + 24; wx <= innerRight - 24; wx += 18)
+        {
+            if (Math.Abs(wx - gateCenterX) <= 10)
+                continue;
 
-        WorldGen.PlaceObject(innerLeft + 6, innerBottom, ModContent.TileType<TowerEvacuatePortalTile>(), mute: true);
-        WorldGen.PlaceObject(innerRight - 6, innerBottom, ModContent.TileType<TowerAscendPortalTile>(), mute: true);
+            for (int wy = midHubY - 5; wy <= midHubY + 3; wy++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    if (WorldGen.InWorld(wx + dx, wy, 4))
+                        Main.tile[wx + dx, wy].WallType = WallID.RedStainedGlass;
+                }
+            }
+            WorldGen.PlaceObject(wx, innerTop, TileID.Chandeliers, mute: true, style: 29);
+        }
+
+        layout.HubSpawnTile = new Point(gateCenterX, innerBottom - 2);
+
+        // Подиум и портал эвакуации слева (innerLeft + 14)
+        int leftPortalX = innerLeft + 14;
+        for (int px = leftPortalX - 3; px <= leftPortalX + 3; px++)
+        {
+            Tile pTile = Main.tile[px, innerBottom - 1];
+            pTile.HasTile = true;
+            pTile.TileType = (ushort)ModContent.TileType<TowerSolidCrackedTile>();
+        }
+        WorldGen.PlaceObject(leftPortalX, innerBottom - 2, ModContent.TileType<TowerEvacuatePortalTile>(), mute: true);
+        layout.HubEvacuatePortalTile = new Point(leftPortalX, innerBottom - 3);
+
+        // Подиум и портал подъёма на следующий этаж справа (innerRight - 14)
+        int rightPortalX = innerRight - 14;
+        for (int px = rightPortalX - 3; px <= rightPortalX + 3; px++)
+        {
+            Tile pTile = Main.tile[px, innerBottom - 1];
+            pTile.HasTile = true;
+            pTile.TileType = (ushort)ModContent.TileType<TowerSolidCrackedTile>();
+        }
+        WorldGen.PlaceObject(rightPortalX, innerBottom - 2, ModContent.TileType<TowerAscendPortalTile>(), mute: true);
+        layout.HubAscendPortalTile = new Point(rightPortalX, innerBottom - 3);
     }
 
     private static void ClearActiveFloorEntities()
@@ -281,6 +393,9 @@ public sealed class TowerRunSystem : ModSystem
                 Main.npc[idx].active = false;
         }
         _trackedNpcIndices.Clear();
+        _trackedNpcSet.Clear();
+        _enemyHomeWorldY.Clear();
+        AliveEnemiesCount = 0;
 
         for (int i = 0; i < Main.maxItems; i++)
         {
@@ -377,7 +492,24 @@ public sealed class TowerRunSystem : ModSystem
     {
         Main.tileSolid[ModContent.TileType<TowerGateSealTile>()] = !IsFloorCleared;
 
-        if (!IsInTowerSubworld || !IsRunActive || _activeFloorLayout == null)
+        if (!IsInTowerSubworld)
+            return;
+
+        Main.dayTime = false;
+        Main.time = 16200.0;
+
+        if (!IsRunActive && !IsFloorCleared && Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            StartOrEnterFloor(PendingSubworldFloor, rebuildGeometry: _activeFloorLayout == null);
+            if (_activeFloorLayout != null && Main.LocalPlayer is { active: true } lp)
+            {
+                Vector2 standPos = GetPlayerStandPosition(_activeFloorLayout.EntryTile, lp);
+                lp.position = standPos;
+                lp.velocity = Vector2.Zero;
+            }
+        }
+
+        if (!IsRunActive || _activeFloorLayout == null)
             return;
 
         TowerFloorLayoutData layout = _activeFloorLayout;
@@ -385,23 +517,26 @@ public sealed class TowerRunSystem : ModSystem
             ? p
             : TowerFloorRegistry.All[0];
 
-        bool anyPlayerOnCombatFloor = false;
+        Player? activeCombatPlayer = null;
         for (int i = 0; i < Main.maxPlayers; i++)
         {
             Player plr = Main.player[i];
             if (!plr.active || plr.dead)
                 continue;
 
-            Point pt = plr.Center.ToTileCoordinates();
-            if (layout.TileBounds.Contains(pt))
-            {
-                anyPlayerOnCombatFloor = true;
-                break;
-            }
+            activeCombatPlayer = plr;
+            break;
         }
 
-        if (!anyPlayerOnCombatFloor)
+        if (activeCombatPlayer == null)
             return;
+
+        if (!_initialWaveSpawned && Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            _initialWaveSpawned = true;
+            SpawnFloorWave(layout, profile, CurrentWave, activeCombatPlayer);
+            TowerNetHandler.SyncTowerState();
+        }
 
         TowerFloorArchetype archetype = TowerArchetypeRegistry.GetOrDefault(profile.ArchetypeId);
         archetype.UpdateFloor(layout, profile, _elapsedFloorTicks);
@@ -418,18 +553,30 @@ public sealed class TowerRunSystem : ModSystem
             }
 
             if (Main.netMode != NetmodeID.MultiplayerClient)
-                UpdateWaveProgression(layout, profile);
+                UpdateWaveProgression(layout, profile, activeCombatPlayer);
+            if (!Main.dedServ)
+                TowerHazardEngine.UpdateHazards(layout, activeCombatPlayer);
         }
     }
 
-    private static void UpdateWaveProgression(TowerFloorLayoutData layout, TowerFloorProfile profile)
+    private static void UpdateWaveProgression(TowerFloorLayoutData layout, TowerFloorProfile profile, Player focusPlayer)
     {
+        _trackedNpcSet.Clear();
         for (int i = _trackedNpcIndices.Count - 1; i >= 0; i--)
         {
             int idx = _trackedNpcIndices[i];
             if (idx < 0 || idx >= Main.maxNPCs || !Main.npc[idx].active)
+            {
                 _trackedNpcIndices.RemoveAt(i);
+            }
+            else
+            {
+                Main.npc[idx].timeLeft = 36000;
+                _trackedNpcSet.Add(idx);
+            }
         }
+
+        AliveEnemiesCount = _trackedNpcIndices.Count;
 
         if (_trackedNpcIndices.Count > 0)
             return;
@@ -437,47 +584,121 @@ public sealed class TowerRunSystem : ModSystem
         if (CurrentWave < profile.WaveCount)
         {
             CurrentWave++;
-            SpawnFloorWave(layout, profile, CurrentWave);
+            SpawnFloorWave(layout, profile, CurrentWave, focusPlayer);
             TowerNetHandler.SyncTowerState();
         }
         else if (profile.FloorBossNpcType is int bossType && CurrentWave == profile.WaveCount)
         {
             CurrentWave++;
-            SpawnFloorBoss(layout, profile, bossType);
+            SpawnFloorBoss(layout, profile, bossType, focusPlayer);
             TowerNetHandler.SyncTowerState();
         }
         else
         {
             IsFloorCleared = true;
             Main.tileSolid[ModContent.TileType<TowerGateSealTile>()] = false;
+            TowerHazardEngine.Reset();
+
+            if (!Main.dedServ)
+            {
+                Vector2 gateWorld = layout.ExitGateTile.ToWorldCoordinates();
+                SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.25f }, gateWorld);
+                EffectDrawing.SpawnParallaxNeedleWave(gateWorld, 32, 10f, 22f, new Color(115, 235, 255), Color.White);
+            }
+
             TowerNetHandler.SyncTowerState();
         }
+        
     }
 
-    private static void SpawnFloorWave(TowerFloorLayoutData layout, TowerFloorProfile profile, int wave)
+    private static void SpawnFloorWave(TowerFloorLayoutData layout, TowerFloorProfile profile, int wave, Player focusPlayer)
     {
-        if (profile.EnemyPool.Count == 0 || layout.SpawnAnchors.Count == 0)
+        if (profile.EnemyPool.Count == 0)
             return;
 
         TowerDifficultyProfile diff = CurrentDifficulty;
-        int count = Math.Clamp(
-            (int)MathF.Round(profile.BaseMobsPerWave * profile.MobDensityMultiplier * diff.MobDensityMultiplier),
-            1,
-            profile.MaxConcurrentMobs
-        );
+        float worldScale = TowerWorldDifficultyScaler.GetWorldMobCountMultiplier();
+        float totalMult = profile.MobDensityMultiplier * diff.MobDensityMultiplier * worldScale;
 
-        for (int i = 0; i < count; i++)
+        int rawCount = (int)MathF.Round(profile.BaseMobsPerWave * totalMult);
+        int effectiveCap = (int)MathF.Ceiling(profile.MaxConcurrentMobs * Math.Max(1f, worldScale));
+        int totalToSpawn = Math.Clamp(rawCount, 30, Math.Clamp(effectiveCap, 30, 120));
+
+        // Собираем все допустимые якоря по всей высоте этажа (строго выше MaxSpawnTileY)
+        var validAnchors = new List<Point>(layout.SpawnAnchors.Count);
+        for (int i = 0; i < layout.SpawnAnchors.Count; i++)
         {
-            Point anchor = layout.SpawnAnchors[Main.rand.Next(layout.SpawnAnchors.Count)];
+            Point a = layout.SpawnAnchors[i];
+            if (a.Y >= layout.MinSpawnTileY && a.Y <= layout.MaxSpawnTileY)
+                validAnchors.Add(a);
+        }
+
+        // Сортируем якоря по высоте (сверху вниз), чтобы равномерно размазать мобов по всем ярусам башни
+        validAnchors.Sort((a, b) => a.Y.CompareTo(b.Y));
+
+        const int strataCount = 12;
+        int minY = layout.MinSpawnTileY;
+        int maxY = Math.Max(minY + 12, layout.MaxSpawnTileY);
+        float stratumHeightTiles = (maxY - minY) / (float)strataCount;
+        bool isHorizontalGallery = (maxY - minY) < 42 && validAnchors.Count > 0;
+
+        if (isHorizontalGallery)
+            validAnchors.Sort((a, b) => a.X.CompareTo(b.X));
+
+        for (int i = 0; i < totalToSpawn; i++)
+        {
+            Vector2 spawnWorld;
+            if (isHorizontalGallery)
+            {
+                // Равномерное распределение врагов вдоль всей горизонтальной галереи (в обход стартовой зоны игрока)
+                int anchorIdx = (int)((i / (float)Math.Max(1, totalToSpawn)) * validAnchors.Count);
+                anchorIdx = Math.Clamp(anchorIdx, 0, validAnchors.Count - 1);
+                Point anchor = validAnchors[anchorIdx];
+                float jitterX = Main.rand.NextFloat(-48f, 48f);
+                spawnWorld = new Vector2(anchor.X * 16f + 8f + jitterX, anchor.Y * 16f);
+            }
+            else
+            {
+                int stratumIdx = i % strataCount;
+                int bandTopTileY = minY + (int)(stratumIdx * stratumHeightTiles);
+                int bandBottomTileY = Math.Min(maxY, minY + (int)((stratumIdx + 1) * stratumHeightTiles));
+                spawnWorld = PickStratumSpawnPosition(validAnchors, bandTopTileY, bandBottomTileY, layout);
+            }
+
             int npcType = PickEnemyFromPool(profile.EnemyPool, wave);
-            int idx = NPC.NewNPC(new EntitySource_WorldEvent(), anchor.X * 16, anchor.Y * 16, npcType);
+
+            int idx = NPC.NewNPC(new EntitySource_WorldEvent(), (int)spawnWorld.X, (int)spawnWorld.Y, npcType);
             if (idx < 0 || idx >= Main.maxNPCs)
                 continue;
 
             NPC npc = Main.npc[idx];
+
+            // Ставим наземных врагов ровно на ближайшую платформу или пол в пределах своей страты
+            if (!npc.noGravity && !npc.noTileCollide)
+            {
+                Point startTile = npc.Bottom.ToTileCoordinates();
+                for (int dy = 0; dy <= 10; dy++)
+                {
+                    int checkY = startTile.Y + dy;
+                    if (checkY > layout.WalkableFloorY + 1 || !WorldGen.InWorld(startTile.X, checkY, 4))
+                        break;
+
+                    Tile t = Main.tile[startTile.X, checkY];
+                    if (t.HasUnactuatedTile && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]))
+                    {
+                        npc.Bottom = new Vector2(npc.Center.X, checkY * 16f);
+                        break;
+                    }
+                }
+            }
+
+            npc.velocity = Vector2.Zero;
             npc.lifeMax = (int)(npc.lifeMax * profile.MobHealthMultiplier * diff.MobHealthMultiplier);
             npc.life = npc.lifeMax;
             npc.damage = (int)(npc.damage * profile.MobDamageMultiplier * diff.MobDamageMultiplier);
+            npc.timeLeft = 36000;
+            npc.target = focusPlayer.whoAmI;
+            npc.FaceTarget();
 
             for (int m = 0; m < _activeSanctumModifiers.Count; m++)
             {
@@ -487,13 +708,91 @@ public sealed class TowerRunSystem : ModSystem
 
             npc.netUpdate = true;
             _trackedNpcIndices.Add(idx);
+            _trackedNpcSet.Add(idx);
+            _enemyHomeWorldY[idx] = npc.Center.Y;
         }
+        
+
+        AliveEnemiesCount = _trackedNpcIndices.Count;
     }
 
-    private static void SpawnFloorBoss(TowerFloorLayoutData layout, TowerFloorProfile profile, int bossType)
+    private static Vector2 PickStratumSpawnPosition(
+        IReadOnlyList<Point> sortedAnchors,
+        int bandTopTileY,
+        int bandBottomTileY,
+        TowerFloorLayoutData layout)
     {
-        Point anchor = layout.SpawnAnchors[layout.SpawnAnchors.Count / 2];
-        int idx = NPC.NewNPC(new EntitySource_WorldEvent(), anchor.X * 16, anchor.Y * 16, bossType);
+        int firstIdx = -1;
+        int countInBand = 0;
+        for (int i = 0; i < sortedAnchors.Count; i++)
+        {
+            int ay = sortedAnchors[i].Y;
+            if (ay >= bandTopTileY && ay <= bandBottomTileY)
+            {
+                if (firstIdx < 0)
+                    firstIdx = i;
+                countInBand++;
+            }
+        }
+
+        if (firstIdx >= 0 && countInBand > 0)
+        {
+            Point chosen = sortedAnchors[firstIdx + Main.rand.Next(countInBand)];
+            float jitterX = Main.rand.NextFloat(-64f, 64f);
+            Vector2 candidate = new(chosen.X * 16f + 8f + jitterX, chosen.Y * 16f);
+            if (!Collision.SolidCollision(candidate - new Vector2(20f, 44f), 40, 44))
+                return candidate;
+        }
+
+        int centerTileX = layout.TileBounds.Center.X;
+        for (int attempt = 0; attempt < 24; attempt++)
+        {
+            int tx = centerTileX + Main.rand.Next(-42, 43);
+            int ty = Main.rand.Next(bandTopTileY, Math.Max(bandTopTileY + 1, bandBottomTileY + 1));
+            Vector2 candidate = new(tx * 16f + 8f, ty * 16f);
+            if (!Collision.SolidCollision(candidate - new Vector2(20f, 44f), 40, 44))
+                return candidate;
+        }
+
+        return new Vector2(centerTileX * 16f + 8f, ((bandTopTileY + bandBottomTileY) / 2) * 16f);
+    }
+    private static Vector2 FindElevatedWaveSpawnPos(IReadOnlyList<Point> anchors, Vector2 playerCenter, TowerFloorLayoutData layout)
+    {
+        float maxAllowedWorldY = layout.MaxSpawnTileY * 16f;
+        float minAllowedWorldY = layout.MinSpawnTileY * 16f;
+
+        if (anchors.Count > 0)
+        {
+            Point a = anchors[Main.rand.Next(anchors.Count)];
+            Vector2 candidate = new(a.X * 16f + 8f, Math.Clamp(a.Y * 16f, minAllowedWorldY, maxAllowedWorldY));
+            if (!Collision.SolidCollision(candidate - new Vector2(20f, 44f), 40, 44))
+                return candidate;
+        }
+
+        for (int attempt = 0; attempt < 28; attempt++)
+        {
+            float offsetX = Main.rand.NextFloat(-520f, 520f);
+            float offsetY = Main.rand.NextFloat(-680f, -190f);
+            Vector2 candidate = new(
+                playerCenter.X + offsetX,
+                Math.Clamp(playerCenter.Y + offsetY, minAllowedWorldY, maxAllowedWorldY)
+            );
+
+            Point tile = candidate.ToTileCoordinates();
+            if (!layout.TileBounds.Contains(tile))
+                continue;
+
+            if (!Collision.SolidCollision(candidate - new Vector2(20f, 44f), 40, 44))
+                return candidate;
+        }
+
+        return new Vector2(playerCenter.X, Math.Clamp(playerCenter.Y - 240f, minAllowedWorldY, maxAllowedWorldY));
+    }
+
+    private static void SpawnFloorBoss(TowerFloorLayoutData layout, TowerFloorProfile profile, int bossType, Player focusPlayer)
+    {
+        Vector2 spawnWorld = FindElevatedWaveSpawnPos(layout.SpawnAnchors, focusPlayer.Center, layout);
+        int idx = NPC.NewNPC(new EntitySource_WorldEvent(), (int)spawnWorld.X, (int)spawnWorld.Y, bossType);
         if (idx < 0 || idx >= Main.maxNPCs)
             return;
 
@@ -502,8 +801,12 @@ public sealed class TowerRunSystem : ModSystem
         boss.lifeMax = (int)(boss.lifeMax * profile.BossHealthMultiplier * diff.MobHealthMultiplier);
         boss.life = boss.lifeMax;
         boss.damage = (int)(boss.damage * profile.BossDamageMultiplier * diff.MobDamageMultiplier);
+        boss.timeLeft = 36000;
+        boss.target = focusPlayer.whoAmI;
         boss.netUpdate = true;
         _trackedNpcIndices.Add(idx);
+        _trackedNpcSet.Add(idx);
+        AliveEnemiesCount = _trackedNpcIndices.Count;
     }
 
     private static int PickEnemyFromPool(IReadOnlyList<TowerEnemyEntry> pool, int wave)
@@ -536,7 +839,7 @@ public sealed class TowerRunSystem : ModSystem
         _pendingOverdueExecution = true;
         ClearActiveFloorEntities();
 
-        if (IsInTowerSubworld)
+        if (SubworldSystem.IsActive<CrimsonSpireSubworld>())
             SubworldSystem.Exit();
     }
 
@@ -545,14 +848,23 @@ public sealed class TowerRunSystem : ModSystem
         if (IsInTowerSubworld)
             return;
 
+        if (SubworldSystem.AnyActive<global::helluvia01.helluvia01>())
+        {
+            SubworldSystem.Exit();
+            return;
+        }
+
+        if (_wasInTowerSubworld && OutsideEntranceTile != Point.Zero)
+        {
+            _wasInTowerSubworld = false;
+            Vector2 standPos = GetPlayerStandPosition(OutsideEntranceTile, player);
+            player.Teleport(standPos, TeleportationStyleID.DemonConch);
+            player.velocity = Vector2.Zero;
+        }
+
         if (_pendingOverdueExecution)
         {
             _pendingOverdueExecution = false;
-            Vector2 standPos = OutsideEntranceTile != Point.Zero
-                ? GetPlayerStandPosition(OutsideEntranceTile, player)
-                : player.position;
-
-            player.Teleport(standPos, TeleportationStyleID.DemonConch);
 
             if (!Main.dedServ && Main.myPlayer == player.whoAmI)
             {
@@ -612,76 +924,33 @@ public sealed class TowerRunSystem : ModSystem
             Main.GameViewMatrix.TransformationMatrix
         );
 
-        // 1. Входной разлом у подножия башни (только в основном мире)
+        // 1. Внешний монумент башни: грозовой вихрь, 5 парящих кристаллов на цепях, молнии и разлом входа
         if (!IsInTowerSubworld && OutsideEntranceTile != Point.Zero)
         {
-            Vector2 portalCenter = OutsideEntranceTile.ToWorldCoordinates() + new Vector2(8f, -12f);
-            if (Vector2.DistanceSquared(portalCenter, Main.LocalPlayer.Center) < 1600f * 1600f)
-            {
-                float time = Main.GlobalTimeWrappedHourly;
+            Point summit = SpireSummitTile != Point.Zero
+                ? SpireSummitTile
+                : new Point(OutsideEntranceTile.X, TowerMonumentBounds.Top + 10);
 
-                EffectDrawing.DrawGodRayPillar(
-                    worldBasePos: portalCenter + new Vector2(0f, 28f),
-                    heightPx: 150f,
-                    baseWidthPx: 54f,
-                    spreadAngle: 0.25f,
-                    darkColor: new Color(14, 2, 6),
-                    primaryColor: new Color(235, 22, 54),
-                    coreColor: new Color(255, 210, 220),
-                    intensity: 0.85f
-                );
-
-                EffectDrawing.DrawDimensionalTear(
-                    worldCenter: portalCenter,
-                    rotation: MathHelper.PiOver2,
-                    lengthPx: 76f,
-                    widthPx: 38f,
-                    openProgress: 0.92f + 0.08f * MathF.Sin(time * 3f),
-                    seed: 7.4f,
-                    abyssColor: new Color(6, 1, 10),
-                    nebulaColor: new Color(175, 16, 46),
-                    rimColor: new Color(255, 55, 85),
-                    intensity: 1.15f
-                );
-
-                EffectDrawing.DrawDemonicHexSeal(
-                    Main.spriteBatch,
-                    portalCenter - Main.screenPosition,
-                    radiusPx: 42f,
-                    rotation: time * 0.45f,
-                    intensity: 0.78f,
-                    primaryColor: new Color(235, 28, 58),
-                    accentColor: new Color(255, 200, 80),
-                    blackOuterRing: false,
-                    includePentagram: true,
-                    transformMatrix: Main.GameViewMatrix.TransformationMatrix
-                );
-
-                if (Vector2.DistanceSquared(portalCenter, Main.LocalPlayer.Center) <= 68f * 68f)
-                {
-                    Terraria.UI.Chat.ChatManager.DrawColorCodedStringWithShadow(
-                        Main.spriteBatch,
-                        Terraria.GameContent.FontAssets.MouseText.Value,
-                        "ENTER CRIMSON SPIRE [UP / RMB]",
-                        portalCenter - Main.screenPosition + new Vector2(-108f, -64f),
-                        new Color(255, 225, 195),
-                        0f,
-                        Vector2.Zero,
-                        new Vector2(0.82f)
-                    );
-                }
-            }
+            TowerMonumentRenderer.DrawMonumentEffects(
+                Main.spriteBatch,
+                summit,
+                OutsideEntranceTile,
+                CrystalAnchorTiles
+            );
         }
 
         // 2. Оверлей активного боевого этажа внутри subworld
         if (IsInTowerSubworld && IsRunActive && _activeFloorLayout != null)
-        {
-            TowerFloorProfile profile = TowerFloorRegistry.TryGet(CurrentFloorIndex, out var p) && p != null
-                ? p
-                : TowerFloorRegistry.All[0];
+    {
+        TowerFloorProfile profile = TowerFloorRegistry.TryGet(CurrentFloorIndex, out var p) && p != null
+            ? p
+            : TowerFloorRegistry.All[0];
 
-            TowerArchetypeRegistry.GetOrDefault(profile.ArchetypeId).DrawFloorOverlay(Main.spriteBatch, _activeFloorLayout, profile);
-        }
+        TowerFloorVfxRenderer.DrawFloorVfx(Main.spriteBatch, _activeFloorLayout, profile);
+        TowerArchetypeRegistry.GetOrDefault(profile.ArchetypeId).DrawFloorOverlay(Main.spriteBatch, _activeFloorLayout, profile);
+        TowerFloorVfxRenderer.DrawHubPortals(Main.spriteBatch, _activeFloorLayout);
+        TowerHazardEngine.DrawHazards(Main.spriteBatch);
+    }
 
         Main.spriteBatch.End();
     }
@@ -697,6 +966,15 @@ public sealed class TowerRunSystem : ModSystem
 
         tag["Monument"] = new[] { TowerMonumentBounds.X, TowerMonumentBounds.Y, TowerMonumentBounds.Width, TowerMonumentBounds.Height };
         tag["Entrance"] = new[] { OutsideEntranceTile.X, OutsideEntranceTile.Y };
+        tag["Summit"] = new[] { SpireSummitTile.X, SpireSummitTile.Y };
+
+        int[] flatAnchors = new int[CrystalAnchorTiles.Length * 2];
+        for (int i = 0; i < CrystalAnchorTiles.Length; i++)
+        {
+            flatAnchors[i * 2] = CrystalAnchorTiles[i].X;
+            flatAnchors[i * 2 + 1] = CrystalAnchorTiles[i].Y;
+        }
+        tag["CrystalAnchors"] = flatAnchors;
     }
 
     public override void LoadWorldData(TagCompound tag)
@@ -713,6 +991,7 @@ public sealed class TowerRunSystem : ModSystem
         if (!tag.GetBool("HasTower"))
         {
             TowerMonumentBounds = Rectangle.Empty;
+            CrystalAnchorTiles = Array.Empty<Point>();
             return;
         }
 
@@ -721,6 +1000,22 @@ public sealed class TowerRunSystem : ModSystem
 
         int[] ent = tag.GetIntArray("Entrance");
         OutsideEntranceTile = new Point(ent[0], ent[1]);
+
+        if (tag.ContainsKey("Summit"))
+        {
+            int[] sum = tag.GetIntArray("Summit");
+            if (sum.Length >= 2)
+                SpireSummitTile = new Point(sum[0], sum[1]);
+        }
+
+        if (tag.ContainsKey("CrystalAnchors"))
+        {
+            int[] flat = tag.GetIntArray("CrystalAnchors");
+            Point[] parsed = new Point[flat.Length / 2];
+            for (int i = 0; i < parsed.Length; i++)
+                parsed[i] = new Point(flat[i * 2], flat[i * 2 + 1]);
+            CrystalAnchorTiles = parsed;
+        }
     }
 
     public override void NetSend(BinaryWriter writer)
@@ -734,6 +1029,14 @@ public sealed class TowerRunSystem : ModSystem
             writer.Write(TowerMonumentBounds.Height);
             writer.Write(OutsideEntranceTile.X);
             writer.Write(OutsideEntranceTile.Y);
+            writer.Write(SpireSummitTile.X);
+            writer.Write(SpireSummitTile.Y);
+            writer.Write(CrystalAnchorTiles.Length);
+            for (int i = 0; i < CrystalAnchorTiles.Length; i++)
+            {
+                writer.Write(CrystalAnchorTiles[i].X);
+                writer.Write(CrystalAnchorTiles[i].Y);
+            }
         }
 
         writer.Write(IsRunActive);
@@ -751,10 +1054,16 @@ public sealed class TowerRunSystem : ModSystem
         {
             TowerMonumentBounds = new Rectangle(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
             OutsideEntranceTile = new Point(reader.ReadInt32(), reader.ReadInt32());
+            SpireSummitTile = new Point(reader.ReadInt32(), reader.ReadInt32());
+            int anchorCount = reader.ReadInt32();
+            CrystalAnchorTiles = new Point[anchorCount];
+            for (int i = 0; i < anchorCount; i++)
+                CrystalAnchorTiles[i] = new Point(reader.ReadInt32(), reader.ReadInt32());
         }
         else
         {
             TowerMonumentBounds = Rectangle.Empty;
+            CrystalAnchorTiles = Array.Empty<Point>();
         }
 
         IsRunActive = reader.ReadBoolean();
@@ -771,7 +1080,7 @@ public sealed class TowerRunSystem : ModSystem
 
     internal static void DebugTeleportToEntrance(Player player)
     {
-        if (IsInTowerSubworld)
+        if (SubworldSystem.IsActive<CrimsonSpireSubworld>())
         {
             SubworldSystem.Exit();
             return;
@@ -789,7 +1098,7 @@ public sealed class TowerRunSystem : ModSystem
         PendingSubworldFloor = floorIndex;
         if (IsInTowerSubworld)
         {
-            StartOrEnterFloor(floorIndex);
+            StartOrEnterFloor(floorIndex, rebuildGeometry: true);
             if (_activeFloorLayout != null)
                 TeleportGroupOrPlayer(player, GetPlayerStandPosition(_activeFloorLayout.EntryTile, player));
         }
@@ -811,9 +1120,12 @@ public sealed class TowerRunSystem : ModSystem
             }
         }
         _trackedNpcIndices.Clear();
+        _trackedNpcSet.Clear();
+        AliveEnemiesCount = 0;
 
         IsFloorCleared = true;
         Main.tileSolid[ModContent.TileType<TowerGateSealTile>()] = false;
+        TowerHazardEngine.Reset();
         TowerNetHandler.SyncTowerState();
     }
 
@@ -840,6 +1152,73 @@ public sealed class TowerRunSystem : ModSystem
     }
 
     #endregion
+}
+
+public sealed class TowerGlobalNPC : GlobalNPC
+{
+    public override void EditSpawnPool(IDictionary<int, float> pool, NPCSpawnInfo spawnInfo)
+    {
+        if (TowerRunSystem.IsInTowerSubworld)
+            pool.Clear();
+    }
+
+    public override bool CheckActive(NPC npc)
+    {
+        if (TowerRunSystem.IsInTowerSubworld && TowerRunSystem.IsTrackedTowerEnemy(npc.whoAmI))
+            return false;
+
+        return base.CheckActive(npc);
+    }
+
+    public override void PostAI(NPC npc)
+    {
+        if (!TowerRunSystem.IsInTowerSubworld || !TowerRunSystem.IsTrackedTowerEnemy(npc.whoAmI))
+            return;
+
+        TowerFloorLayoutData? layout = TowerRunSystem.ActiveFloorLayout;
+        if (layout != null)
+        {
+            float floorBottomWorldY = (layout.WalkableFloorY + 1) * 16f;
+            if (npc.Bottom.Y > floorBottomWorldY)
+            {
+                npc.Bottom = new Vector2(npc.Center.X, floorBottomWorldY);
+                if (npc.velocity.Y > 0f)
+                    npc.velocity.Y = -1.5f;
+            }
+        }
+
+        if (!npc.HasValidTarget)
+            return;
+
+        Player target = Main.player[npc.target];
+        float verticalDist = Math.Abs(target.Center.Y - npc.Center.Y);
+        bool isInjured = npc.life < npc.lifeMax;
+        bool isFinalCleanup = TowerRunSystem.AliveEnemiesCount <= 6;
+
+        // Если игрок ещё далеко снизу/сверху (больше 880 px), враг патрулирует свой ярус и не сваливается в одну кучу
+        if (!isInjured && !isFinalCleanup && verticalDist > 880f && TowerRunSystem.TryGetEnemyHomeY(npc.whoAmI, out float homeY))
+        {
+            float dyHome = homeY - npc.Center.Y;
+            if (npc.noGravity || npc.noTileCollide)
+            {
+                npc.velocity.Y = MathHelper.Clamp(dyHome * 0.03f, -2.5f, 2.5f);
+                npc.velocity.X = MathF.Sin(Main.GlobalTimeWrappedHourly * 2f + npc.whoAmI) * 1.8f;
+            }
+            return;
+        }
+
+        // Когда игрок рядом — помогаем наземным мобам спускаться сквозь платформы за целью
+        if (target.Bottom.Y > npc.Bottom.Y + 32f && npc.velocity.Y >= 0f)
+        {
+            Point bottomTile = npc.Bottom.ToTileCoordinates();
+            if (WorldGen.InWorld(bottomTile.X, bottomTile.Y, 4) &&
+                Main.tile[bottomTile.X, bottomTile.Y].HasTile &&
+                Main.tileSolidTop[Main.tile[bottomTile.X, bottomTile.Y].TileType])
+            {
+                npc.position.Y += 4f;
+            }
+        }
+    }
 }
 
 public sealed class TowerPlayer : ModPlayer
@@ -876,10 +1255,36 @@ public sealed class TowerPlayer : ModPlayer
             Vector2 portalCenter = TowerRunSystem.OutsideEntranceTile.ToWorldCoordinates() + new Vector2(8f, -12f);
             if (Vector2.DistanceSquared(portalCenter, Player.Center) <= 68f * 68f && Player.controlUp && Player.releaseUp)
             {
-                Terraria.Audio.SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.2f }, portalCenter);
+                SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.2f }, portalCenter);
                 TowerNetHandler.RequestEnterTower(Player.whoAmI);
             }
             return;
+        }
+        // Внутри хаба после зачистки этажа — вход в порталы эвакуации или перехода на следующий этаж по клавише UP
+        if (IsInTower && Main.myPlayer == Player.whoAmI && TowerRunSystem.IsFloorCleared &&
+            TowerRunSystem.ActiveFloorLayout is { } activeLayout && Player.controlUp && Player.releaseUp)
+        {
+            if (activeLayout.HubEvacuatePortalTile != Point.Zero)
+            {
+                Vector2 exitCenter = activeLayout.HubEvacuatePortalTile.ToWorldCoordinates() + new Vector2(8f, -28f);
+                if (Vector2.DistanceSquared(exitCenter, Player.Center) <= 78f * 78f)
+                {
+                    SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.25f }, exitCenter);
+                    TowerRunSystem.EvacuatePlayerToEntrance(Player);
+                    return;
+                }
+            }
+
+            if (activeLayout.HubAscendPortalTile != Point.Zero)
+            {
+                Vector2 ascendCenter = activeLayout.HubAscendPortalTile.ToWorldCoordinates() + new Vector2(8f, -28f);
+                if (Vector2.DistanceSquared(ascendCenter, Player.Center) <= 78f * 78f)
+                {
+                    SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.2f }, ascendCenter);
+                    TowerRunSystem.AdvanceToNextFloor(Player);
+                    return;
+                }
+            }
         }
 
         if (!IsInTower || Main.dedServ || Main.myPlayer != Player.whoAmI || !TowerRunSystem.IsRunActive)
