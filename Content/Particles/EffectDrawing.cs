@@ -4694,7 +4694,8 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         Color? abyssColor = null,
         Color? nebulaColor = null,
         Color? rimColor = null,
-        float intensity = 1.0f)
+        float intensity = 1.0f,
+        Matrix? transformMatrix = null)
     {
         if (Main.dedServ || openProgress <= 0.01f || intensity <= 0.01f || lengthPx <= 2f)
             return;
@@ -4703,9 +4704,10 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         if (shader == null)
             return;
 
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
         Viewport vp = Main.graphics.GraphicsDevice.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         shader.Parameters["uTransformMatrix"]?.SetValue(transform);
         shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
@@ -4725,7 +4727,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             DepthStencilState.None,
             Main.Rasterizer,
             shader,
-            Main.GameViewMatrix.TransformationMatrix
+            activeTransform
         );
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
@@ -4749,7 +4751,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             DepthStencilState.None,
             Main.Rasterizer,
             null,
-            Main.GameViewMatrix.TransformationMatrix
+            activeTransform
         );
     }
 
@@ -4770,7 +4772,8 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         Color? darkColor = null,
         Color? primaryColor = null,
         Color? coreColor = null,
-        float intensity = 1.0f)
+        float intensity = 1.0f,
+        Matrix? transformMatrix = null)
     {
         if (Main.dedServ || intensity <= 0.01f || heightPx <= 4f || baseWidthPx <= 2f)
             return;
@@ -4779,9 +4782,10 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         if (shader == null)
             return;
 
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
         Viewport vp = Main.graphics.GraphicsDevice.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         shader.Parameters["uTransformMatrix"]?.SetValue(transform);
         shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
@@ -4792,7 +4796,6 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         shader.Parameters["uPrimaryColor"]?.SetValue((primaryColor ?? new Color(240, 32, 62)).ToVector3());
         shader.Parameters["uCoreColor"]?.SetValue((coreColor ?? new Color(255, 225, 230)).ToVector3());
 
-        // В шейдере uv.y = 1 находится снизу, а луч идёт вверх (-PiOver2), поэтому выравниваем origin в середину нижней кромки
         float drawRotation = directionAngle + MathHelper.PiOver2;
         float fullWidth = baseWidthPx * (1f + spreadAngle * 2.2f);
 
@@ -4805,7 +4808,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             DepthStencilState.None,
             Main.Rasterizer,
             shader,
-            Main.GameViewMatrix.TransformationMatrix
+            activeTransform
         );
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
@@ -4829,7 +4832,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             DepthStencilState.None,
             Main.Rasterizer,
             null,
-            Main.GameViewMatrix.TransformationMatrix
+            activeTransform
         );
     }
     /// <summary>
@@ -5471,48 +5474,50 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         /// (с автоматическим фолбэком на SapphireRayBurst, если .fxb ещё не скомпилирован).
         /// </summary>
         public static void DrawSapphireRays(
-            SpriteBatch sb,
-            Vector2 screenPos,
-            float diameterPx,
-            float rotation,
-            Color outerColor,
-            Color innerColor,
-            Color coreColor,
-            float intensity = 1f,
-            float rayDensity = 1f,
-            float coreRadius = 0.16f)
+        SpriteBatch sb,
+        Vector2 screenPos,
+        float diameterPx,
+        float rotation,
+        Color outerColor,
+        Color innerColor,
+        Color coreColor,
+        float intensity = 1f,
+        float rayDensity = 1f,
+        float coreRadius = 0.16f,
+        Matrix? transformMatrix = null)
+    {
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        const string shaderPath = "helluvia01/Content/Effects/RadialRays";
+        if (ModContent.HasAsset(shaderPath))
         {
-            const string shaderPath = "helluvia01/Content/Effects/RadialRays";
-            if (ModContent.HasAsset(shaderPath))
-            {
-                Effect fx = ModContent.Request<Effect>(shaderPath, ReLogic.Content.AssetRequestMode.ImmediateLoad).Value;
-                fx.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
-                fx.Parameters["uIntensity"]?.SetValue(intensity);
-                fx.Parameters["uRayDensity"]?.SetValue(rayDensity);
-                fx.Parameters["uCoreRadius"]?.SetValue(coreRadius);
-                fx.Parameters["uOuterColor"]?.SetValue(outerColor.ToVector4());
-                fx.Parameters["uInnerColor"]?.SetValue(innerColor.ToVector4());
-                fx.Parameters["uCoreColor"]?.SetValue(coreColor.ToVector4());
+            Effect fx = ModContent.Request<Effect>(shaderPath, ReLogic.Content.AssetRequestMode.ImmediateLoad).Value;
+            fx.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
+            fx.Parameters["uIntensity"]?.SetValue(intensity);
+            fx.Parameters["uRayDensity"]?.SetValue(rayDensity);
+            fx.Parameters["uCoreRadius"]?.SetValue(coreRadius);
+            fx.Parameters["uOuterColor"]?.SetValue(outerColor.ToVector4());
+            fx.Parameters["uInnerColor"]?.SetValue(innerColor.ToVector4());
+            fx.Parameters["uCoreColor"]?.SetValue(coreColor.ToVector4());
 
-                sb.End();
-                sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
-                    DepthStencilState.None, Main.Rasterizer, fx, Main.GameViewMatrix.TransformationMatrix);
+            sb.End();
+            sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, Main.Rasterizer, fx, activeTransform);
 
-                Texture2D dummy = SoftBloomCircle;
-                sb.Draw(dummy, screenPos, null, Color.White, rotation, dummy.Size() * 0.5f, diameterPx / dummy.Width, SpriteEffects.None, 0f);
+            Texture2D dummy = SoftBloomCircle;
+            sb.Draw(dummy, screenPos, null, Color.White, rotation, dummy.Size() * 0.5f, diameterPx / dummy.Width, SpriteEffects.None, 0f);
 
-                sb.End();
-                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
-                    DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
-                return;
-            }
-
-            Texture2D burst = SapphireRayBurst;
-            Vector2 origin = burst.Size() * 0.5f;
-            sb.Draw(burst, screenPos, null, Emission(outerColor, intensity * 0.85f), rotation, origin, diameterPx / burst.Width, SpriteEffects.None, 0f);
-            sb.Draw(burst, screenPos, null, Emission(innerColor, intensity * 0.70f), -rotation * 0.7f, origin, (diameterPx * 0.74f) / burst.Width, SpriteEffects.None, 0f);
-            sb.Draw(burst, screenPos, null, Emission(coreColor, intensity * 0.85f), rotation * 0.35f, origin, (diameterPx * 0.44f) / burst.Width, SpriteEffects.None, 0f);
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, Main.Rasterizer, null, activeTransform);
+            return;
         }
+
+        Texture2D burst = SapphireRayBurst;
+        Vector2 origin = burst.Size() * 0.5f;
+        sb.Draw(burst, screenPos, null, Emission(outerColor, intensity * 0.85f), rotation, origin, diameterPx / burst.Width, SpriteEffects.None, 0f);
+        sb.Draw(burst, screenPos, null, Emission(innerColor, intensity * 0.70f), -rotation * 0.7f, origin, (diameterPx * 0.74f) / burst.Width, SpriteEffects.None, 0f);
+        sb.Draw(burst, screenPos, null, Emission(coreColor, intensity * 0.85f), rotation * 0.35f, origin, (diameterPx * 0.44f) / burst.Width, SpriteEffects.None, 0f);
+    }
         private static Effect? _blackFlashShader;
         private static bool _blackFlashChecked;
 

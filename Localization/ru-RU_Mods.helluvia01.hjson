@@ -147,6 +147,11 @@ Items: {
 		// DisplayName: Glass Heart
 		// Tooltip: ""
 	}
+
+	HelluviaSigilItem: {
+		// DisplayName: Helluvia Sigil Item
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -456,4 +461,27 @@ SilkAbility: {
 	Description: Если в последний миг разминуться с вражеским снарядом, мотылёк выпускает серебряную иглу. Для контрудара держите оружие в руке.
 	Title: На взмах крыла
 	Interval: Интервал между контрударами — {0} с.
+}
+
+NPCs: {
+	CovenantWitchNPC: {
+		// DisplayName: Covenant Witch N P C
+
+		TownNPCMood: {
+			// Content: I am content.
+			// NoHome: I hate not having a home.
+			// FarFromHome: I am too far from home.
+			// LoveSpace: I love having so much space.
+			// DislikeCrowded: I dislike how crowded I am.
+			// HateCrowded: I hate how crowded I am.
+			// LoveBiome: I love {BiomeName}.
+			// LikeBiome: I like {BiomeName}.
+			// DislikeBiome: I dislike {BiomeName}.
+			// LoveNPC: I love {NPCName}.
+			// LikeNPC: I like {NPCName}.
+			// DislikeNPC: I dislike {NPCName}.
+			// LikeNPC_Princess: I like {NPCName}.
+			// Princess_LovesNPC: I like {NPCName}.
+		}
+	}
 }

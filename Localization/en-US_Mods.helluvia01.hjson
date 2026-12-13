@@ -147,6 +147,11 @@ Items: {
 		DisplayName: Glass Heart
 		Tooltip: ""
 	}
+
+	HelluviaSigilItem: {
+		DisplayName: Helluvia Sigil Item
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -456,4 +461,27 @@ SilkAbility: {
 	Description: Narrowly avoid a hostile projectile while holding a weapon to release a silver needle.
 	Title: Within a Wing's Reach
 	Interval: Counterstrike interval: {0} s.
+}
+
+NPCs: {
+	CovenantWitchNPC: {
+		DisplayName: Covenant Witch N P C
+
+		TownNPCMood: {
+			Content: I am content.
+			NoHome: I hate not having a home.
+			FarFromHome: I am too far from home.
+			LoveSpace: I love having so much space.
+			DislikeCrowded: I dislike how crowded I am.
+			HateCrowded: I hate how crowded I am.
+			LoveBiome: I love {BiomeName}.
+			LikeBiome: I like {BiomeName}.
+			DislikeBiome: I dislike {BiomeName}.
+			LoveNPC: I love {NPCName}.
+			LikeNPC: I like {NPCName}.
+			DislikeNPC: I dislike {NPCName}.
+			LikeNPC_Princess: I like {NPCName}.
+			Princess_LovesNPC: I like {NPCName}.
+		}
+	}
 }
