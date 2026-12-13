@@ -41,9 +41,6 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
             ScreenPostProcessSystem.UnregisterScenePass(this);
     }
 
-    /// <summary>
-    /// Если постобработка экрана неактивна (например, во время телеграфа), рисуем луч в штатном слое мира.
-    /// </summary>
     public override void PostDrawTiles()
     {
         if (!IsActive || ScreenPostProcessSystem.IsPostProcessingActive)
@@ -52,9 +49,6 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
         DrawMeridianScene(Main.spriteBatch, Main.GameViewMatrix.TransformationMatrix);
     }
 
-    /// <summary>
-    /// Когда активен экранный шейдер (фаза Active), рисуем яркий цветной столб поверх обесцвеченного мира.
-    /// </summary>
     public void DrawColoredOverWorld(
         SpriteBatch sb,
         Matrix targetTransform,
@@ -80,18 +74,33 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
 
         ZenithMeridianVisualProfile visual = ZenithMeridianPerk.DefaultVisualProfile;
         float time = Main.GlobalTimeWrappedHourly;
+        bool hasHoriz = zp.HasHorizontalBeam;
 
+        // Вертикальная ось: от поверхности тайлов (impactWorld) вверх в зенит
         Vector2 impactWorld = zp.ImpactWorldPos;
-        Vector2 zenithWorld = impactWorld + new Vector2(0f, -visual.PillarHeightPx);
+        float dynamicPillarHeight = Math.Max(visual.MinPillarHeightPx, (impactWorld.Y - Main.screenPosition.Y) + 320f);
+        Vector2 zenithWorld = impactWorld + new Vector2(0f, -dynamicPillarHeight);
+
         Vector2 impactScreen = impactWorld - Main.screenPosition;
         Vector2 zenithScreen = zenithWorld - Main.screenPosition;
+        Vector2 crossWorld = zp.CrossIntersectionWorldPos;
+        Vector2 crossScreen = crossWorld - Main.screenPosition;
+
+        // Горизонтальная ось (для 2-го уровня): от левого края экрана к правому на уровне курсора
+        float horizMargin = 220f;
+        Vector2 leftHorizonWorld = new(Main.screenPosition.X - horizMargin, zp.BeamFocusWorldY);
+        Vector2 rightHorizonWorld = new(Main.screenPosition.X + Main.screenWidth + horizMargin, zp.BeamFocusWorldY);
+        float dynamicHorizSpan = rightHorizonWorld.X - leftHorizonWorld.X;
+
+        Vector2 leftHorizonScreen = leftHorizonWorld - Main.screenPosition;
+        Vector2 rightHorizonScreen = rightHorizonWorld - Main.screenPosition;
 
         Color darkEmber = new(24, 3, 6);
         Color solarAmber = new(255, 118, 22);
         Color goldenCorona = new(255, 205, 68);
         Color blindingCore = new(255, 250, 232);
 
-        // Фаза 1: Телеграф — прицельная нить с неба и сжимающийся фокус в точке курсора
+        // Фаза 1: Телеграф
         if (zp.State == ZenithMeridianPlayer.MeridianState.Telegraph)
         {
             float t = zp.TelegraphProgress;
@@ -107,24 +116,55 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
                 transform
             );
 
-            // Тонкий прицельный меридиан от зенита к курсору
             Texture2D ribbon = EffectDrawing.SoftBeamRibbon;
-            float lineWidth = MathHelper.Lerp(2.5f, 9f, t * t);
-            Vector2 midScreen = (impactScreen + zenithScreen) * 0.5f;
+            float lineWidth = MathHelper.Lerp(3.5f, 14f, t * t);
+
+            // Вертикальная прицельная линия
+            Vector2 vertMidScreen = (impactScreen + zenithScreen) * 0.5f;
             sb.Draw(
                 ribbon,
-                midScreen,
+                vertMidScreen,
                 null,
-                EffectDrawing.Emission(solarAmber, 0.52f * alpha),
+                EffectDrawing.Emission(solarAmber, 0.56f * alpha),
                 MathHelper.PiOver2,
                 ribbon.Size() * 0.5f,
-                new Vector2(visual.PillarHeightPx / ribbon.Width, lineWidth / ribbon.Height),
+                new Vector2(dynamicPillarHeight / ribbon.Width, lineWidth / ribbon.Height),
                 SpriteEffects.None,
                 0f
             );
 
-            // Сжимающаяся прицельная звезда в точке курсора (RadialRays)
-            float focusDiam = MathHelper.Lerp(150f, 54f, t);
+            // Горизонтальная прицельная линия (Ранг 2)
+            if (hasHoriz)
+            {
+                Vector2 horizMidScreen = (leftHorizonScreen + rightHorizonScreen) * 0.5f;
+                sb.Draw(
+                    ribbon,
+                    horizMidScreen,
+                    null,
+                    EffectDrawing.Emission(solarAmber, 0.52f * alpha),
+                    0f,
+                    ribbon.Size() * 0.5f,
+                    new Vector2(dynamicHorizSpan / ribbon.Width, (lineWidth * 0.9f) / ribbon.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+
+                EffectDrawing.DrawSapphireRays(
+                    sb: sb,
+                    screenPos: crossScreen,
+                    diameterPx: MathHelper.Lerp(170f, 64f, t),
+                    rotation: -time * 3.2f,
+                    outerColor: darkEmber,
+                    innerColor: goldenCorona,
+                    coreColor: blindingCore,
+                    intensity: (0.45f + 0.55f * t) * alpha,
+                    rayDensity: 1.25f,
+                    coreRadius: 0.14f,
+                    transformMatrix: transform
+                );
+            }
+
+            float focusDiam = MathHelper.Lerp(190f, 72f, t);
             EffectDrawing.DrawSapphireRays(
                 sb: sb,
                 screenPos: impactScreen,
@@ -133,24 +173,27 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
                 outerColor: darkEmber,
                 innerColor: solarAmber,
                 coreColor: goldenCorona,
-                intensity: (0.45f + 0.55f * t) * alpha,
-                rayDensity: 1.15f,
-                coreRadius: 0.14f
+                intensity: (0.48f + 0.55f * t) * alpha,
+                rayDensity: 1.25f,
+                coreRadius: 0.15f,
+                transformMatrix: transform
             );
 
             sb.End();
             return;
         }
 
-        // Фаза 2: Активный жгучий столб (VolumetricRays + RadialRays + разрыв в зените)
+        // Фаза 2: Активный столб (и второй горизонтальный луч на 2-м уровне)
         float env = zp.ActiveEnvelope;
         if (env <= 0.01f)
             return;
 
-        float widthPulse = 0.94f + 0.08f * MathF.Sin(time * 42f);
-        float beamVelocityTilt = MathHelper.Clamp((zp.BeamWorldX - zp.LastBeamWorldX) * 0.0045f, -0.07f, 0.07f);
+        float widthPulse = 0.95f + 0.07f * MathF.Sin(time * 42f);
+        float beamVelocityTilt = MathHelper.Clamp((zp.BeamWorldX - zp.LastBeamWorldX) * 0.0045f, -0.06f, 0.06f);
+        float horizVelocityTilt = MathHelper.Clamp((zp.BeamFocusWorldY - zp.LastBeamFocusWorldY) * 0.0032f, -0.045f, 0.045f);
+        float activeVertWidth = visual.PillarBaseWidthPx * widthPulse;
+        float activeHorizThickness = visual.HorizontalBeamThicknessPx * widthPulse;
 
-        // Открываем SpriteBatch перед шейдерными хелперами EffectDrawing, т.к. они вызывают sb.End()
         sb.Begin(
             SpriteSortMode.Deferred,
             BlendState.AlphaBlend,
@@ -161,46 +204,329 @@ public sealed class ZenithMeridianVisualSystem : ModSystem, ICinematicScenePass
             transform
         );
 
-        // 2а. Портальный разрыв в небе над курсором (AbyssWindow.fxb)
+        // 2а. Портальные разрывы (зенит + левый и правый горизонт на 2-м уровне)
         EffectDrawing.DrawDimensionalTear(
             worldCenter: zenithWorld + new Vector2(0f, 40f),
             rotation: 0f,
-            lengthPx: visual.PillarBaseWidthPx * 2.8f * env,
-            widthPx: 54f * env,
+            lengthPx: activeVertWidth * 2.6f * env,
+            widthPx: 64f * env,
             openProgress: env,
             seed: 4.1f,
             abyssColor: new Color(18, 2, 6),
             nebulaColor: new Color(210, 48, 18),
             rimColor: goldenCorona,
-            intensity: 1.15f * env
+            intensity: 1.20f * env,
+            transformMatrix: transform
         );
 
-        // 2б. Объёмный световой столб от курсора в зенит (VolumetricRays.fxb)
+        if (hasHoriz)
+        {
+            EffectDrawing.DrawDimensionalTear(
+                worldCenter: leftHorizonWorld + new Vector2(180f, 0f),
+                rotation: MathHelper.PiOver2,
+                lengthPx: activeHorizThickness * 2.4f * env,
+                widthPx: 56f * env,
+                openProgress: env,
+                seed: 6.4f,
+                abyssColor: new Color(18, 2, 6),
+                nebulaColor: new Color(210, 48, 18),
+                rimColor: goldenCorona,
+                intensity: 1.15f * env,
+                transformMatrix: transform
+            );
+
+            EffectDrawing.DrawDimensionalTear(
+                worldCenter: rightHorizonWorld - new Vector2(180f, 0f),
+                rotation: MathHelper.PiOver2,
+                lengthPx: activeHorizThickness * 2.4f * env,
+                widthPx: 56f * env,
+                openProgress: env,
+                seed: 8.9f,
+                abyssColor: new Color(18, 2, 6),
+                nebulaColor: new Color(210, 48, 18),
+                rimColor: goldenCorona,
+                intensity: 1.15f * env,
+                transformMatrix: transform
+            );
+        }
+
+        // 2б. Объёмные световые потоки VolumetricRays.fxb (вертикальный + горизонтальный на 2-м уровне)
         EffectDrawing.DrawGodRayPillar(
-            worldBasePos: impactWorld + new Vector2(0f, 18f),
-            heightPx: visual.PillarHeightPx,
-            baseWidthPx: visual.PillarBaseWidthPx * widthPulse * env,
+            worldBasePos: impactWorld + new Vector2(0f, 16f),
+            heightPx: dynamicPillarHeight,
+            baseWidthPx: activeVertWidth * env,
             directionAngle: -MathHelper.PiOver2 + beamVelocityTilt,
             spreadAngle: visual.PillarSpreadAngle,
             rayDensity: visual.PillarRayDensity,
             darkColor: darkEmber,
             primaryColor: solarAmber,
             coreColor: blindingCore,
-            intensity: 1.35f * env
+            intensity: 1.45f * env,
+            transformMatrix: transform
         );
 
-        // Закрываем батч, оставленный открытым внутри DrawGodRayPillar, чтобы следующий Begin применил transform
-        sb.End();
+        if (hasHoriz)
+        {
+            EffectDrawing.DrawGodRayPillar(
+                worldBasePos: leftHorizonWorld,
+                heightPx: dynamicHorizSpan,
+                baseWidthPx: activeHorizThickness * env,
+                directionAngle: horizVelocityTilt,
+                spreadAngle: 0.035f,
+                rayDensity: visual.PillarRayDensity,
+                darkColor: darkEmber,
+                primaryColor: solarAmber,
+                coreColor: blindingCore,
+                intensity: 1.32f * env,
+                transformMatrix: transform
+            );
+        }
 
-        // 2в. Поверх столба: ослепляющее ядро, RadialRays в зените и точке удара, печать и молнии
-        sb.Begin(
-            SpriteSortMode.Deferred,
-            BlendState.AlphaBlend,
-            SamplerState.LinearClamp,
-            DepthStencilState.None,
-            RasterizerState.CullNone,
+        // 2в. Раскалённые ядра обоих лучей
+        Texture2D beamRibbon = EffectDrawing.SoftBeamRibbon;
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+
+        DrawBeamCoreLayers(
+            sb: sb,
+            ribbon: beamRibbon,
+            centerScreen: (impactScreen + zenithScreen) * 0.5f,
+            lengthPx: dynamicPillarHeight,
+            widthPx: activeVertWidth,
+            rotation: MathHelper.PiOver2 + beamVelocityTilt,
+            env: env,
+            darkEmber: darkEmber,
+            solarAmber: solarAmber,
+            blindingCore: blindingCore
+        );
+
+        if (hasHoriz)
+        {
+            DrawBeamCoreLayers(
+                sb: sb,
+                ribbon: beamRibbon,
+                centerScreen: (leftHorizonScreen + rightHorizonScreen) * 0.5f,
+                lengthPx: dynamicHorizSpan,
+                widthPx: activeHorizThickness,
+                rotation: horizVelocityTilt,
+                env: env,
+                darkEmber: darkEmber,
+                solarAmber: solarAmber,
+                blindingCore: blindingCore
+            );
+        }
+
+        // 2г. Радиальные лучи и вспышки в точке удара о тайлы и в перекрестии
+        sb.Draw(
+            bloom,
+            impactScreen,
             null,
-            transform
+            EffectDrawing.Emission(solarAmber, 0.62f * env),
+            0f,
+            bloom.Size() * 0.5f,
+            (visual.ImpactRadialDiameterPx * 1.42f) / bloom.Width,
+            SpriteEffects.None,
+            0f
+        );
+
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: impactScreen,
+            diameterPx: visual.ImpactRadialDiameterPx * env * widthPulse,
+            rotation: time * 1.45f,
+            outerColor: darkEmber,
+            innerColor: solarAmber,
+            coreColor: blindingCore,
+            intensity: 1.55f * env,
+            rayDensity: 1.45f,
+            coreRadius: 0.18f,
+            transformMatrix: transform
+        );
+
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: impactScreen,
+            diameterPx: visual.ImpactRadialDiameterPx * 0.76f * env,
+            rotation: -time * 2.35f + 0.7f,
+            outerColor: solarAmber,
+            innerColor: goldenCorona,
+            coreColor: blindingCore,
+            intensity: 1.35f * env,
+            rayDensity: 1.95f,
+            coreRadius: 0.14f,
+            transformMatrix: transform
+        );
+
+        if (hasHoriz)
+        {
+            // Яркий крестовой узел в точке пересечения вертикального и горизонтального лучей
+            sb.Draw(
+                bloom,
+                crossScreen,
+                null,
+                EffectDrawing.Emission(goldenCorona, 0.58f * env),
+                0f,
+                bloom.Size() * 0.5f,
+                (visual.IntersectionRadialDiameterPx * 1.3f) / bloom.Width,
+                SpriteEffects.None,
+                0f
+            );
+
+            EffectDrawing.DrawSapphireRays(
+                sb: sb,
+                screenPos: crossScreen,
+                diameterPx: visual.IntersectionRadialDiameterPx * env * widthPulse,
+                rotation: time * 2.15f,
+                outerColor: darkEmber,
+                innerColor: goldenCorona,
+                coreColor: blindingCore,
+                intensity: 1.50f * env,
+                rayDensity: 1.65f,
+                coreRadius: 0.16f,
+                transformMatrix: transform
+            );
+
+            EffectDrawing.DrawSapphireRays(
+                sb: sb,
+                screenPos: leftHorizonScreen + new Vector2(180f, 0f),
+                diameterPx: visual.ZenithRadialDiameterPx * 0.88f * env,
+                rotation: time * 1.4f,
+                outerColor: darkEmber,
+                innerColor: solarAmber,
+                coreColor: blindingCore,
+                intensity: 1.15f * env,
+                rayDensity: 1.25f,
+                coreRadius: 0.14f,
+                transformMatrix: transform
+            );
+
+            EffectDrawing.DrawSapphireRays(
+                sb: sb,
+                screenPos: rightHorizonScreen - new Vector2(180f, 0f),
+                diameterPx: visual.ZenithRadialDiameterPx * 0.88f * env,
+                rotation: -time * 1.4f,
+                outerColor: darkEmber,
+                innerColor: solarAmber,
+                coreColor: blindingCore,
+                intensity: 1.15f * env,
+                rayDensity: 1.25f,
+                coreRadius: 0.14f,
+                transformMatrix: transform
+            );
+        }
+
+        // RadialRays в верхней точке разрыва зенита
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: zenithScreen + new Vector2(0f, 40f),
+            diameterPx: visual.ZenithRadialDiameterPx * env,
+            rotation: -time * 1.2f,
+            outerColor: darkEmber,
+            innerColor: goldenCorona,
+            coreColor: blindingCore,
+            intensity: 1.25f * env,
+            rayDensity: 1.30f,
+            coreRadius: 0.16f,
+            transformMatrix: transform
+        );
+
+        // Перспективная печать выжигания прямо на поверхности тайлов
+        EffectDrawing.DrawOccultPentagramSeal(
+            sb: sb,
+            screenCenter: impactScreen,
+            radiusPx: visual.GroundSealRadiusPx * env,
+            aimRotation: MathHelper.PiOver2,
+            spinRotation: time * 2.1f,
+            opacity: 0.88f * env,
+            darkColor: darkEmber,
+            crimsonColor: solarAmber,
+            coreColor: blindingCore,
+            flashProgress: Math.Clamp(1f - zp.ActiveProgress * 4.5f, 0f, 1f)
+        );
+
+        // Электрические разряды солнечной плазмы вдоль вертикального и горизонтального лучей
+        float boltTick = MathF.Floor(time * 24f);
+        EffectDrawing.DrawUltraHDLightning(
+            sb: sb,
+            startScreenPos: zenithScreen + new Vector2(0f, 40f),
+            endScreenPos: impactScreen,
+            seed: boltTick * 4.37f,
+            thicknessPx: 3.6f * env,
+            maxDisplacementPx: ZenithMeridianPerk.DefaultProfile.BeamHalfWidthPx * 0.82f,
+            opacity: 0.85f * env,
+            darkShadowColor: darkEmber,
+            primaryGlowColor: solarAmber,
+            coreColor: blindingCore,
+            spawnBranches: true
+        );
+
+        if (hasHoriz)
+        {
+            EffectDrawing.DrawUltraHDLightning(
+                sb: sb,
+                startScreenPos: leftHorizonScreen + new Vector2(180f, 0f),
+                endScreenPos: rightHorizonScreen - new Vector2(180f, 0f),
+                seed: boltTick * 7.19f + 13.5f,
+                thicknessPx: 3.2f * env,
+                maxDisplacementPx: ZenithMeridianPerk.DefaultProfile.HorizontalBeamHalfHeightPx * 0.80f,
+                opacity: 0.82f * env,
+                darkShadowColor: darkEmber,
+                primaryGlowColor: solarAmber,
+                coreColor: blindingCore,
+                spawnBranches: true
+            );
+        }
+
+        sb.End();
+    }
+
+    private static void DrawBeamCoreLayers(
+        SpriteBatch sb,
+        Texture2D ribbon,
+        Vector2 centerScreen,
+        float lengthPx,
+        float widthPx,
+        float rotation,
+        float env,
+        Color darkEmber,
+        Color solarAmber,
+        Color blindingCore)
+    {
+        Vector2 origin = ribbon.Size() * 0.5f;
+
+        sb.Draw(
+            ribbon,
+            centerScreen,
+            null,
+            EffectDrawing.Emission(darkEmber, 0.42f * env),
+            rotation,
+            origin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 1.18f) / ribbon.Height),
+            SpriteEffects.None,
+            0f
+        );
+
+        sb.Draw(
+            ribbon,
+            centerScreen,
+            null,
+            EffectDrawing.Emission(solarAmber, 0.82f * env),
+            rotation,
+            origin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 0.88f) / ribbon.Height),
+            SpriteEffects.None,
+            0f
+        );
+
+        sb.Draw(
+            ribbon,
+            centerScreen,
+            null,
+            EffectDrawing.Emission(blindingCore, 0.96f * env),
+            rotation,
+            origin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 0.42f) / ribbon.Height),
+            SpriteEffects.None,
+            0f
         );
     }
 }

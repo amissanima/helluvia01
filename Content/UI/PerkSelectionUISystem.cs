@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using helluvia01.Content.Graphics;
+using helluvia01.Content.Items.Currency;
 using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
@@ -58,6 +59,7 @@ public sealed class PerkSelectionUISystem : ModSystem
     private float _openAnim;
 
     private bool _codexOpen;
+    private int _codexNpcIndex = -1; // >= 0: открыт через NPC (оплата валютой Helluvia), -1: свободный режим HUD
     private bool _onlyOwned;
     private bool _waitMouseReleaseBeforePick;
     private bool _draggingScrollbar;
@@ -75,11 +77,25 @@ public sealed class PerkSelectionUISystem : ModSystem
     private readonly List<PerkDefinition> _sortedBuffer = new(32);
     private readonly List<HereticCovenantDefinition> _hereticBuffer = new(16);
 
+    private bool IsNpcMerchantMode => _codexNpcIndex >= 0;
+
+    public void OpenCodexFromNpc(int npcIndex)
+    {
+        _codexOpen = true;
+        _codexNpcIndex = npcIndex;
+        _scrollRowOffset = 0;
+        _draggingScrollbar = false;
+        _draggingWindow = false;
+        _resizingEdge = ResizeEdge.None;
+        SoundEngine.PlaySound(SoundID.MenuOpen);
+    }
+
     public override void OnWorldUnload()
     {
         Array.Clear(_hoverAnim, 0, _hoverAnim.Length);
         _openAnim = 0f;
         _codexOpen = false;
+        _codexNpcIndex = -1;
         _draggingScrollbar = false;
         _draggingWindow = false;
         _resizingEdge = ResizeEdge.None;
@@ -115,6 +131,17 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         PerkPlayer perkPlayer = player.GetModPlayer<PerkPlayer>();
 
+        // Автоматически закрываем окно торговца, если игрок отошёл далеко от ведьмы
+        if (_codexOpen && IsNpcMerchantMode)
+        {
+            if (_codexNpcIndex >= Main.maxNPCs ||
+                !Main.npc[_codexNpcIndex].active ||
+                Vector2.DistanceSquared(player.Center, Main.npc[_codexNpcIndex].Center) > 320f * 320f)
+            {
+                CloseCodex();
+            }
+        }
+
         if (!perkPlayer.HasPendingSelection)
             DrawBottomLeftHud(sb, player, perkPlayer);
 
@@ -131,7 +158,7 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         if (perkPlayer.HasPendingSelection)
         {
-            _codexOpen = false;
+            CloseCodex(playSound: false);
             DrawPerkSelection(sb, player, perkPlayer);
         }
         else
@@ -140,6 +167,95 @@ public sealed class PerkSelectionUISystem : ModSystem
             _waitMouseReleaseBeforePick = true;
             Array.Clear(_hoverAnim, 0, _hoverAnim.Length);
         }
+    }
+
+    private void CloseCodex(bool playSound = false)
+    {
+        _codexOpen = false;
+        _codexNpcIndex = -1;
+        _draggingScrollbar = false;
+        _draggingWindow = false;
+        _resizingEdge = ResizeEdge.None;
+        if (playSound)
+            SoundEngine.PlaySound(SoundID.MenuClose);
+    }
+
+    // =========================================================================
+    // ЭКОНОМИКА ВАЛЮТЫ HELLUVIA ДЛЯ РЕЖИМА ТОРГОВЦА NPC
+    // =========================================================================
+    private static int GetBindCost(PerkRarity rarity) => rarity switch
+    {
+        PerkRarity.Profane => 2,
+        PerkRarity.Ascendant => 4,
+        PerkRarity.Cataclysmic => 6,
+        PerkRarity.Angelic => 8,
+        PerkRarity.Diabolical => 10,
+        _ => 2
+    };
+
+    private static int GetUnbindCost(PerkRarity rarity) => Math.Max(1, GetBindCost(rarity) / 2);
+
+    private static int CountPlayerHelluvia(Player player)
+    {
+        int itemType = ModContent.ItemType<HelluviaSigilItem>();
+        int total = CountInArray(player.inventory, itemType, 58);
+        total += CountInArray(player.bank.item, itemType, player.bank.item.Length);
+        total += CountInArray(player.bank2.item, itemType, player.bank2.item.Length);
+        total += CountInArray(player.bank3.item, itemType, player.bank3.item.Length);
+        total += CountInArray(player.bank4.item, itemType, player.bank4.item.Length);
+        return total;
+    }
+
+    private static int CountInArray(Item[] items, int itemType, int limit)
+    {
+        int count = 0;
+        int len = Math.Min(items.Length, limit);
+        for (int i = 0; i < len; i++)
+        {
+            Item it = items[i];
+            if (!it.IsAir && it.type == itemType && it.stack > 0)
+                count += it.stack;
+        }
+        return count;
+    }
+
+    private static bool TryConsumeHelluvia(Player player, int amount)
+    {
+        if (amount <= 0)
+            return true;
+
+        if (CountPlayerHelluvia(player) < amount)
+            return false;
+
+        int remaining = amount;
+        int itemType = ModContent.ItemType<HelluviaSigilItem>();
+
+        remaining -= ConsumeFromArray(player.inventory, itemType, 58, remaining);
+        if (remaining > 0) remaining -= ConsumeFromArray(player.bank.item, itemType, player.bank.item.Length, remaining);
+        if (remaining > 0) remaining -= ConsumeFromArray(player.bank2.item, itemType, player.bank2.item.Length, remaining);
+        if (remaining > 0) remaining -= ConsumeFromArray(player.bank3.item, itemType, player.bank3.item.Length, remaining);
+        if (remaining > 0) remaining -= ConsumeFromArray(player.bank4.item, itemType, player.bank4.item.Length, remaining);
+
+        return remaining <= 0;
+    }
+
+    private static int ConsumeFromArray(Item[] items, int itemType, int limit, int needed)
+    {
+        int consumed = 0;
+        int len = Math.Min(items.Length, limit);
+        for (int i = 0; i < len && consumed < needed; i++)
+        {
+            Item it = items[i];
+            if (it.IsAir || it.type != itemType || it.stack <= 0)
+                continue;
+
+            int take = Math.Min(it.stack, needed - consumed);
+            it.stack -= take;
+            consumed += take;
+            if (it.stack <= 0)
+                it.TurnToAir();
+        }
+        return consumed;
     }
 
     // =========================================================================
@@ -181,12 +297,20 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         if (toggleHover && Main.mouseLeft && Main.mouseLeftRelease)
         {
-            _codexOpen = !_codexOpen;
-            _scrollRowOffset = 0;
-            _draggingScrollbar = false;
-            _draggingWindow = false;
-            _resizingEdge = ResizeEdge.None;
-            SoundEngine.PlaySound(SoundID.MenuTick);
+            if (_codexOpen)
+            {
+                CloseCodex(playSound: true);
+            }
+            else
+            {
+                _codexOpen = true;
+                _codexNpcIndex = -1;
+                _scrollRowOffset = 0;
+                _draggingScrollbar = false;
+                _draggingWindow = false;
+                _resizingEdge = ResizeEdge.None;
+                SoundEngine.PlaySound(SoundID.MenuTick);
+            }
         }
 
         cursorX += HudIconSize + HudIconGap + 4;
@@ -214,7 +338,6 @@ public sealed class PerkSelectionUISystem : ModSystem
             cursorX += HudIconSize + HudIconGap;
         }
 
-        // Пробуждённые Heretic Covenants отделяются тонкой вертикальной чертой
         if (_hereticBuffer.Count > 0)
         {
             if (_sortedBuffer.Count > 0)
@@ -371,18 +494,16 @@ public sealed class PerkSelectionUISystem : ModSystem
     {
         if (Main.keyState.IsKeyDown(Keys.Escape))
         {
-            _codexOpen = false;
-            _draggingScrollbar = false;
-            _draggingWindow = false;
-            _resizingEdge = ResizeEdge.None;
-            SoundEngine.PlaySound(SoundID.MenuClose);
+            CloseCodex(playSound: true);
             return;
         }
 
         EnsureValidCodexBounds();
 
         Point mouse = Main.MouseScreen.ToPoint();
-        bool shiftHeld = Main.keyState.IsKeyDown(Keys.LeftShift) || Main.keyState.IsKeyDown(Keys.RightShift);
+        bool shiftHeld = !IsNpcMerchantMode && (Main.keyState.IsKeyDown(Keys.LeftShift) || Main.keyState.IsKeyDown(Keys.RightShift));
+        int helluviaBalance = IsNpcMerchantMode ? CountPlayerHelluvia(player) : 0;
+
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         Texture2D diamond = EffectDrawing.SoftSharpDiamond;
         DynamicSpriteFont font = FontAssets.MouseText.Value;
@@ -403,7 +524,8 @@ public sealed class PerkSelectionUISystem : ModSystem
         int rollW = (int)(font.MeasureString(rollLabel).X * 0.74f) + 14;
         Rectangle rollRect = new(clearRect.X - 8 - rollW, panelRect.Y + 13, rollW, 22);
 
-        Rectangle headerDragRect = new(panelRect.X + 6, panelRect.Y + 4, Math.Max(80, rollRect.X - panelRect.X - 12), 38);
+        int rightMostHeaderX = IsNpcMerchantMode ? closeRect.X : rollRect.X;
+        Rectangle headerDragRect = new(panelRect.X + 6, panelRect.Y + 4, Math.Max(80, rightMostHeaderX - panelRect.X - 12), 38);
 
         bool isInteractingWithFrame = _draggingWindow || _resizingEdge != ResizeEdge.None || _draggingScrollbar;
         if (panelRect.Contains(mouse) || cornerGripRect.Contains(mouse) || isInteractingWithFrame)
@@ -416,6 +538,7 @@ public sealed class PerkSelectionUISystem : ModSystem
         clearRect = new(closeRect.X - 10 - clearW, panelRect.Y + 13, clearW, 22);
         rollRect = new(clearRect.X - 8 - rollW, panelRect.Y + 13, rollW, 22);
         cornerGripRect = new(panelRect.Right - 18, panelRect.Bottom - 18, 18, 18);
+        rightMostHeaderX = IsNpcMerchantMode ? closeRect.X : rollRect.X;
 
         Color frameAccent = _rarityFilter switch
         {
@@ -439,10 +562,11 @@ public sealed class PerkSelectionUISystem : ModSystem
             sb.Draw(pixel, new Rectangle(panelRect.X + 3, panelRect.Y + 3, panelRect.Width - 6, 38), frameAccent * 0.08f);
         }
 
+        string titleText = IsNpcMerchantMode ? "COVENANT ALTAR" : "BLOOD COVENANTS";
         ChatManager.DrawColorCodedStringWithShadow(
             sb,
             FontAssets.DeathText.Value,
-            "BLOOD COVENANTS",
+            titleText,
             new Vector2(panelRect.X + 20f, panelRect.Y + 13f),
             new Color(255, 220, 215),
             0f,
@@ -474,61 +598,70 @@ public sealed class PerkSelectionUISystem : ModSystem
 
         if (closeHover && Main.mouseLeft && Main.mouseLeftRelease)
         {
-            _codexOpen = false;
-            _draggingScrollbar = false;
-            SoundEngine.PlaySound(SoundID.MenuClose);
+            CloseCodex(playSound: true);
             return;
         }
 
-        // Кнопка [CLEAR ALL]
-        bool clearHover = !isInteractingWithFrame && ownedRanks > 0 && clearRect.Contains(mouse);
-        sb.Draw(pixel, clearRect, (clearHover ? new Color(125, 18, 36) : new Color(36, 8, 15)) * (ownedRanks > 0 ? 0.95f : 0.45f));
-        DrawRectOutline(sb, pixel, clearRect, (clearHover ? new Color(255, 130, 145) : new Color(135, 22, 42)) * (ownedRanks > 0 ? 1f : 0.45f), 1);
-        ChatManager.DrawColorCodedStringWithShadow(
-            sb, font, clearLabel,
-            new Vector2(clearRect.X + 7f, clearRect.Y + 3f),
-            (clearHover ? Color.White : new Color(235, 165, 175)) * (ownedRanks > 0 ? 1f : 0.45f),
-            0f, Vector2.Zero, new Vector2(0.74f)
-        );
-
-        if (clearHover && Main.mouseLeft && Main.mouseLeftRelease)
+        if (!IsNpcMerchantMode)
         {
-            perkPlayer.ClearPerks();
-            SoundEngine.PlaySound(SoundID.MenuClose);
-        }
+            // Кнопка [CLEAR ALL] (только в свободном HUD-кодексе)
+            bool clearHover = !isInteractingWithFrame && ownedRanks > 0 && clearRect.Contains(mouse);
+            sb.Draw(pixel, clearRect, (clearHover ? new Color(125, 18, 36) : new Color(36, 8, 15)) * (ownedRanks > 0 ? 0.95f : 0.45f));
+            DrawRectOutline(sb, pixel, clearRect, (clearHover ? new Color(255, 130, 145) : new Color(135, 22, 42)) * (ownedRanks > 0 ? 1f : 0.45f), 1);
+            ChatManager.DrawColorCodedStringWithShadow(
+                sb, font, clearLabel,
+                new Vector2(clearRect.X + 7f, clearRect.Y + 3f),
+                (clearHover ? Color.White : new Color(235, 165, 175)) * (ownedRanks > 0 ? 1f : 0.45f),
+                0f, Vector2.Zero, new Vector2(0.74f)
+            );
 
-        // Кнопка [TEST ROLL]
-        bool rollHover = !isInteractingWithFrame && rollRect.Contains(mouse);
-        sb.Draw(pixel, rollRect, (rollHover ? new Color(115, 78, 18) : new Color(46, 30, 8)) * 0.95f);
-        DrawRectOutline(sb, pixel, rollRect, rollHover ? new Color(255, 225, 120) : new Color(185, 135, 38), 1);
-        ChatManager.DrawColorCodedStringWithShadow(
-            sb, font, rollLabel,
-            new Vector2(rollRect.X + 7f, rollRect.Y + 3f),
-            rollHover ? Color.White : new Color(255, 215, 115),
-            0f, Vector2.Zero, new Vector2(0.74f)
-        );
-
-        if (rollHover && Main.mouseLeft && Main.mouseLeftRelease)
-        {
-            if (perkPlayer.OpenSelection(3))
+            if (clearHover && Main.mouseLeft && Main.mouseLeftRelease)
             {
-                _codexOpen = false;
-                _draggingScrollbar = false;
-                SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.25f, Volume = 0.8f });
-                return;
+                perkPlayer.ClearPerks();
+                SoundEngine.PlaySound(SoundID.MenuClose);
+            }
+
+            // Кнопка [TEST ROLL]
+            bool rollHover = !isInteractingWithFrame && rollRect.Contains(mouse);
+            sb.Draw(pixel, rollRect, (rollHover ? new Color(115, 78, 18) : new Color(46, 30, 8)) * 0.95f);
+            DrawRectOutline(sb, pixel, rollRect, rollHover ? new Color(255, 225, 120) : new Color(185, 135, 38), 1);
+            ChatManager.DrawColorCodedStringWithShadow(
+                sb, font, rollLabel,
+                new Vector2(rollRect.X + 7f, rollRect.Y + 3f),
+                rollHover ? Color.White : new Color(255, 215, 115),
+                0f, Vector2.Zero, new Vector2(0.74f)
+            );
+
+            if (rollHover && Main.mouseLeft && Main.mouseLeftRelease)
+            {
+                if (perkPlayer.OpenSelection(3))
+                {
+                    CloseCodex(playSound: false);
+                    SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.25f, Volume = 0.8f });
+                    return;
+                }
             }
         }
 
-        string counterText = $"BOUND: {ownedPerksCount}  •  RANKS: {ownedRanks}";
+        string counterText = IsNpcMerchantMode
+            ? $"{helluviaBalance}  •  BOUND: {ownedPerksCount} ({ownedRanks})"
+            : $"BOUND: {ownedPerksCount}  •  RANKS: {ownedRanks}";
+        Color counterColor = IsNpcMerchantMode ? new Color(255, 210, 115) : new Color(215, 195, 200);
         Vector2 counterSize = font.MeasureString(counterText) * 0.76f;
-        if (rollRect.X - 14f - counterSize.X > panelRect.X + 245f)
+        float coinReserve = IsNpcMerchantMode ? 24f : 0f;
+
+        if (rightMostHeaderX - 14f - counterSize.X - coinReserve > panelRect.X + 235f)
         {
+            float textX = rightMostHeaderX - 14f - counterSize.X;
+            if (IsNpcMerchantMode)
+                DrawHelluviaCoinIcon(sb, new Vector2(textX - 13f, panelRect.Y + 23f), 20f);
+
             ChatManager.DrawColorCodedStringWithShadow(
                 sb,
                 font,
                 counterText,
-                new Vector2(rollRect.X - 14f - counterSize.X, panelRect.Y + 16f),
-                new Color(215, 195, 200),
+                new Vector2(textX, panelRect.Y + 16f),
+                counterColor,
                 0f,
                 Vector2.Zero,
                 new Vector2(0.76f)
@@ -558,7 +691,6 @@ public sealed class PerkSelectionUISystem : ModSystem
             (CodexRarityFilter.Heretic, "HERETIC", HereticPrimary)
         };
 
-        // Динамически поджимаем масштаб текста вкладок, если окно сузили до минимума
         float rawTabsTextWidth = 0f;
         for (int t = 0; t < tabs.Length; t++)
             rawTabsTextWidth += font.MeasureString(tabs[t].label).X;
@@ -638,7 +770,7 @@ public sealed class PerkSelectionUISystem : ModSystem
         // =====================================================================
         if (_rarityFilter == CodexRarityFilter.Heretic)
         {
-            DrawHereticCodexContent(sb, perkPlayer, panelRect, tabY + tabH + 20, mouse, isInteractingWithFrame, frameAccent, cornerGripRect, previewGap);
+            DrawHereticCodexContent(sb, player, perkPlayer, panelRect, tabY + tabH + 20, mouse, isInteractingWithFrame, frameAccent, cornerGripRect, previewGap, helluviaBalance);
             return;
         }
 
@@ -734,7 +866,13 @@ public sealed class PerkSelectionUISystem : ModSystem
                 PerkDefinition perk = _sortedBuffer[idx];
                 int stacks = perkPlayer.GetStacks(perk.Name);
                 bool owned = stacks > 0;
+                bool unlocked = perk.IsUnlocked(player);
                 bool matchesFilter = _rarityFilter == CodexRarityFilter.All || MatchesRarityFilter(perk.Rarity, _rarityFilter);
+
+                int bindCost = GetBindCost(perk.Rarity);
+                int unbindCost = GetUnbindCost(perk.Rarity);
+                bool canAffordBind = !IsNpcMerchantMode || helluviaBalance >= bindCost;
+                bool canAffordUnbind = !IsNpcMerchantMode || helluviaBalance >= unbindCost;
 
                 int cx = gridStartX + col * (cellW + cellGapX);
                 int cy = gridStartY + row * (cellH + cellGapY);
@@ -748,7 +886,7 @@ public sealed class PerkSelectionUISystem : ModSystem
                 }
 
                 (Color rarityCol, Color darkCol, Color highlightCol) = PerkDefinition.GetRarityColors(perk.Rarity);
-                float dimMult = matchesFilter ? 1f : 0.42f;
+                float dimMult = (matchesFilter ? 1f : 0.42f) * (unlocked ? 1f : 0.62f);
 
                 Color cellBg = owned
                     ? Color.Lerp(new Color(14, 5, 12), darkCol, 0.68f)
@@ -785,19 +923,41 @@ public sealed class PerkSelectionUISystem : ModSystem
                 );
 
                 string rarityName = perk.Rarity.ToString().ToUpperInvariant();
-                string statusText = owned
-                    ? $"{rarityName}  •  RANK {stacks}/{perk.MaxStacks}"
-                    : $"{rarityName}  •  UNBOUND";
+                string statusText;
+                if (!unlocked)
+                {
+                    statusText = $"{rarityName}  •  SEALED (TRIAL)";
+                }
+                else if (IsNpcMerchantMode)
+                {
+                    statusText = owned
+                        ? $"RANK {stacks}/{perk.MaxStacks}  •  +{bindCost} / -{unbindCost} H"
+                        : $"{rarityName}  •  {bindCost} HELLUVIA";
+                }
+                else
+                {
+                    statusText = owned
+                        ? $"{rarityName}  •  RANK {stacks}/{perk.MaxStacks}"
+                        : $"{rarityName}  •  UNBOUND";
+                }
 
-                Color statusCol = (owned ? rarityCol : rarityCol * 0.72f) * dimMult;
+                Color statusCol = (!unlocked
+                    ? new Color(150, 175, 195)
+                    : (IsNpcMerchantMode && !canAffordBind && !owned
+                        ? new Color(235, 95, 110)
+                        : (owned ? rarityCol : rarityCol * 0.72f))) * dimMult;
+
+                Vector2 rawStatusSize = font.MeasureString(statusText);
+                float statusScale = rawStatusSize.X > 0f ? Math.Min(0.75f, maxTitleWidth / rawStatusSize.X) : 0.75f;
+
                 ChatManager.DrawColorCodedStringWithShadow(
                     sb, font, statusText,
                     new Vector2(textStartX, cellRect.Y + 37f),
-                    statusCol, 0f, Vector2.Zero, new Vector2(0.75f)
+                    statusCol, 0f, Vector2.Zero, new Vector2(statusScale)
                 );
 
-                bool canRemove = stacks > 0;
-                bool canAdd = stacks < perk.MaxStacks;
+                bool canRemove = stacks > 0 && canAffordUnbind;
+                bool canAdd = unlocked && stacks < perk.MaxStacks && canAffordBind;
                 bool minusHover = !isInteractingWithFrame && canRemove && minusRect.Contains(mouse);
                 bool plusHover = !isInteractingWithFrame && canAdd && plusRect.Contains(mouse);
 
@@ -819,21 +979,30 @@ public sealed class PerkSelectionUISystem : ModSystem
                     0f, Vector2.Zero, new Vector2(0.85f)
                 );
 
-                if (minusHover && Main.mouseLeft && Main.mouseLeftRelease)
+                bool clickedPlus = plusHover && Main.mouseLeft && Main.mouseLeftRelease;
+                bool clickedMinus = minusHover && Main.mouseLeft && Main.mouseLeftRelease;
+                bool clickedCellBind = cellHover && !minusRect.Contains(mouse) && !plusRect.Contains(mouse) && Main.mouseLeft && Main.mouseLeftRelease;
+                bool clickedCellUnbind = cellHover && !minusRect.Contains(mouse) && !plusRect.Contains(mouse) && Main.mouseRight && Main.mouseRightRelease;
+
+                if (clickedPlus || clickedCellBind)
                 {
-                    if (shiftHeld)
+                    if (!unlocked || stacks >= perk.MaxStacks)
                     {
-                        while (perkPlayer.TryRemovePerk(perk)) { }
-                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.4f });
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
                     }
-                    else if (perkPlayer.TryRemovePerk(perk))
+                    else if (IsNpcMerchantMode)
                     {
-                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.25f });
+                        if (TryConsumeHelluvia(player, bindCost) && perkPlayer.TryGrantPerk(perk))
+                        {
+                            helluviaBalance = CountPlayerHelluvia(player);
+                            SoundEngine.PlaySound(SoundID.Coins with { Pitch = 0.15f });
+                        }
+                        else
+                        {
+                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
+                        }
                     }
-                }
-                else if (plusHover && Main.mouseLeft && Main.mouseLeftRelease)
-                {
-                    if (shiftHeld)
+                    else if (shiftHeld)
                     {
                         while (perkPlayer.TryGrantPerk(perk)) { }
                         SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = 0.4f });
@@ -843,41 +1012,46 @@ public sealed class PerkSelectionUISystem : ModSystem
                         SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = 0.2f });
                     }
                 }
-                else if (cellHover && !minusRect.Contains(mouse) && !plusRect.Contains(mouse))
+                else if (clickedMinus || clickedCellUnbind)
                 {
-                    if (Main.mouseLeft && Main.mouseLeftRelease)
+                    if (stacks <= 0)
                     {
-                        if (shiftHeld)
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
+                    }
+                    else if (IsNpcMerchantMode)
+                    {
+                        if (TryConsumeHelluvia(player, unbindCost) && perkPlayer.TryRemovePerk(perk))
                         {
-                            while (perkPlayer.TryGrantPerk(perk)) { }
-                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = 0.4f });
+                            helluviaBalance = CountPlayerHelluvia(player);
+                            SoundEngine.PlaySound(SoundID.Coins with { Pitch = -0.25f });
                         }
-                        else if (perkPlayer.TryGrantPerk(perk))
+                        else
                         {
-                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = 0.2f });
+                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
                         }
                     }
-                    else if (Main.mouseRight && Main.mouseRightRelease)
+                    else if (shiftHeld)
                     {
-                        if (shiftHeld)
-                        {
-                            while (perkPlayer.TryRemovePerk(perk)) { }
-                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.4f });
-                        }
-                        else if (perkPlayer.TryRemovePerk(perk))
-                        {
-                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.25f });
-                        }
+                        while (perkPlayer.TryRemovePerk(perk)) { }
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.4f });
+                    }
+                    else if (perkPlayer.TryRemovePerk(perk))
+                    {
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.25f });
                     }
                 }
             }
         }
 
         int footerY = panelRect.Bottom - 26;
+        string footerHint = IsNpcMerchantMode
+            ? "[LMB/+] Bind (Spend Helluvia)   [RMB/-] Sever (Spend Helluvia)   [Drag Header/Corner] Move & Resize"
+            : "[LMB/+] Bind   [RMB/-] Unbind   [Shift] Max/Clear   [Drag Header/Corner] Move & Resize";
+
         ChatManager.DrawColorCodedStringWithShadow(
             sb,
             font,
-            "[LMB/+] Bind   [RMB/-] Unbind   [Shift] Max/Clear   [Drag Header/Corner] Move & Resize",
+            footerHint,
             new Vector2(panelRect.X + 18f, footerY),
             new Color(145, 130, 140),
             0f,
@@ -925,6 +1099,7 @@ public sealed class PerkSelectionUISystem : ModSystem
 
     private void DrawHereticCodexContent(
         SpriteBatch sb,
+        Player player,
         PerkPlayer perkPlayer,
         Rectangle panelRect,
         int gridStartY,
@@ -932,7 +1107,8 @@ public sealed class PerkSelectionUISystem : ModSystem
         bool isInteractingWithFrame,
         Color frameAccent,
         Rectangle cornerGripRect,
-        int previewGap)
+        int previewGap,
+        int helluviaBalance)
     {
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         Texture2D diamond = EffectDrawing.SoftSharpDiamond;
@@ -1017,11 +1193,33 @@ public sealed class PerkSelectionUISystem : ModSystem
 
                 int ownedParts = 0;
                 int totalParts = cov.RequiredPerkNames.Count;
+                int awakenCost = 0;
+                int severCost = 0;
+                bool allPartsUnlocked = true;
+
                 for (int r = 0; r < totalParts; r++)
                 {
-                    if (perkPlayer.GetStacks(cov.RequiredPerkNames[r]) > 0)
-                        ownedParts++;
+                    string reqName = cov.RequiredPerkNames[r];
+                    int st = perkPlayer.GetStacks(reqName);
+                    if (PerkRegistry.TryGet(reqName, out var reqPerk) && reqPerk != null)
+                    {
+                        if (!reqPerk.IsUnlocked(player))
+                            allPartsUnlocked = false;
+
+                        if (st > 0)
+                        {
+                            ownedParts++;
+                            severCost += GetUnbindCost(reqPerk.Rarity) * st;
+                        }
+                        else
+                        {
+                            awakenCost += GetBindCost(reqPerk.Rarity);
+                        }
+                    }
                 }
+
+                bool canAffordAwaken = !IsNpcMerchantMode || helluviaBalance >= awakenCost;
+                bool canAffordSever = !IsNpcMerchantMode || helluviaBalance >= severCost;
 
                 int cx = gridStartX + col * (cellW + cellGapX);
                 int cy = gridStartY + row * (cellH + cellGapY);
@@ -1093,19 +1291,36 @@ public sealed class PerkSelectionUISystem : ModSystem
                     titleCol, 0f, Vector2.Zero, new Vector2(titleScale)
                 );
 
-                string statusText = awakened
-                    ? $"HERETIC  •  AWAKENED ({ownedParts}/{totalParts})"
-                    : $"HERETIC  •  DORMANT ({ownedParts}/{totalParts})";
+                string statusText;
+                if (!allPartsUnlocked)
+                {
+                    statusText = $"HERETIC  •  SEALED ({ownedParts}/{totalParts})";
+                }
+                else if (IsNpcMerchantMode)
+                {
+                    statusText = awakened
+                        ? $"AWAKENED  •  SEVER: {severCost} H"
+                        : $"HERETIC ({ownedParts}/{totalParts})  •  {awakenCost} HELLUVIA";
+                }
+                else
+                {
+                    statusText = awakened
+                        ? $"HERETIC  •  AWAKENED ({ownedParts}/{totalParts})"
+                        : $"HERETIC  •  DORMANT ({ownedParts}/{totalParts})";
+                }
 
                 Color statusCol = awakened ? HereticPrimary : HereticPrimary * 0.72f;
+                Vector2 rawStatusSize = font.MeasureString(statusText);
+                float statusScale = rawStatusSize.X > 0f ? Math.Min(0.74f, maxTitleWidth / rawStatusSize.X) : 0.74f;
+
                 ChatManager.DrawColorCodedStringWithShadow(
                     sb, font, statusText,
                     new Vector2(textStartX, cellRect.Y + 41f),
-                    statusCol, 0f, Vector2.Zero, new Vector2(0.74f)
+                    statusCol, 0f, Vector2.Zero, new Vector2(statusScale)
                 );
 
-                bool canRemove = ownedParts > 0;
-                bool canAdd = !awakened;
+                bool canRemove = ownedParts > 0 && canAffordSever;
+                bool canAdd = allPartsUnlocked && !awakened && canAffordAwaken;
                 bool minusHover = !isInteractingWithFrame && canRemove && minusRect.Contains(mouse);
                 bool plusHover = !isInteractingWithFrame && canAdd && plusRect.Contains(mouse);
 
@@ -1127,52 +1342,75 @@ public sealed class PerkSelectionUISystem : ModSystem
                     0f, Vector2.Zero, new Vector2(0.85f)
                 );
 
-                // Выдача / снятие всех компонентов еретического завета по клику
                 bool triggerAwaken = (plusHover && Main.mouseLeft && Main.mouseLeftRelease)
                     || (cellHover && !minusRect.Contains(mouse) && !plusRect.Contains(mouse) && Main.mouseLeft && Main.mouseLeftRelease);
                 bool triggerSever = (minusHover && Main.mouseLeft && Main.mouseLeftRelease)
                     || (cellHover && !minusRect.Contains(mouse) && !plusRect.Contains(mouse) && Main.mouseRight && Main.mouseRightRelease);
 
-                if (triggerAwaken && canAdd)
+                if (triggerAwaken)
                 {
-                    bool anyGranted = false;
-                    for (int r = 0; r < totalParts; r++)
+                    if (!canAdd)
                     {
-                        string reqName = cov.RequiredPerkNames[r];
-                        if (perkPlayer.GetStacks(reqName) <= 0 && PerkRegistry.TryGet(reqName, out var reqPerk) && reqPerk != null)
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
+                    }
+                    else if (!IsNpcMerchantMode || TryConsumeHelluvia(player, awakenCost))
+                    {
+                        bool anyGranted = false;
+                        for (int r = 0; r < totalParts; r++)
                         {
-                            if (perkPlayer.TryGrantPerk(reqPerk))
-                                anyGranted = true;
+                            string reqName = cov.RequiredPerkNames[r];
+                            if (perkPlayer.GetStacks(reqName) <= 0 && PerkRegistry.TryGet(reqName, out var reqPerk) && reqPerk != null)
+                            {
+                                if (perkPlayer.TryGrantPerk(reqPerk))
+                                    anyGranted = true;
+                            }
+                        }
+
+                        if (anyGranted)
+                        {
+                            helluviaBalance = CountPlayerHelluvia(player);
+                            SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.1f, Volume = 0.8f });
                         }
                     }
-
-                    if (anyGranted)
-                        SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.1f, Volume = 0.8f });
                 }
-                else if (triggerSever && canRemove)
+                else if (triggerSever)
                 {
-                    bool anyRemoved = false;
-                    for (int r = 0; r < totalParts; r++)
+                    if (!canRemove)
                     {
-                        string reqName = cov.RequiredPerkNames[r];
-                        if (PerkRegistry.TryGet(reqName, out var reqPerk) && reqPerk != null)
+                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.6f });
+                    }
+                    else if (!IsNpcMerchantMode || TryConsumeHelluvia(player, severCost))
+                    {
+                        bool anyRemoved = false;
+                        for (int r = 0; r < totalParts; r++)
                         {
-                            while (perkPlayer.TryRemovePerk(reqPerk))
-                                anyRemoved = true;
+                            string reqName = cov.RequiredPerkNames[r];
+                            if (PerkRegistry.TryGet(reqName, out var reqPerk) && reqPerk != null)
+                            {
+                                while (perkPlayer.TryRemovePerk(reqPerk))
+                                    anyRemoved = true;
+                            }
+                        }
+
+                        if (anyRemoved)
+                        {
+                            helluviaBalance = CountPlayerHelluvia(player);
+                            SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.35f });
                         }
                     }
-
-                    if (anyRemoved)
-                        SoundEngine.PlaySound(SoundID.MenuTick with { Pitch = -0.35f });
                 }
             }
         }
 
         int footerY = panelRect.Bottom - 26;
+        string footerHint = IsNpcMerchantMode
+            ? "[LMB/+] Awaken Heresy (Spend Helluvia)   [RMB/-] Sever (Spend Helluvia)"
+            : "[LMB/+] Awaken Heresy   [RMB/-] Sever Components   [Drag Header/Corner] Move & Resize";
+
         ChatManager.DrawColorCodedStringWithShadow(
             sb,
             font,
-            "[LMB/+] Awaken Heresy   [RMB/-] Sever Components   [Drag Header/Corner] Move & Resize",
+            footerHint,
             new Vector2(panelRect.X + 18f, footerY),
             new Color(145, 130, 140),
             0f,
@@ -1687,7 +1925,6 @@ public sealed class PerkSelectionUISystem : ModSystem
             );
         }
 
-        // Двойное встречное вращение рунического круга и лучевой звезды для Heretic Covenants
         sb.Draw(
             runeRing, center, null,
             EffectDrawing.Emission(HereticPrimary, awakened ? 0.65f : (hovered ? 0.46f : 0.26f)),
@@ -1793,6 +2030,27 @@ public sealed class PerkSelectionUISystem : ModSystem
                 0f, Vector2.Zero, new Vector2(0.68f)
             );
         }
+    }
+    private static void DrawHelluviaCoinIcon(SpriteBatch sb, Vector2 center, float sizePx)
+    {
+        int itemType = ModContent.ItemType<HelluviaSigilItem>();
+        Main.instance.LoadItem(itemType);
+
+        Texture2D tex = TextureAssets.Item[itemType].Value;
+        Rectangle frameRect = HelluviaSigilItem.GetCurrentFrameRect(tex);
+        float scale = sizePx / Math.Max(frameRect.Width, frameRect.Height);
+
+        sb.Draw(
+            tex,
+            center,
+            frameRect,
+            Color.White,
+            0f,
+            frameRect.Size() * 0.5f,
+            scale,
+            SpriteEffects.None,
+            0f
+        );
     }
 
     private static void DrawCodexToggleButton(SpriteBatch sb, Rectangle rect, int activeCount, bool hovered, bool isOpen)

@@ -38,8 +38,11 @@ public sealed class ZenithMeridianPlayer : ModPlayer
     private readonly List<DamageSample> _recentHits = new(128);
     private bool _isDealingBeamDamage;
 
-    public bool HasZenithMeridianPerk =>
-        Player.TryGetModPlayer(out PerkPlayer pp) && pp.GetStacks(nameof(ZenithMeridianPerk)) > 0;
+    public int MeridianStacks =>
+        Player.TryGetModPlayer(out PerkPlayer pp) ? pp.GetStacks(nameof(ZenithMeridianPerk)) : 0;
+
+    public bool HasZenithMeridianPerk => MeridianStacks > 0;
+    public bool HasHorizontalBeam => MeridianStacks >= 2;
 
     public MeridianState State { get; private set; } = MeridianState.Cooldown;
     public int StateTimer { get; private set; }
@@ -47,7 +50,9 @@ public sealed class ZenithMeridianPlayer : ModPlayer
 
     public float BeamWorldX { get; private set; }
     public float BeamFocusWorldY { get; private set; }
+    public float BeamGroundWorldY { get; private set; }
     public float LastBeamWorldX { get; private set; }
+    public float LastBeamFocusWorldY { get; private set; }
 
     public float TelegraphProgress
     {
@@ -73,9 +78,6 @@ public sealed class ZenithMeridianPlayer : ModPlayer
         }
     }
 
-    /// <summary>
-    /// Плавная огибающая яркости и силы луча (быстрое раскрытие в первые 12% времени, удержание и плавное затухание).
-    /// </summary>
     public float ActiveEnvelope
     {
         get
@@ -90,7 +92,15 @@ public sealed class ZenithMeridianPlayer : ModPlayer
         }
     }
 
-    public Vector2 ImpactWorldPos => new(BeamWorldX, BeamFocusWorldY);
+    /// <summary>
+    /// Точка контакта вертикального луча с поверхностью тайлов под курсором.
+    /// </summary>
+    public Vector2 ImpactWorldPos => new(BeamWorldX, BeamGroundWorldY);
+
+    /// <summary>
+    /// Точка пересечения вертикального и горизонтального лучей (на уровне курсора).
+    /// </summary>
+    public Vector2 CrossIntersectionWorldPos => new(BeamWorldX, BeamFocusWorldY);
 
     public override void OnEnterWorld()
     {
@@ -157,21 +167,18 @@ public sealed class ZenithMeridianPlayer : ModPlayer
 
                 StateTimer++;
                 if (StateTimer >= profile.CooldownTicks)
-                {
                     StartTelegraph();
-                }
                 break;
             }
 
             case MeridianState.Telegraph:
             {
                 StateTimer++;
-                UpdateBeamTracking(lerpSpeed: 0.24f);
+                UpdateBeamTracking(lerpX: 0.24f, lerpY: 0.24f);
+                BeamGroundWorldY = ResolveGroundWorldY(BeamWorldX, BeamFocusWorldY, profile.MaxGroundSearchPx);
 
                 if (StateTimer >= profile.TelegraphTicks)
-                {
                     ActivateBeam();
-                }
                 break;
             }
 
@@ -179,17 +186,17 @@ public sealed class ZenithMeridianPlayer : ModPlayer
             {
                 StateTimer++;
                 LastBeamWorldX = BeamWorldX;
-                UpdateBeamTracking(lerpSpeed: profile.TrackingLerp);
+                LastBeamFocusWorldY = BeamFocusWorldY;
+                UpdateBeamTracking(lerpX: profile.TrackingLerp, lerpY: profile.TrackingLerp);
+                BeamGroundWorldY = ResolveGroundWorldY(BeamWorldX, BeamFocusWorldY, profile.MaxGroundSearchPx);
 
                 if (StateTimer % profile.HitIntervalTicks == 0)
-                {
                     ApplyBeamTickEffects(profile);
-                }
 
                 if (!Main.dedServ && Player.whoAmI == Main.myPlayer &&
                     StateTimer % profile.ScorchCrackIntervalTicks == 0)
                 {
-                    ScreenPostProcessSystem.AddScorchCrack(ImpactWorldPos, scale: 1.05f, lifeTicks: 240);
+                    ScreenPostProcessSystem.AddScorchCrack(ImpactWorldPos, scale: 1.25f, lifeTicks: 240);
                 }
 
                 SubmitLocalImpactWarp();
@@ -216,74 +223,98 @@ public sealed class ZenithMeridianPlayer : ModPlayer
         BeamWorldX = initialTarget.X;
         BeamFocusWorldY = initialTarget.Y;
         LastBeamWorldX = BeamWorldX;
+        LastBeamFocusWorldY = BeamFocusWorldY;
+        BeamGroundWorldY = ResolveGroundWorldY(BeamWorldX, BeamFocusWorldY, ZenithMeridianPerk.DefaultProfile.MaxGroundSearchPx);
 
         if (Player.whoAmI == Main.myPlayer && !Main.dedServ)
-        {
             SoundEngine.PlaySound(SoundID.Item15 with { Volume = 0.65f, Pitch = 0.45f }, ImpactWorldPos);
-        }
     }
 
     private void ActivateBeam()
     {
         State = MeridianState.Active;
         StateTimer = 0;
+        BeamGroundWorldY = ResolveGroundWorldY(BeamWorldX, BeamFocusWorldY, ZenithMeridianPerk.DefaultProfile.MaxGroundSearchPx);
 
         if (Player.whoAmI == Main.myPlayer && !Main.dedServ)
         {
-            SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.90f, Pitch = -0.15f }, ImpactWorldPos);
-            SoundEngine.PlaySound(SoundID.DD2_ExplosiveTrapExplode with { Volume = 0.65f, Pitch = 0.25f }, ImpactWorldPos);
+            SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.92f, Pitch = HasHorizontalBeam ? -0.22f : -0.15f }, ImpactWorldPos);
+            SoundEngine.PlaySound(SoundID.DD2_ExplosiveTrapExplode with { Volume = 0.68f, Pitch = 0.25f }, ImpactWorldPos);
 
             Main.instance.CameraModifiers.Add(new PunchCameraModifier(
                 ImpactWorldPos,
                 Vector2.UnitY,
-                strength: 7.5f,
+                strength: HasHorizontalBeam ? 9.5f : 8.5f,
                 vibrationCyclesPerSecond: 16f,
-                frames: 14
+                frames: 15
             ));
 
             ScreenPostProcessSystem.TriggerFisheye(
-                worldCenter: ImpactWorldPos,
-                strength: 0.28f,
-                radius: 0.48f,
+                worldCenter: HasHorizontalBeam ? CrossIntersectionWorldPos : ImpactWorldPos,
+                strength: HasHorizontalBeam ? 0.34f : 0.30f,
+                radius: 0.52f,
                 decay: 0.16f
             );
 
             EffectDrawing.SpawnParallaxNeedleWave(
                 epicenterWorld: ImpactWorldPos,
-                count: 16,
-                minSpeed: 10f,
-                maxSpeed: 22f,
+                count: HasHorizontalBeam ? 26 : 20,
+                minSpeed: 11f,
+                maxSpeed: 24f,
                 glowColor: new Color(255, 130, 32),
                 coreColor: new Color(255, 245, 215),
                 drag: 0.86f,
                 minLife: 16,
                 maxLife: 26,
-                lengthScale: 0.95f
+                lengthScale: 1.05f
             );
         }
     }
 
-    private void UpdateBeamTracking(float lerpSpeed)
+    private void UpdateBeamTracking(float lerpX, float lerpY)
     {
         if (Player.whoAmI != Main.myPlayer || Main.dedServ)
             return;
 
         Vector2 mouseWorld = Main.MouseWorld;
-        BeamWorldX = MathHelper.Lerp(BeamWorldX, mouseWorld.X, lerpSpeed);
-        BeamFocusWorldY = MathHelper.Lerp(BeamFocusWorldY, mouseWorld.Y, 0.22f);
+        BeamWorldX = MathHelper.Lerp(BeamWorldX, mouseWorld.X, lerpX);
+        BeamFocusWorldY = MathHelper.Lerp(BeamFocusWorldY, mouseWorld.Y, lerpY);
+    }
+
+    private static float ResolveGroundWorldY(float worldX, float cursorWorldY, float maxSearchPx)
+    {
+        int tileX = Math.Clamp((int)(worldX / 16f), 5, Main.maxTilesX - 6);
+        int startTileY = Math.Clamp((int)(cursorWorldY / 16f), 5, Main.maxTilesY - 6);
+        int maxSteps = Math.Max(8, (int)(maxSearchPx / 16f));
+        int endTileY = Math.Min(Main.maxTilesY - 6, startTileY + maxSteps);
+
+        for (int y = startTileY; y <= endTileY; y++)
+        {
+            Tile tile = Main.tile[tileX, y];
+            if (tile.HasUnactuatedTile && (Main.tileSolid[tile.TileType] || Main.tileSolidTop[tile.TileType]))
+                return y * 16f;
+        }
+
+        return Math.Max(cursorWorldY + 240f, Main.screenPosition.Y + Main.screenHeight + 120f);
     }
 
     private void ApplyBeamTickEffects(ZenithMeridianProfile profile)
     {
-        float halfW = profile.BeamHalfWidthPx;
-        float topY = BeamFocusWorldY - ZenithMeridianPerk.DefaultVisualProfile.PillarHeightPx;
-        float bottomY = Math.Max(BeamFocusWorldY + 140f, Player.Bottom.Y + 180f);
+        bool hasHoriz = HasHorizontalBeam;
 
-        // 1. Урон врагам в столбе луча (считается на владельце клиента и синхронизируется в МП)
+        float vertHalfW = profile.BeamHalfWidthPx;
+        float vertTopY = Math.Min(BeamFocusWorldY, Main.screenPosition.Y - 240f) - ZenithMeridianPerk.DefaultVisualProfile.MinPillarHeightPx;
+        float vertBottomY = BeamGroundWorldY + 12f;
+
+        float horizHalfH = profile.HorizontalBeamHalfHeightPx;
+        float horizLeftX = Math.Min(Player.MountedCenter.X, Main.screenPosition.X) - 1600f;
+        float horizRightX = Math.Max(Player.MountedCenter.X, Main.screenPosition.X + Main.screenWidth) + 1600f;
+
+        // 1. Урон врагам: вертикальный столб + горизонтальный луч (на 2-м уровне)
         if (Player.whoAmI == Main.myPlayer)
         {
-            int tickDamage = ComputeBeamTickDamage(profile);
-            if (tickDamage > 0)
+            int baseTickDamage = ComputeBeamTickDamage(profile);
+            if (baseTickDamage > 0)
             {
                 _isDealingBeamDamage = true;
                 try
@@ -295,16 +326,29 @@ public sealed class ZenithMeridianPlayer : ModPlayer
                             continue;
 
                         Rectangle hb = npc.Hitbox;
-                        if (hb.Right < BeamWorldX - halfW || hb.Left > BeamWorldX + halfW)
+
+                        bool hitVert =
+                            hb.Right >= BeamWorldX - vertHalfW &&
+                            hb.Left <= BeamWorldX + vertHalfW &&
+                            hb.Bottom >= vertTopY &&
+                            hb.Top <= vertBottomY;
+
+                        bool hitHoriz = hasHoriz &&
+                            hb.Bottom >= BeamFocusWorldY - horizHalfH &&
+                            hb.Top <= BeamFocusWorldY + horizHalfH &&
+                            hb.Right >= horizLeftX &&
+                            hb.Left <= horizRightX;
+
+                        if (!hitVert && !hitHoriz)
                             continue;
 
-                        if (hb.Bottom < topY || hb.Top > bottomY)
-                            continue;
+                        int finalDamage = (hitVert && hitHoriz)
+                            ? (int)MathF.Round(baseTickDamage * profile.CrossIntersectionDamageMult)
+                            : baseTickDamage;
 
-                        // StrikeNPC(HitInfo) наносит точный итоговый урон без повторного вычета брони цели
                         NPC.HitInfo hitInfo = new()
                         {
-                            Damage = tickDamage,
+                            Damage = finalDamage,
                             Knockback = 0f,
                             HitDirection = 0,
                             Crit = false,
@@ -323,18 +367,22 @@ public sealed class ZenithMeridianPlayer : ModPlayer
             }
         }
 
-        // 2. Плата игрока: 12% Max Life в секунду при пересечении луча (без выдачи i-frames)
+        // 2. Плата игрока: 12% Max Life в секунду при касании любого из лучей (без выдачи i-frames)
         Rectangle playerHb = Player.Hitbox;
-        bool playerInsideBeam =
-            playerHb.Right >= BeamWorldX - halfW &&
-            playerHb.Left <= BeamWorldX + halfW &&
-            playerHb.Bottom >= topY &&
-            playerHb.Top <= bottomY;
+        bool playerInVert =
+            playerHb.Right >= BeamWorldX - vertHalfW &&
+            playerHb.Left <= BeamWorldX + vertHalfW &&
+            playerHb.Bottom >= vertTopY &&
+            playerHb.Top <= vertBottomY;
 
-        if (playerInsideBeam)
-        {
+        bool playerInHoriz = hasHoriz &&
+            playerHb.Bottom >= BeamFocusWorldY - horizHalfH &&
+            playerHb.Top <= BeamFocusWorldY + horizHalfH &&
+            playerHb.Right >= horizLeftX &&
+            playerHb.Left <= horizRightX;
+
+        if (playerInVert || playerInHoriz)
             ApplySelfBurnTick(profile);
-        }
     }
 
     private void ApplySelfBurnTick(ZenithMeridianProfile profile)
@@ -376,8 +424,6 @@ public sealed class ZenithMeridianPlayer : ModPlayer
             );
         }
 
-        // Списываем HP напрямую без вызова Hurt, чтобы луч не давал фреймов неуязвимости от боссов,
-        // но при смертельном тике корректно запускал PreKill (совместимость со Saving Grace)
         if (Player.statLife > burnDamage)
         {
             Player.statLife -= burnDamage;
@@ -449,14 +495,18 @@ public sealed class ZenithMeridianPlayer : ModPlayer
 
         ZenithMeridianVisualProfile visual = ZenithMeridianPerk.DefaultVisualProfile;
         float screenH = Math.Max(360f, Main.screenHeight);
-        float uvRadius = MathHelper.Clamp(visual.ImpactWarpRadiusPx / screenH, 0.05f, 0.45f);
+        float uvRadius = MathHelper.Clamp(visual.ImpactWarpRadiusPx / screenH, 0.05f, 0.48f);
+
+        Vector2 warpCenter = HasHorizontalBeam
+            ? Vector2.Lerp(ImpactWorldPos, CrossIntersectionWorldPos, 0.5f)
+            : ImpactWorldPos;
 
         ScreenPostProcessSystem.RequestFocusWarp(
-            worldCenter: ImpactWorldPos,
+            worldCenter: warpCenter,
             strength: visual.ImpactFocusWarpStrength * env,
             powerScale: 0.22f,
             maxRadius: uvRadius,
-            chroma: 0.0025f * env,
+            chroma: 0.0028f * env,
             rise: 0.35f,
             fall: 0.22f
         );
