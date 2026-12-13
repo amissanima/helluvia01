@@ -1,0 +1,744 @@
+GothicSet01ArchitectureArch02Item: {
+	// DisplayName: Gothic Arch 02 (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ArchitectureArchCurtainItem: {
+	// DisplayName: Gothic Arch Curtain (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ArchitectureBalustradeItem: {
+	// DisplayName: Gothic Balustrade (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ArchitectureCorbel01Item: {
+	// DisplayName: Gothic Corbel 01 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureCorbelDoubleItem: {
+	// DisplayName: Gothic Corbel Double (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureCorbelMediumItem: {
+	// DisplayName: Gothic Corbel Medium (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureCorbelSmallItem: {
+	// DisplayName: Gothic Corbel Small (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureRuinedArchItem: {
+	// DisplayName: Gothic Ruined Arch (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ArchitectureWindowNarrow01Item: {
+	// DisplayName: Gothic Window Narrow 01 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureWindowNarrow02Item: {
+	// DisplayName: Gothic Window Narrow 02 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ArchitectureWindowRoseItem: {
+	// DisplayName: Gothic Window Rose (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01BannersBannerMoonItem: {
+	// DisplayName: Gothic Banner Moon (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01BannersBannerPentagramItem: {
+	// DisplayName: Gothic Banner Pentagram (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01BannersBannerSerpentItem: {
+	// DisplayName: Gothic Banner Serpent (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01BannersBannerStarItem: {
+	// DisplayName: Gothic Banner Star (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01BannersBannerStarTallItem: {
+	// DisplayName: Gothic Banner Star Tall (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01ColumnsColumnCrimsonItem: {
+	// DisplayName: Gothic Column Crimson (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ColumnsColumnDemonOrnateItem: {
+	// DisplayName: Gothic Column Demon Ornate (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ColumnsColumnDemonVioletItem: {
+	// DisplayName: Gothic Column Demon Violet (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ColumnsColumnSpiralItem: {
+	// DisplayName: Gothic Column Spiral (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ColumnsColumnSpiral02Item: {
+	// DisplayName: Gothic Column Spiral 02 (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01FrescoesFrescoAngelItem: {
+	// DisplayName: Gothic Fresco Angel (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01FrescoesFrescoEclipseItem: {
+	// DisplayName: Gothic Fresco Eclipse (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01FrescoesFrescoFallenAngelItem: {
+	// DisplayName: Gothic Fresco Fallen Angel (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01FrescoesFrescoHornedDeityItem: {
+	// DisplayName: Gothic Fresco Horned Deity (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01FrescoesFrescoSerpentItem: {
+	// DisplayName: Gothic Fresco Serpent (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01LightingCandleClusterItem: {
+	// DisplayName: Gothic Candle Cluster (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01LightingChandelierLargeItem: {
+	// DisplayName: Gothic Chandelier Large (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingChandelierRingItem: {
+	// DisplayName: Gothic Chandelier Ring (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingHangingBrazier01Item: {
+	// DisplayName: Gothic Hanging Brazier 01 (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingHangingCrescentItem: {
+	// DisplayName: Gothic Hanging Crescent (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingHangingLantern01Item: {
+	// DisplayName: Gothic Hanging Lantern 01 (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingHangingLantern02Item: {
+	// DisplayName: Gothic Hanging Lantern 02 (01)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet01LightingWallBrazierItem: {
+	// DisplayName: Gothic Wall Brazier (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01LightingWallSconce01Item: {
+	// DisplayName: Gothic Wall Sconce 01 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01LightingWallSconce02Item: {
+	// DisplayName: Gothic Wall Sconce 02 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01PropsAstrolabeItem: {
+	// DisplayName: Gothic Astrolabe (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01PropsBrazierItem: {
+	// DisplayName: Gothic Brazier (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01PropsLecternItem: {
+	// DisplayName: Gothic Lectern (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01PropsOrbShrineItem: {
+	// DisplayName: Gothic Orb Shrine (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01PropsReliquarySmallItem: {
+	// DisplayName: Gothic Reliquary Small (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01ReliefsFriezeLargeItem: {
+	// DisplayName: Gothic Frieze Large (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ReliefsReliefDemonItem: {
+	// DisplayName: Gothic Relief Demon (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01ReliefsReliefWingedSkullItem: {
+	// DisplayName: Gothic Relief Winged Skull (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01SigilsSigilPentagramItem: {
+	// DisplayName: Gothic Sigil Pentagram (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01SigilsSigilStar02Item: {
+	// DisplayName: Gothic Sigil Star 02 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01SigilsSigilStar03Item: {
+	// DisplayName: Gothic Sigil Star 03 (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01SigilsSigilTripleMoonItem: {
+	// DisplayName: Gothic Sigil Triple Moon (01)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet01StatuesStatueHaloItem: {
+	// DisplayName: Gothic Statue Halo (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01StatuesStatueHornedDeityItem: {
+	// DisplayName: Gothic Statue Horned Deity (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01StatuesStatueVeiledAngelItem: {
+	// DisplayName: Gothic Statue Veiled Angel (01)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet01TilesBorderedDiamondBottomItem: {
+	// DisplayName: Gothic Bordered Diamond Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesBorderedDiamondTopItem: {
+	// DisplayName: Gothic Bordered Diamond Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesBrickItem: {
+	// DisplayName: Gothic Brick (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesBrickBottomItem: {
+	// DisplayName: Gothic Brick Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesBrickTopItem: {
+	// DisplayName: Gothic Brick Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesCrackedGlowItem: {
+	// DisplayName: Gothic Cracked Glow (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesCrackedGlowBottomItem: {
+	// DisplayName: Gothic Cracked Glow Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesCrackedGlowTopItem: {
+	// DisplayName: Gothic Cracked Glow Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesDiamondItem: {
+	// DisplayName: Gothic Diamond (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesDiamondBottomItem: {
+	// DisplayName: Gothic Diamond Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesDiamondTopItem: {
+	// DisplayName: Gothic Diamond Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern01Item: {
+	// DisplayName: Gothic Gothic Pattern 01 (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern01BottomItem: {
+	// DisplayName: Gothic Gothic Pattern 01Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern01TopItem: {
+	// DisplayName: Gothic Gothic Pattern 01Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern02Item: {
+	// DisplayName: Gothic Gothic Pattern 02 (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern02BottomItem: {
+	// DisplayName: Gothic Gothic Pattern 02Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesGothicPattern02TopItem: {
+	// DisplayName: Gothic Gothic Pattern 02Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRoughStoneItem: {
+	// DisplayName: Gothic Rough Stone (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRoughStoneBottomItem: {
+	// DisplayName: Gothic Rough Stone Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRoughStoneTopItem: {
+	// DisplayName: Gothic Rough Stone Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRubbleItem: {
+	// DisplayName: Gothic Rubble (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRubbleBottomItem: {
+	// DisplayName: Gothic Rubble Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesRubbleTopItem: {
+	// DisplayName: Gothic Rubble Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesSlabItem: {
+	// DisplayName: Gothic Slab (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesSlabBottomItem: {
+	// DisplayName: Gothic Slab Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesSlabTopItem: {
+	// DisplayName: Gothic Slab Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesSquareBottomItem: {
+	// DisplayName: Gothic Square Bottom (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet01TilesSquareTopItem: {
+	// DisplayName: Gothic Square Top (01)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02ArchitectureArchBannerItem: {
+	// DisplayName: Gothic Arch Banner (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureArchBrokenItem: {
+	// DisplayName: Gothic Arch Broken (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureArchCurtainsItem: {
+	// DisplayName: Gothic Arch Curtains (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureArchSpireItem: {
+	// DisplayName: Gothic Arch Spire (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureBalustrade01Item: {
+	// DisplayName: Gothic Balustrade 01 (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureBalustrade02Item: {
+	// DisplayName: Gothic Balustrade 02 (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureBalustrade03Item: {
+	// DisplayName: Gothic Balustrade 03 (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureCorbel01Item: {
+	// DisplayName: Gothic Corbel 01 (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureCorbel02Item: {
+	// DisplayName: Gothic Corbel 02 (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureCorbel03Item: {
+	// DisplayName: Gothic Corbel 03 (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureHangingFriezeItem: {
+	// DisplayName: Gothic Hanging Frieze (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureRuinedArchItem: {
+	// DisplayName: Gothic Ruined Arch (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ArchitectureWindowEmptyItem: {
+	// DisplayName: Gothic Window Empty (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureWindowNarrowItem: {
+	// DisplayName: Gothic Window Narrow (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureWindowOrnateItem: {
+	// DisplayName: Gothic Window Ornate (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02ArchitectureWindowRoseItem: {
+	// DisplayName: Gothic Window Rose (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02BannersBannerCrossItem: {
+	// DisplayName: Gothic Banner Cross (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02BannersBannerSerpentItem: {
+	// DisplayName: Gothic Banner Serpent (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02BannersBannerStarItem: {
+	// DisplayName: Gothic Banner Star (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02BannersBannerTripleMoonItem: {
+	// DisplayName: Gothic Banner Triple Moon (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainDrapedItem: {
+	// DisplayName: Gothic Chain Draped (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainMoonItem: {
+	// DisplayName: Gothic Chain Moon (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainPlainItem: {
+	// DisplayName: Gothic Chain Plain (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainSpike01Item: {
+	// DisplayName: Gothic Chain Spike 01 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainSpike02Item: {
+	// DisplayName: Gothic Chain Spike 02 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainSpike03Item: {
+	// DisplayName: Gothic Chain Spike 03 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ChainsChainStarItem: {
+	// DisplayName: Gothic Chain Star (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02ColumnsColumnCrimsonItem: {
+	// DisplayName: Gothic Column Crimson (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnDemonSigilItem: {
+	// DisplayName: Gothic Column Demon Sigil (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnDemonVioletItem: {
+	// DisplayName: Gothic Column Demon Violet (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnFlutedItem: {
+	// DisplayName: Gothic Column Fluted (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnPentagramItem: {
+	// DisplayName: Gothic Column Pentagram (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnSigilVinesItem: {
+	// DisplayName: Gothic Column Sigil Vines (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnSpiralItem: {
+	// DisplayName: Gothic Column Spiral (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02ColumnsColumnVinesItem: {
+	// DisplayName: Gothic Column Vines (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02FrescoesFrescoEclipseItem: {
+	// DisplayName: Gothic Fresco Eclipse (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02FrescoesFrescoGoatItem: {
+	// DisplayName: Gothic Fresco Goat (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02FrescoesFrescoMoonAngelItem: {
+	// DisplayName: Gothic Fresco Moon Angel (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02FrescoesFrescoSerpentItem: {
+	// DisplayName: Gothic Fresco Serpent (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02FrescoesFrescoTripleMoonItem: {
+	// DisplayName: Gothic Fresco Triple Moon (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02FrescoesFrescoVeiledFigureItem: {
+	// DisplayName: Gothic Fresco Veiled Figure (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02LightingChandelierLargeItem: {
+	// DisplayName: Gothic Chandelier Large (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingChandelierRingItem: {
+	// DisplayName: Gothic Chandelier Ring (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingHangingBrazier01Item: {
+	// DisplayName: Gothic Hanging Brazier 01 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingHangingLantern01Item: {
+	// DisplayName: Gothic Hanging Lantern 01 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingHangingLantern02Item: {
+	// DisplayName: Gothic Hanging Lantern 02 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingHangingLantern03Item: {
+	// DisplayName: Gothic Hanging Lantern 03 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingHangingLantern04Item: {
+	// DisplayName: Gothic Hanging Lantern 04 (02)
+	// Tooltip: Hang from a ceiling.
+}
+
+GothicSet02LightingStandingBrazierItem: {
+	// DisplayName: Gothic Standing Brazier (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02LightingWallSconce01Item: {
+	// DisplayName: Gothic Wall Sconce 01 (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02LightingWallSconce02Item: {
+	// DisplayName: Gothic Wall Sconce 02 (02)
+	// Tooltip: Place on a background wall.
+}
+
+GothicSet02PropsAstrolabeItem: {
+	// DisplayName: Gothic Astrolabe (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsBrazierItem: {
+	// DisplayName: Gothic Brazier (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsCandleClusterItem: {
+	// DisplayName: Gothic Candle Cluster (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsCandleSkullItem: {
+	// DisplayName: Gothic Candle Skull (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsCrystalOrbItem: {
+	// DisplayName: Gothic Crystal Orb (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsHourglassItem: {
+	// DisplayName: Gothic Hourglass (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsLecternItem: {
+	// DisplayName: Gothic Lectern (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsPortalMirrorItem: {
+	// DisplayName: Gothic Portal Mirror (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsRitualAltarItem: {
+	// DisplayName: Gothic Ritual Altar (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsSarcophagusItem: {
+	// DisplayName: Gothic Sarcophagus (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02PropsUrnItem: {
+	// DisplayName: Gothic Urn (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02StatuesGargoyleItem: {
+	// DisplayName: Gothic Gargoyle (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02StatuesStatueVeiledAngelItem: {
+	// DisplayName: Gothic Statue Veiled Angel (02)
+	// Tooltip: Place on a floor.
+}
+
+GothicSet02TilesBrickItem: {
+	// DisplayName: Gothic Brick (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02TilesCrackedItem: {
+	// DisplayName: Gothic Cracked (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02TilesCrackedVioletItem: {
+	// DisplayName: Gothic Cracked Violet (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02TilesGothicBrickItem: {
+	// DisplayName: Gothic Gothic Brick (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02TilesGothicPatternItem: {
+	// DisplayName: Gothic Gothic Pattern (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
+
+GothicSet02TilesRoughStoneItem: {
+	// DisplayName: Gothic Rough Stone (02)
+	// Tooltip: Place on a background wall. Decorative panel, not a solid block.
+}
