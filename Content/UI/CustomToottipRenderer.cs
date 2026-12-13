@@ -26,6 +26,8 @@ public static class CustomTooltipRenderer
     private const float AbilityTextIndent = 22f;
     private const float BulletIndent = 10f;
     private const float BulletContIndent = 20f;
+    private const int HeaderIconSize = 32;
+    private const int HeaderIconGap = 6;
 
     private static bool _drewTooltipThisFrame;
     private static float _activeCardInnerWidth;
@@ -560,7 +562,7 @@ public static class CustomTooltipRenderer
         );
     }
 
-    private static void DrawAnimatedTitle(DrawableTooltipLine line, TooltipProfile cfg)
+    private static void DrawAnimatedTitle(DrawableTooltipLine line, TooltipProfile cfg, float? availableWidth = null)
     {
         SpriteBatch sb = Main.spriteBatch;
         DynamicSpriteFont font = cfg.CustomTitleFont ?? line.Font;
@@ -577,9 +579,10 @@ public static class CustomTooltipRenderer
             rawTextW += font.MeasureString(text[c].ToString()).X * line.BaseScale.X;
 
         Vector2 effectiveScale = line.BaseScale;
-        if (_activeCardInnerWidth > 40f && rawTextW + 6f > _activeCardInnerWidth)
+        float titleWidth = availableWidth ?? _activeCardInnerWidth;
+        if (titleWidth > 40f && rawTextW + 6f > titleWidth)
         {
-            float fit = (_activeCardInnerWidth - 6f) / rawTextW;
+            float fit = (titleWidth - 6f) / rawTextW;
             effectiveScale *= fit;
             rawTextW *= fit;
         }
@@ -591,8 +594,8 @@ public static class CustomTooltipRenderer
         Texture2D diamond = EffectDrawing.SoftSharpDiamond;
 
         // 2. Компактная фоновая вспышка, не выходящая за края карточки
-        float maxGlowW = _activeCardInnerWidth > 40f
-            ? Math.Min(titleSize.X * 1.04f, _activeCardInnerWidth + 10f)
+        float maxGlowW = titleWidth > 40f
+            ? Math.Min(titleSize.X * 1.04f, titleWidth + 10f)
             : titleSize.X * 1.04f;
         float flarePulse = 0.85f + 0.15f * MathF.Sin(time * 4.5f);
 
@@ -694,16 +697,16 @@ public static class CustomTooltipRenderer
                 for (int dir = 0; dir < 8; dir++)
                 {
                     Vector2 off = (MathHelper.PiOver4 * dir).ToRotationVector2() * rimDist;
-                    sb.DrawString(font, ch, charPos + off, rimColor, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
-                    sb.DrawString(font, ch, charPos + off * 1.35f, rimGlow, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
+                    sb.DrawString(font, ch, charPos + off, rimColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
+                    sb.DrawString(font, ch, charPos + off * 1.35f, rimGlow, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
                 }
             }
             else
             {
-                sb.DrawString(font, ch, charPos + new Vector2(-1.5f, 0f), rimColor, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
-                sb.DrawString(font, ch, charPos + new Vector2(1.5f, 0f), rimColor, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
-                sb.DrawString(font, ch, charPos + new Vector2(0f, -1.5f), rimColor, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
-                sb.DrawString(font, ch, charPos + new Vector2(0f, 1.5f), rimColor, line.Rotation, line.Origin, line.BaseScale, SpriteEffects.None, 0f);
+                sb.DrawString(font, ch, charPos + new Vector2(-1.5f, 0f), rimColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
+                sb.DrawString(font, ch, charPos + new Vector2(1.5f, 0f), rimColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
+                sb.DrawString(font, ch, charPos + new Vector2(0f, -1.5f), rimColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
+                sb.DrawString(font, ch, charPos + new Vector2(0f, 1.5f), rimColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
             }
 
             sb.DrawString(font, ch, charPos, charColor, line.Rotation, line.Origin, effectiveScale, SpriteEffects.None, 0f);
@@ -863,7 +866,7 @@ public static class CustomTooltipRenderer
         float cursorY = padTop;
 
         DynamicSpriteFont titleFont = cfg.CustomTitleFont ?? font;
-        cursorY += Math.Max(titleFont.MeasureString(title).Y, minLineH) + 2f;
+        cursorY += CardTitleHeight(cfg, titleFont, title, minLineH) + 2f;
 
         if (cfg.ShowDivider)
             cursorY += 22f;
@@ -926,6 +929,9 @@ public static class CustomTooltipRenderer
         int totalHeight = (int)MathF.Ceiling(cursorY + (cfg.ShowDivider ? 30f : 16f));
         return Math.Max(minHeight, totalHeight);
     }
+    private static float CardTitleHeight(TooltipProfile cfg, DynamicSpriteFont font, string title, float minLineHeight) =>
+        Math.Max(Math.Max(font.MeasureString(title).Y, minLineHeight), cfg.HeaderIcon != null ? HeaderIconSize : 0);
+
 public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile cfg, float hoverGlow = 0f)
 {
     DynamicSpriteFont font = FontAssets.MouseText.Value;
@@ -955,10 +961,23 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
     {
         OverrideColor = cfg.PrimaryColor
     };
-    var titleDrawable = new DrawableTooltipLine(titleLine, 0, drawX, (int)cursorY, cfg.PrimaryColor);
-    DrawAnimatedTitle(titleDrawable, cfg);
     DynamicSpriteFont titleFont = cfg.CustomTitleFont ?? font;
-    cursorY += Math.Max(titleFont.MeasureString(title).Y, minLineH) + 2f;
+    float titleHeight = CardTitleHeight(cfg, titleFont, title, minLineH);
+    int titleInset = 0;
+    int titleY = (int)cursorY;
+    if (cfg.HeaderIcon is { } icon)
+    {
+        int iconY = (int)(cursorY + (titleHeight - HeaderIconSize) * 0.5f);
+        Rectangle iconBounds = new(drawX, iconY, HeaderIconSize, HeaderIconSize);
+        if (iconBounds.Contains(Main.MouseScreen.ToPoint()))
+            EffectDrawing.DrawPerkIconPentagram(Main.spriteBatch, iconBounds, cfg.PrimaryColor, cfg.DarkColor, cfg.HighlightColor);
+        Main.spriteBatch.Draw(icon.Value, iconBounds, Color.White);
+        titleInset = HeaderIconSize + HeaderIconGap;
+        titleY += (int)((titleHeight - titleFont.MeasureString(title).Y) * 0.5f);
+    }
+    var titleDrawable = new DrawableTooltipLine(titleLine, 0, drawX + titleInset, titleY, cfg.PrimaryColor);
+    DrawAnimatedTitle(titleDrawable, cfg, innerWidth - titleInset);
+    cursorY += titleHeight + 2f;
 
     // 2. Верхний разделитель с центральным кристаллом
     if (cfg.ShowDivider)

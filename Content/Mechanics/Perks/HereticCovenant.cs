@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using helluvia01.Content.Graphics;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
 using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
@@ -17,6 +19,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public Mod Mod { get; private set; } = null!;
 
         public virtual string DisplayName => Name;
+        public Asset<Texture2D>? Icon { get; private set; }
         public virtual string Summary => string.Empty;
         public abstract IReadOnlyList<string> RequiredPerkNames { get; }
 
@@ -24,6 +27,7 @@ namespace helluvia01.Content.Mechanics.Perks
         {
             Mod = mod;
             Name = GetType().Name;
+            Icon = PerkDefinition.LoadIcon($"{mod.Name}/Content/Assets/PerkUI/PerkIcon/Heretic/{Name}");
             HereticCovenantRegistry.Register(this);
             OnLoad();
         }

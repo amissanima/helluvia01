@@ -1,0 +1,9 @@
+DisplayName: Familiar Chest
+Tooltip:
+	'''
+	A regular-capacity chest marked with a cat paw.
+	Open and press the sort button to rearrange nearby familiar chests (60 tiles, up to 32 chests).
+	The cat automatically unloads its satchel here at a base.
+	Sorting never touches ordinary chests or the player inventory.
+	Automation is currently single-player only.
+	'''

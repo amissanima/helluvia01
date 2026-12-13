@@ -413,6 +413,7 @@ Projectiles: {
 	VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
 	GlassHeartShard.DisplayName: Glass Heart Shard
 	CovenantWitchRitual.DisplayName: Covenant Witch Ritual
+	FamiliarPet.DisplayName: Familiar Pet
 }
 
 MonsterAffixes: {
