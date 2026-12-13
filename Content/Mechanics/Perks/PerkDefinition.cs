@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ModLoader;
@@ -47,7 +49,8 @@ namespace helluvia01.Content.Mechanics.Perks
         public virtual float ModifyUseTimeMultiplier(Player player, Item item, int stacks) => 1f;
 
         public virtual int MaxStacks => 1;
-        public virtual string? IconTexture => null;
+        public virtual string? IconTexture => $"{Mod.Name}/Content/Assets/PerkUI/PerkIcon/{Rarity}/{Name}";
+        public Asset<Texture2D>? Icon { get; private set; }
         public virtual string? OverheadBuffTexture => null;
         public virtual ScreenDistortionProfile PassiveDistortion => ScreenDistortionProfile.None;
 
@@ -62,11 +65,16 @@ namespace helluvia01.Content.Mechanics.Perks
         {
             Mod = mod;
             Name = GetType().Name;
+            Icon = LoadIcon(IconTexture);
             PerkRegistry.Register(this);
             OnLoad();
         }
 
         public virtual void Unload() => PerkRegistry.Unregister(this);
+        internal static Asset<Texture2D>? LoadIcon(string? path) =>
+            !Main.dedServ && !string.IsNullOrEmpty(path) && ModContent.HasAsset(path)
+                ? ModContent.Request<Texture2D>(path, AssetRequestMode.AsyncLoad)
+                : null;
         protected virtual void OnLoad() { }
 
         /// Позволяет перку усиливать визуальную плату в зависимости от стаков или состояния игрока.
@@ -232,7 +240,8 @@ namespace helluvia01.Content.Mechanics.Perks
                 ShowTitleLightning: Rarity is PerkRarity.Cataclysmic or PerkRarity.Diabolical,
                 Entries: entries,
                 IsDiabolicalCard: Rarity == PerkRarity.Diabolical,
-                CustomTitleFont: gothicFont
+                CustomTitleFont: gothicFont,
+                HeaderIcon: Icon
             );
         }
 

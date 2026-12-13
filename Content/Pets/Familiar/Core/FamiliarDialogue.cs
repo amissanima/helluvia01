@@ -1,0 +1,70 @@
+using System;
+using Terraria;
+
+namespace helluvia01.Content.Pets.Familiar;
+
+// One director per pet, with an independent, shuffled pool for each event.
+// A line cannot repeat until all six lines of that event have been used.
+internal sealed class FamiliarDialogue
+{
+    internal const int VariantCount=6;
+    private readonly int[] used=new int[Enum.GetValues<FamiliarSpeech>().Length];
+    private readonly int[] previous=new int[Enum.GetValues<FamiliarSpeech>().Length];
+    private readonly ulong[] nextEvent=new ulong[Enum.GetValues<FamiliarSpeech>().Length];
+    private readonly Random random=new();
+    private ulong nextGlobal,lastSpoken;
+    private int lastPriority;
+    public FamiliarDialogue(){Array.Fill(previous,-1);}
+
+    internal static string Line(FamiliarSpeech speech,byte variant)
+    {
+        if(speech==FamiliarSpeech.Meme || speech==FamiliarSpeech.None || variant==0)
+            return FamiliarText.Get("Speech."+speech);
+        return FamiliarText.Get("Speech."+speech+(variant+1));
+    }
+    internal bool TryChoose(FamiliarSpeech speech,FamiliarPlayer data,bool boss,bool force,out byte variant)
+    {
+        variant=0;
+        if(speech==FamiliarSpeech.None)return false;
+        if(speech==FamiliarSpeech.Meme)return force && data.MemeEnabled;
+        if(data.Quiet || data.TalkFrequency==0)return false;
+        bool ambient=speech is FamiliarSpeech.Sleep or FamiliarSpeech.NeedAttention or FamiliarSpeech.Fishing or FamiliarSpeech.Rain;
+        if(ambient && !data.AmbientDialogue)return false;
+        if(boss && !data.CombatDialogue && speech!=FamiliarSpeech.Victory)return false;
+        ulong now=Main.GameUpdateCount;int id=(int)speech;
+        int priority=speech switch
+        {
+            FamiliarSpeech.Hurt or FamiliarSpeech.Victory or FamiliarSpeech.Danger=>3,
+            FamiliarSpeech.Sorted or FamiliarSpeech.Deposited or FamiliarSpeech.Cancelled or FamiliarSpeech.Fed or FamiliarSpeech.TestComplete=>2,
+            FamiliarSpeech.Pet or FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest or FamiliarSpeech.Full or FamiliarSpeech.Recovered or FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind=>1,
+            _=>0
+        };
+        if(now<nextEvent[id])return false;
+        // Urgent feedback may interrupt a low-priority line, but not every tick.
+        if(now<nextGlobal && !(priority>lastPriority && now-lastSpoken>=45))return false;
+        const int all=(1<<VariantCount)-1;
+        if(used[id]==all)used[id]=0;
+        int available=all & ~used[id];
+        if(previous[id]>=0 && available!=(1<<previous[id]))available&=~(1<<previous[id]);
+        int count=0;for(int i=0;i<VariantCount;i++)if((available&(1<<i))!=0)count++;
+        int pick=random.Next(count);
+        for(int i=0;i<VariantCount;i++)if((available&(1<<i))!=0 && pick--==0){variant=(byte)i;break;}
+        used[id]|=1<<variant;previous[id]=variant;
+        float interval=60f/Math.Max(15,data.TalkFrequency);
+        int eventTicks=speech switch
+        {
+            FamiliarSpeech.Pet=>240,
+            FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest=>900,
+            FamiliarSpeech.Full=>1200,
+            FamiliarSpeech.Fishing=>1800,
+            FamiliarSpeech.NeedAttention or FamiliarSpeech.Sleep or FamiliarSpeech.Rain=>2400,
+            FamiliarSpeech.Hurt or FamiliarSpeech.Recovered or FamiliarSpeech.Danger=>900,
+            FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind=>360,
+            FamiliarSpeech.Deposited=>600,
+            _=>240
+        };
+        nextEvent[id]=now+(ulong)Math.Max(90,eventTicks*interval);
+        nextGlobal=now+(ulong)Math.Max(165,240*interval);
+        lastSpoken=now;lastPriority=priority;return true;
+    }
+}

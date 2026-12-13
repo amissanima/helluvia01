@@ -1,0 +1,4 @@
+Title: Pearls of sorrow
+Healing: Healing potions restore {0}% more of their base healing value.
+Tears: Creates a homing pearl tear per started {0} HP actually restored (up to {1}).
+Cooldown: Tear burst cooldown: {0:0.#}s.

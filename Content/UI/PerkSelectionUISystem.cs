@@ -1525,7 +1525,8 @@ public sealed class PerkSelectionUISystem : ModSystem
             AbilityCardHighlight: true,
             EmberCount: awakened ? 16 : 10,
             ShowTitleLightning: awakened,
-            Entries: entries
+            Entries: entries,
+            HeaderIcon: cov.Icon
         );
     }
 
@@ -1895,141 +1896,45 @@ public sealed class PerkSelectionUISystem : ModSystem
 
     private static void DrawHereticSigilIcon(SpriteBatch sb, Rectangle rect, HereticCovenantDefinition cov, bool awakened, bool hovered)
     {
-        Texture2D pixel = TextureAssets.MagicPixel.Value;
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Texture2D runeRing = EffectDrawing.SeraphicRuneRing;
-        Texture2D rayBurst = EffectDrawing.SapphireRayBurst;
-
-        float alphaMult = awakened ? 1f : 0.56f;
-        Color bg = awakened
-            ? Color.Lerp(new Color(10, 4, 12), HereticDark, 0.82f)
-            : Color.Lerp(new Color(10, 5, 10), HereticDark, 0.34f);
-        Color border = hovered
-            ? Color.Lerp(HereticPrimary, Color.White, 0.42f)
-            : (awakened ? HereticPrimary : Color.Lerp(new Color(65, 28, 38), HereticPrimary, 0.34f));
-
-        sb.Draw(pixel, new Rectangle(rect.X - 2, rect.Y - 2, rect.Width + 4, rect.Height + 4), Color.Black * 0.84f);
-        sb.Draw(pixel, rect, bg * 0.96f);
-        DrawRectOutline(sb, pixel, rect, border * alphaMult, hovered || awakened ? 2 : 1);
-
-        Vector2 center = new(rect.Center.X, rect.Center.Y);
-        float time = Main.GlobalTimeWrappedHourly;
-
-        if (awakened || hovered)
-        {
-            sb.Draw(
-                bloom, center, null,
-                EffectDrawing.Emission(HereticPrimary, hovered ? 0.62f : 0.44f),
-                0f, bloom.Size() * 0.5f, (rect.Width * 1.24f) / bloom.Width,
-                SpriteEffects.None, 0f
-            );
-        }
-
-        sb.Draw(
-            runeRing, center, null,
-            EffectDrawing.Emission(HereticPrimary, awakened ? 0.65f : (hovered ? 0.46f : 0.26f)),
-            time * (awakened ? 0.58f : 0.18f),
-            runeRing.Size() * 0.5f, (rect.Width * 0.86f) / runeRing.Width, SpriteEffects.None, 0f
-        );
-
-        sb.Draw(
-            rayBurst, center, null,
-            EffectDrawing.Emission(HereticHighlight, awakened ? 0.52f : (hovered ? 0.34f : 0.16f)),
-            -time * 0.42f,
-            rayBurst.Size() * 0.5f, (rect.Width * 0.72f) / rayBurst.Width, SpriteEffects.None, 0f
-        );
-
-        string initial = string.IsNullOrEmpty(cov.DisplayName) ? "H" : cov.DisplayName.Substring(0, 1).ToUpperInvariant();
-        DynamicSpriteFont font = FontAssets.MouseText.Value;
-        Vector2 charSize = font.MeasureString(initial) * 0.95f;
-        ChatManager.DrawColorCodedStringWithShadow(
-            sb, font, initial,
-            center - charSize * 0.5f + new Vector2(0f, 1f),
-            (awakened ? HereticHighlight : Color.Lerp(HereticPrimary, Color.White, 0.35f)) * alphaMult,
-            0f, Vector2.Zero, new Vector2(0.95f)
-        );
+        DrawSigil(sb, rect, cov.Icon?.Value, cov.DisplayName, (HereticPrimary, HereticDark, HereticHighlight), awakened, hovered);
     }
 
     private static void DrawPerkSigilIcon(SpriteBatch sb, Rectangle rect, PerkDefinition perk, int stacks, bool owned, bool hovered)
     {
-        Texture2D pixel = TextureAssets.MagicPixel.Value;
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Texture2D runeRing = EffectDrawing.SeraphicRuneRing;
-
-        (Color rarityCol, Color darkCol, Color highlightCol) = PerkDefinition.GetRarityColors(perk.Rarity);
-        float alphaMult = owned ? 1f : 0.56f;
-
-        Color bg = owned
-            ? Color.Lerp(new Color(10, 4, 12), darkCol, 0.74f)
-            : Color.Lerp(new Color(10, 5, 10), darkCol, 0.32f);
-        Color border = hovered
-            ? Color.Lerp(rarityCol, Color.White, 0.4f)
-            : (owned ? rarityCol : Color.Lerp(new Color(65, 28, 38), rarityCol, 0.32f));
-
-        sb.Draw(pixel, new Rectangle(rect.X - 2, rect.Y - 2, rect.Width + 4, rect.Height + 4), Color.Black * 0.82f);
-        sb.Draw(pixel, rect, bg * 0.95f);
-        DrawRectOutline(sb, pixel, rect, border * alphaMult, hovered || owned ? 2 : 1);
-
-        Vector2 center = new(rect.Center.X, rect.Center.Y);
-        float time = Main.GlobalTimeWrappedHourly;
-
-        if (owned || hovered)
-        {
-            sb.Draw(
-                bloom, center, null,
-                EffectDrawing.Emission(rarityCol, hovered ? 0.58f : 0.38f),
-                0f, bloom.Size() * 0.5f, (rect.Width * 1.18f) / bloom.Width,
-                SpriteEffects.None, 0f
-            );
-        }
-
-        float ringScale = (rect.Width * 0.84f) / runeRing.Width;
-        float spin = perk.Rarity switch
-        {
-            PerkRarity.Diabolical => -time * 0.65f,
-            PerkRarity.Cataclysmic => time * 0.55f,
-            PerkRarity.Angelic => time * 0.32f,
-            _ => time * (owned ? 0.42f : 0.16f)
-        };
-
-        sb.Draw(
-            runeRing, center, null,
-            EffectDrawing.Emission(rarityCol, owned ? 0.58f : (hovered ? 0.45f : 0.26f)),
-            spin,
-            runeRing.Size() * 0.5f, ringScale, SpriteEffects.None, 0f
-        );
-
-        if (!string.IsNullOrWhiteSpace(perk.IconTexture) && ModContent.HasAsset(perk.IconTexture))
-        {
-            Texture2D iconTex = ModContent.Request<Texture2D>(perk.IconTexture).Value;
-            float scale = Math.Min((rect.Width - 8f) / iconTex.Width, (rect.Height - 8f) / iconTex.Height);
-            sb.Draw(iconTex, center, null, Color.White * (owned ? 1f : 0.78f), 0f, iconTex.Size() * 0.5f, scale, SpriteEffects.None, 0f);
-        }
-        else
-        {
-            string initial = string.IsNullOrEmpty(perk.DisplayName) ? "?" : perk.DisplayName.Substring(0, 1).ToUpperInvariant();
-            DynamicSpriteFont font = FontAssets.MouseText.Value;
-            Vector2 charSize = font.MeasureString(initial) * 0.95f;
-            ChatManager.DrawColorCodedStringWithShadow(
-                sb, font, initial,
-                center - charSize * 0.5f + new Vector2(0f, 1f),
-                (owned ? Color.Lerp(rarityCol, highlightCol, 0.65f) : Color.Lerp(rarityCol, Color.White, 0.35f)) * alphaMult,
-                0f, Vector2.Zero, new Vector2(0.95f)
-            );
-        }
+        var colors = PerkDefinition.GetRarityColors(perk.Rarity);
+        DrawSigil(sb, rect, perk.Icon?.Value, perk.DisplayName, colors, owned, hovered);
 
         if (owned && (stacks > 1 || perk.MaxStacks > 1))
         {
-            string rankStr = ToRoman(stacks);
+            string rank = ToRoman(stacks);
             DynamicSpriteFont font = FontAssets.MouseText.Value;
-            Vector2 rSize = font.MeasureString(rankStr) * 0.68f;
+            Vector2 size = font.MeasureString(rank) * 0.68f;
             ChatManager.DrawColorCodedStringWithShadow(
-                sb, font, rankStr,
-                new Vector2(rect.Right - rSize.X - 3f, rect.Bottom - rSize.Y + 2f),
-                highlightCol,
-                0f, Vector2.Zero, new Vector2(0.68f)
+                sb, font, rank, new Vector2(rect.Right - size.X - 3f, rect.Bottom - size.Y + 2f),
+                colors.highlight, 0f, Vector2.Zero, new Vector2(0.68f)
             );
         }
+    }
+
+    private static void DrawSigil(SpriteBatch sb, Rectangle rect, Texture2D? icon, string name,
+        (Color primary, Color dark, Color highlight) colors, bool active, bool hovered)
+    {
+        if (hovered && rect.Contains(Main.MouseScreen.ToPoint()))
+            EffectDrawing.DrawPerkIconPentagram(sb, rect, colors.primary, colors.dark, colors.highlight);
+
+        Vector2 center = rect.Center.ToVector2();
+        float opacity = active || hovered ? 1f : 0.75f;
+        if (icon != null)
+        {
+            float scale = Math.Min((float)rect.Width / icon.Width, (float)rect.Height / icon.Height);
+            sb.Draw(icon, center, null, Color.White * opacity, 0f, icon.Size() * 0.5f, scale, SpriteEffects.None, 0f);
+            return;
+        }
+
+        string initial = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
+        DynamicSpriteFont font = FontAssets.MouseText.Value;
+        ChatManager.DrawColorCodedStringWithShadow(sb, font, initial, center, colors.highlight * opacity,
+            0f, font.MeasureString(initial) * 0.5f, Vector2.One);
     }
     private static void DrawHelluviaCoinIcon(SpriteBatch sb, Vector2 center, float sizePx)
     {

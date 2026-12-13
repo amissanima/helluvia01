@@ -440,6 +440,11 @@ public static partial class EffectDrawing
             RingThickness: 3.2f,
             PentagramThickness: 3.2f
         );
+
+        public static OccultSealProfile PerkIcon => new(
+            Foreshorten: 1f, FlashIntensity: 0f, FlashScaleMult: 1f,
+            RingThickness: 1.5f, PentagramThickness: 2f
+        );
     }
 
     /// <summary>
@@ -3706,6 +3711,13 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
                 );
             }
         }
+    }
+
+    internal static void DrawPerkIconPentagram(SpriteBatch sb, Rectangle iconBounds, Color primary, Color dark, Color highlight)
+    {
+        DrawOccultPentagramSeal(sb, iconBounds.Center.ToVector2(), Math.Min(iconBounds.Width, iconBounds.Height) * 0.55f,
+            aimRotation: 0f, spinRotation: MathHelper.PiOver2 + Main.GlobalTimeWrappedHourly * 0.28f,
+            opacity: 0.85f, darkColor: dark, crimsonColor: primary, coreColor: highlight, profile: OccultSealProfile.PerkIcon);
     }
 
     /// <summary>

@@ -1,0 +1,270 @@
+Journal: Little companion journal
+Close: ×
+SkinName: munchkin
+SkinActive: selected
+Bond: Bond: {0}
+Dps: DPS (5 s): {0}
+Peak: Peak: {0}
+ResetDps: reset test
+Bag: Satchel · 15 slots
+Filters: Filters · 5 samples
+FilterHint: LMB with sample to add; RMB to clear.
+Multiplayer: single-player only
+AutoCollect: collect
+AutoDeposit: deposit
+Quiet: quiet mode
+Meme: meme
+Search: search
+On: on
+Off: off
+SortChests: ask the cat to sort
+Sorting: cat is sorting…
+NoPet: Summon the munchkin first.
+CombatStats: Damage: {0} · Taken: {1} · Hits: {2} · Crits: {3}
+ResetDone: Test reset.
+Feed: feed (food on cursor)
+Fed: full kitty ♡
+
+Speech: {
+	Pet: prrr…
+	Meme: У И И А
+	Sorted: all tidy!
+	Full: no room…
+	FoundOre: something shiny!
+	FoundChest: treasure, maybe!
+	Hurt: please be careful!
+	Victory: we did it!!
+	Sleep: five more minutes…
+	NeedAttention: pets, please?
+	Deposited: satchel is empty!
+	Cancelled: later, then…
+	Fishing: shh… a bite?
+	Fed: yum! thank you ♡
+	None: ""
+	Pet2: a little more!
+	Pet3: happy little paws ♡
+	Pet4: my favorite human
+	Pet5: *closes eyes happily*
+	Pet6: behind the ears, please!
+	Sorted2: order in the kitty kingdom!
+	Sorted3: not a crumb out of place
+	Sorted4: mission complete, meow!
+	Sorted5: everything in its place
+	Sorted6: where is my tidy-cat medal?
+	Full2: these chests are stuffed
+	Full3: I need another little box
+	Full4: not even a paw fits!
+	Full5: I will keep this in my bag
+	Full6: nowhere to put this yet…
+	FoundOre2: look at that vein!
+	FoundOre3: my shiny-sniffer works
+	FoundOre4: I think there is ore here
+	FoundOre5: found something in the rock!
+	FoundOre6: shall we dig? ♡
+	FoundChest2: my whiskers sense a chest
+	FoundChest3: a little box over there!
+	FoundChest4: shall we look inside?
+	FoundChest5: interesting spot…
+	FoundChest6: a chest! maybe it has fish?
+	Hurt2: your health is low!
+	Hurt3: maybe step back and heal?
+	Hurt4: I need you here!
+	Hurt5: I am worried about you…
+	Hurt6: please look after yourself
+	Victory2: victory purrs!
+	Victory3: I knew you could do it!
+	Victory4: what an adventure!
+	Victory5: this victory deserves fish
+	Victory6: paws up! hooray!
+	Sleep2: *curls into a ball*
+	Sleep3: dreaming of fish…
+	Sleep4: do not wake the little paws
+	Sleep5: one more kitty nap
+	Sleep6: prr… zzz
+	NeedAttention2: forgot about my ears?
+	NeedAttention3: I am here, you know ♡
+	NeedAttention4: a little attention?
+	NeedAttention5: status check: still adorable?
+	NeedAttention6: paws need cuddles!
+	Deposited2: light as a feather again!
+	Deposited3: everything is home
+	Deposited4: work done, nap time
+	Deposited5: not a pebble lost
+	Deposited6: ready for new adventures!
+	Cancelled2: I will follow you for now
+	Cancelled3: chores can wait
+	Cancelled4: staying close comes first
+	Cancelled5: change of plans, meow
+	Cancelled6: we can return later
+	Fishing2: come out, little fish!
+	Fishing3: *watches the bobber*
+	Fishing4: is the catch for me?
+	Fishing5: keeping my paws to myself
+	Fishing6: quiet now, waiting…
+	Fed2: so delicious!
+	Fed3: *licks whiskers*
+	Fed4: one full little kitty
+	Fed5: can I have the recipe?
+	Fed6: prrr, thanks!
+	Rain: drip drip… where is my umbrella?
+	Rain2: I dislike wet paws
+	Rain3: good thing I brought an umbrella
+	Rain4: do not get soaked!
+	Rain5: listen to the rain tapping
+	Rain6: cozy-house weather
+	Recovered: phew, you feel better!
+	Recovered2: my heart is calm again
+	Recovered3: my paws stopped shaking
+	Recovered4: that is much better
+	Recovered5: we can keep going ♡
+	Recovered6: glad you are okay
+	TestComplete: test complete!
+	TestComplete2: I counted everything
+	TestComplete3: results are in the journal
+	TestComplete4: numbers recorded, meow
+	TestComplete5: little analyst is finished
+	TestComplete6: time to compare!
+	Danger: careful, something is close!
+	Danger2: unfriendly paws approaching!
+	Danger3: watch your surroundings!
+	Danger4: I think we are not welcome…
+	Danger5: I see an enemy!
+	Danger6: stay alert, meow!
+	Warmer: warmer, warmer!
+	Warmer2: we are closer!
+	Warmer3: right direction!
+	Warmer4: my whiskers say it is near
+	Warmer5: a little further that way!
+	Warmer6: I think we are closer!
+	Colder: colder…
+	Colder2: we are moving away
+	Colder3: I think we passed it
+	Colder4: wrong direction, meow
+	Colder5: lost the shiny thing
+	Colder6: shall we go back?
+	NearFind: there it is! ♡
+	NearFind2: we found it!
+	NearFind3: yay, the shiny thing
+	NearFind4: check here!
+	NearFind5: my whiskers were right
+	NearFind6: am I a good scout?
+}
+
+SettingsTitle: settings
+AnalyticsTitle: analytics
+Back: ← back to journal
+HelpSettings: assistance and behavior
+SearchOre: ore search
+SearchChests: chest search
+Markers: discovery markers
+Celebrations: boss celebrations
+CombatDialogue: combat chatter
+AmbientDialogue: idle chatter
+TalkFrequency: talkativeness
+Brightness: lantern brightness
+CommandsHint: commands · L / K
+LanternMode: lantern
+StayMode: stay here
+SettingsSaved: preferences saved with your character
+SettingsSP: collect and deposit: single-player only
+TestStatus: test timer: {0} s
+TestButton: "{0} s"
+CancelTest: cancel test
+LastTest: latest test
+PreviousTest: previous test
+NoTest: no result yet
+TestWeapon: "{0} · {1} s"
+TestDamage: DPS: {0} · damage: {1} · taken: {2}
+TestTargets: target: {0} · defense: {1} · types: {2}
+Mixed: weapon switched
+TestCautionShort: whole-build damage, not weapon-only DPS
+TestCaution: Compares total recorded player damage. Use the same enemies, buffs and duration for a fair test; minions and secondary effects can count.
+TestResult: Test {0} s · {1} · DPS: {2} · damage: {3}
+TestRange: Choose a duration between 5 and 300 seconds.
+TestStarted: Test started for {0} s. All registered player damage counts.
+TestBusy: A test is already running or unavailable.
+TestCancelled: Test canceled.
+NeedTwoTests: finish two tests to compare
+Comparison: DPS: {0} → {1} ({2:+0.0;-0.0;0.0}%)
+ComparisonZero: DPS: {0} → {1} (no baseline for %)
+EmptyHand: empty hand
+ModeLight: cat: lantern on
+ModeWait: cat: waiting here
+ModeFollow: cat: following you
+Recall: come here
+BoundKeys: journal: {0} · light: {1} · stay: {2}
+DiscoveriesTitle: discoveries
+DiscoverySession: recent discoveries · current world and session
+NoDiscoveries: nothing found yet
+DiscoveryRow: "{0} · x: {1}, y: {2} · {3}"
+DiscoveryChest: chest
+DiscoveryOre: ore
+DiscoveryPresent: still here
+DiscoveryGone: gone
+ClearDiscoveries: clear entries
+KeyConflict: key conflict! check your controls
+SkinChange: change appearance →
+SkinsTitle: familiar wardrobe
+SkinEquip: equip skin
+SkinPage: skin {0} of {1}
+SourceDirect: item hit
+SourceProjectile: weapon projectiles
+SourceSummon: summons
+SourceOther: other projectile
+SourceUnknown: unknown origin
+SourceOverflow: remaining sources
+SourcesTitle: damage sources
+SourcesHelp: damage by source since reset
+SourceCoverage: attributed: {0:N0} / total: {1:N0}
+WeaponBreakdown: "{0}: weapon {1:N0} · summons {2:N0}"
+BuildEquipment: starting armor and functional accessories
+BuildBuffs: starting effects
+BuildChanged: conditions changed during test
+BuildUnchanged: no changes detected in sampled conditions
+ConditionsDiffer: conditions differ — approximate comparison
+ConditionsSimilar: sampled conditions match
+TestDetailsTitle: test conditions
+TestHits: hits: {0} · critical: {1}
+BossHistoryTitle: boss history
+BossSummary: "{0} · {1} · {2}s"
+BossWin: boss deaths confirmed
+BossDeath: player died
+BossEnded: interrupted / unknown result
+BossOpenJournal: the familiar recorded the attempt in its journal ♡
+BossNoPrevious: no previous attempt for this group
+BossComparison: Δ time {0:+0.0;-0.0;0.0}s · DPS {1:+0;-0;0} · taken {2:+0;-0;0} · safe {3:+0.0;-0.0;0.0}s
+BossPage: attempt {0} / {1}
+BossDamage: damage: {0:N0} · average DPS: {1:N0}
+BossTaken: damage taken: {0:N0} · received hits: {1}
+BossHits: hits: {0} · healing/buff consumables: {1}
+BossSafe: longest damage-free streak: {0:0.0}s
+BossCaution: all player damage near bosses; not a phase analysis
+BossSP: boss history is single-player only for now
+BossRecording: recording the current attempt…
+BossHistoryHelp: last 24 completed attempts (saved per character)
+ExploreSettings: exploration settings
+LightStyleTitle: lantern mode
+LightCursor: follow cursor
+LightPlayer: near player
+LightPoint: fixed point
+LightDark: seek darkness
+LightPointHint: fixed point: choose the mode, close the journal, aim and turn on the light (L or /pet light). Moving over 30 tiles away cancels it.
+Guidance: warm / cold hints
+DangerWarnings: danger warnings
+GuideDistance: to find: {0} tiles · {1}
+GuideWarmer: warmer
+GuideColder: colder
+GuideSteady: searching…
+OreRulesTitle: ore filters
+OreRulesHint: smart search uses pickaxe power and progression. Allow useful ores or silence unwanted ones.
+OreSampleHint: hold an ore sample on the cursor and choose a rule. The item is not consumed.
+OreAllow: always search
+OreDeny: ignore
+OreOnly: allowed ores only
+OreSmart: smart search + rules
+OrePage: page {0}/2 · rules {1}/12
+ClearOreRules: reset rules
+OreRuleFailed: could not add rule: an ore sample or free rule slot is required.
+BossMode0: classic
+BossMode1: expert
+BossMode2: master

@@ -1,0 +1,266 @@
+{
+  "skinId": "munchkin_tabby",
+  "assetRoot": "Content/Pets/Familiar/Skins/Munchkin/Assets",
+  "frameSize": [
+    96,
+    72
+  ],
+  "pivot": [
+    48,
+    64
+  ],
+  "suggestedDrawScale": 0.67,
+  "suggestedHitbox": [
+    34,
+    22
+  ],
+  "facing": "right; Idle is three-quarter front-right; mirror once for left",
+  "clips": {
+    "Idle": {
+      "file": "Munchkin_Idle.png",
+      "width": 96,
+      "height": 72,
+      "frames": 1,
+      "delayTicks": 14,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Run": {
+      "file": "Munchkin_Run.png",
+      "width": 96,
+      "height": 72,
+      "frames": 5,
+      "delayTicks": 5,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Walk": {
+      "file": "Munchkin_Walk.png",
+      "width": 96,
+      "height": 72,
+      "frames": 12,
+      "delayTicks": 6,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "HopPrepare": {
+      "file": "Munchkin_HopPrepare.png",
+      "width": 96,
+      "height": 72,
+      "frames": 1,
+      "delayTicks": 4,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Hop": {
+      "file": "Munchkin_Hop.png",
+      "width": 96,
+      "height": 72,
+      "frames": 3,
+      "delayTicks": 5,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Land": {
+      "file": "Munchkin_Land.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 5,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Sleep": {
+      "file": "Munchkin_Sleep.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 20,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Sit": {
+      "file": "Munchkin_Sit.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 15,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Petted": {
+      "file": "Munchkin_Petted.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 12,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Fly": {
+      "file": "Munchkin_Fly.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 10,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Investigate": {
+      "file": "Munchkin_Investigate.png",
+      "width": 96,
+      "height": 72,
+      "frames": 3,
+      "delayTicks": 8,
+      "loop": true,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Alert": {
+      "file": "Munchkin_Alert.png",
+      "width": 96,
+      "height": 72,
+      "frames": 2,
+      "delayTicks": 9,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Joy": {
+      "file": "Munchkin_Joy.png",
+      "width": 96,
+      "height": 72,
+      "frames": 1,
+      "delayTicks": 18,
+      "loop": false,
+      "pivot": [
+        48,
+        64
+      ]
+    }
+  },
+  "corePoseMap": {
+    "Idle": "Idle",
+    "Turn": "Idle",
+    "HopPrepare": "HopPrepare",
+    "Hop": "Hop",
+    "Land": "Land",
+    "Run": "Run",
+    "Stop": "Land",
+    "Swim": "Walk",
+    "Sleep": "Sleep",
+    "Petted": "Petted",
+    "Fly": "Fly",
+    "Fallback": "Idle"
+  },
+  "extraActions": [
+    "Walk",
+    "Sit",
+    "Investigate",
+    "Alert",
+    "Joy"
+  ],
+  "procedural": [
+    "breathing",
+    "blink if later face overlay",
+    "flight hover",
+    "swim bob",
+    "lantern glow",
+    "carried item vanilla texture",
+    "speech bubbles",
+    "hearts",
+    "sparkles",
+    "paw prints",
+    "shadows"
+  ],
+  "props": {
+    "Lantern": {
+      "size": [
+        20,
+        24
+      ],
+      "anchor": [
+        10,
+        3
+      ]
+    },
+    "Book": {
+      "size": [
+        28,
+        18
+      ],
+      "anchor": [
+        14,
+        14
+      ]
+    },
+    "Umbrella": {
+      "size": [
+        32,
+        26
+      ],
+      "anchor": [
+        15,
+        23
+      ]
+    }
+  },
+  "cards": {
+    "size": [
+      180,
+      116
+    ],
+    "titleRect": [
+      104,
+      20,
+      61,
+      17
+    ],
+    "descriptionRect": [
+      103,
+      50,
+      64,
+      24
+    ],
+    "statusRect": [
+      103,
+      78,
+      64,
+      21
+    ]
+  }
+}

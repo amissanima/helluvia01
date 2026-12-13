@@ -1,0 +1,22 @@
+DisplayName: Munchkin Satchel
+Tooltip:
+	'''
+	Summons a little munchkin, your traveling companion.
+	Left-click the cat to pet; right-click or O opens the journal.
+	Satchel: 15 slots + 5 ghost filters for inventory auto-collection.
+	Hold a sample and click a filter; the sample is not consumed.
+	At a base, the cat delivers items only to familiar chests.
+	Familiar chests have a button to sort nearby familiar chests.
+	L: cursor lantern; K: stay / follow.
+	Searches for underground ores and chests and marks discoveries.
+	/pet dps, peak, stats, reset: combat statistics.
+	Feed the cat and toggle collection, hints, and meme reactions in the journal.
+	Never touches favorites, hotbar, equipment, coins or ordinary chests.
+	Satchel, filters, feeding and sorting are single-player only.
+	Drag the journal by its title. Settings and analytics have separate pages.
+	/pet test 30, compare, cancel — timed whole-build damage tests.
+	Settings: collection, deposit, searches, chatter, lantern brightness and reactions.
+	Exploration: 4 lantern modes, ore filters, warm/cold hints and danger alerts.
+	Analytics: damage sources, test equipment/buffs, boss history (single-player).
+	Click the portrait in the journal to open the wardrobe.
+	'''

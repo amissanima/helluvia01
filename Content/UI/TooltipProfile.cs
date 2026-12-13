@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
 using ReLogic.Graphics;
 using Terraria;
 
@@ -69,5 +71,6 @@ public sealed record TooltipProfile(
     IReadOnlyList<TooltipEntry>? Entries = null,
     // Новые поля для ультимативных Diabolical-карточек:
     bool IsDiabolicalCard = false,
-    DynamicSpriteFont? CustomTitleFont = null
+    DynamicSpriteFont? CustomTitleFont = null,
+    Asset<Texture2D>? HeaderIcon = null
 );

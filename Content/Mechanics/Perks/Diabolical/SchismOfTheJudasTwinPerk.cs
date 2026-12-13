@@ -54,7 +54,6 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override string DisplayName => "Schism of the Judas Twin";
         public override PerkRarity Rarity => PerkRarity.Diabolical;
-        public override string? IconTexture => "helluvia01/Content/Assets/PerkEffects/JudasShadowTwin";
 
         public override IReadOnlyList<string> BoonLines => new[]
         {
