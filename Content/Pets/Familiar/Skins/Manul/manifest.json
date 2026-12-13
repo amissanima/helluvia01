@@ -1,0 +1,217 @@
+{
+  "skinId": "manul",
+  "assetRoot": "Content/Pets/Familiar/Skins/Manul/Assets",
+  "frameSize": [
+    96,
+    72
+  ],
+  "pivot": [
+    48,
+    64
+  ],
+  "facing": "right, mirror for left",
+  "clips": {
+    "Idle": {
+      "file": "Manul_Idle.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Walk": {
+      "file": "Manul_Walk.png",
+      "frames": 8,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Run": {
+      "file": "Manul_Run.png",
+      "frames": 6,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "HopPrepare": {
+      "file": "Manul_HopPrepare.png",
+      "frames": 3,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Hop": {
+      "file": "Manul_Hop.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Land": {
+      "file": "Manul_Land.png",
+      "frames": 3,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Sit": {
+      "file": "Manul_Sit.png",
+      "frames": 3,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Sleep": {
+      "file": "Manul_Sleep.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Petted": {
+      "file": "Manul_Petted.png",
+      "frames": 5,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Fly": {
+      "file": "Manul_Fly.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Swim": {
+      "file": "Manul_Swim.png",
+      "frames": 6,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Investigate": {
+      "file": "Manul_Investigate.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Alert": {
+      "file": "Manul_Alert.png",
+      "frames": 3,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Joy": {
+      "file": "Manul_Joy.png",
+      "frames": 3,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Eat": {
+      "file": "Manul_Eat.png",
+      "frames": 5,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Grumble": {
+      "file": "Manul_Grumble.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Groom": {
+      "file": "Manul_Groom.png",
+      "frames": 5,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Stretch": {
+      "file": "Manul_Stretch.png",
+      "frames": 5,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    },
+    "Rest": {
+      "file": "Manul_Rest.png",
+      "frames": 4,
+      "width": 96,
+      "height": 72,
+      "pivot": [
+        48,
+        64
+      ]
+    }
+  },
+  "cosmetics": {
+    "Bow": "spectacles",
+    "Flower": "flower",
+    "Star": "scarf"
+  },
+  "source": "approved whole-body art with local motion of fur, rooted legs, and tail; sleep preserves head and body volume; flight harness and separate translucent balloon",
+  "suggestedDrawScale": 0.67,
+  "sharedHitbox": [
+    34,
+    22
+  ],
+  "flightHarness": "Manul_Harness.png"
+}

@@ -66,53 +66,44 @@ public sealed class CovenantWitchRitual : ModProjectile
         float bestScore = 760f * 760f;
         for (int i = 0; i < Main.maxNPCs; i++)
         {
-            NPC npc = Main.npc[i];
-            if (!npc.active || npc.friendly || npc.dontTakeDamage || npc.lifeMax <= 5)
-                continue;
-
-            float dSq = Vector2.DistanceSquared(Projectile.Center, npc.Center);
-            if (dSq < bestScore)
-            {
-                bestScore = dSq;
-                bestTarget = npc;
-            }
+            NPC enemy = Main.npc[i];
+            if (!ValidEnemy(enemy) || !InRange(caster, enemy, WitchOccultProfile.TargetRange)) continue;
+            Vector2 delta = enemy.Center - caster.Center;
+            float alignment = Vector2.Dot(delta.SafeNormalize(aim), aim);
+            // Follows the direction already chosen by vanilla town attack AI.
+            if (alignment < 0.35f) continue;
+            float score = delta.Length() + (1f - alignment) * 420f;
+            if (score < best) { result = enemy; best = score; }
         }
-
-        Vector2 targetPos = bestTarget != null ? bestTarget.Center : approxTarget;
-        float strikeX = targetPos.X;
-
-        // 2. Верхняя точка гарантированно выше верхнего края экрана — молния идёт через весь экран
-        float topY = Math.Min(targetPos.Y - 1150f, Main.screenPosition.Y - 200f);
-        _skyTopWorld = new Vector2(strikeX, topY);
-
-        // 3. Ищем поверхность твёрдых тайлов под целью, в которую врежется молния
-        _tileImpactWorld = FindGroundTileImpact(strikeX, targetPos.Y - 24f, targetPos.Y + 1300f);
-        Projectile.Center = _tileImpactWorld;
-
-        // 4. Формируем веер точек во все стороны от тайлов для DrawUltraHDLightningCluster
-        for (int i = 0; i < RadialClusterBranches; i++)
-        {
-            float baseAngle = (MathHelper.TwoPi * i / RadialClusterBranches) + Main.rand.NextFloat(-0.22f, 0.22f);
-            float reach = Main.rand.NextFloat(185f, 360f);
-            _radialClusterEnds[i] = _tileImpactWorld + baseAngle.ToRotationVector2() * reach;
-        }
-
-        // 5. Наносим урон по всей вертикальной колонне и в широкой зоне удара по тайлам
-        if (Main.myPlayer == Projectile.owner)
-            DealBoltAndImpactDamage();
-
-        // 6. Звук, камера, шейдерный импульс и разлёт Needle-частиц
-        if (!Main.dedServ)
-            TriggerImpactEffects();
+        return result;
     }
 
-    private static Vector2 FindGroundTileImpact(float worldX, float startY, float maxY)
-    {
-        int tileX = Math.Clamp((int)(worldX / 16f), 10, Main.maxTilesX - 10);
-        int startTileY = Math.Clamp((int)(startY / 16f), 10, Main.maxTilesY - 10);
-        int endTileY = Math.Clamp((int)(maxY / 16f), startTileY + 1, Main.maxTilesY - 10);
+    private static NPC? GetNpc(int index) => index >= 0 && index < Main.maxNPCs && Main.npc[index].active
+        ? Main.npc[index] : null;
 
-        for (int ty = startTileY; ty <= endTileY; ty++)
+    private void Cancel()
+    {
+        Projectile.ai[1] = (float)RitualKind.Cancelled;
+        _resolved = true;
+        Projectile.netUpdate = true;
+    }
+
+    public override void AI()
+    {
+        if (Kind == RitualKind.Cancelled) { Projectile.Kill(); return; }
+        _age++;
+        NPC? target = GetNpc(TargetIndex);
+        if (!_resolved && target != null)
+        {
+            if (!Authority || (target.type == _targetType && target.GetGlobalNPC<WitchTargetStamp>().Stamp == _targetStamp))
+                _impact = target.Center;
+        }
+        if (Authority && !_resolved && _age >= WitchOccultProfile.CastWindup) Resolve();
+        if (!Main.dedServ && Kind != RitualKind.Cancelled && TargetIndex >= 0 &&
+            GetNpc(CasterIndex)?.ModNPC is CovenantWitchNPC witch)
+            witch.ShowRitualPose(_age, _resolved, _impact.X);
+
+        if (_resolved && !_playedImpact && !Main.dedServ && Kind != RitualKind.Cancelled)
         {
             if (WorldGen.SolidTileAllowBottomSlope(tileX, ty))
                 return new Vector2(worldX, ty * 16f);

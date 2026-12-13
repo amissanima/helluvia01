@@ -13,12 +13,13 @@ namespace helluvia01.Content.Pets.Familiar;
 
 public sealed class FamiliarControls : ModSystem
 {
-    internal ModKeybind Journal, Lantern, Stay;
+    internal ModKeybind Journal, Lantern, Stay, Torch;
     public override void Load()
     {
         Journal = KeybindLoader.RegisterKeybind(Mod,"FamiliarJournal","O");
         Lantern = KeybindLoader.RegisterKeybind(Mod,"FamiliarLantern","L");
         Stay = KeybindLoader.RegisterKeybind(Mod,"FamiliarStay","K");
+        Torch = KeybindLoader.RegisterKeybind(Mod,"FamiliarTorch","J");
     }
 }
 
@@ -30,7 +31,7 @@ public sealed class FamiliarPlayer : ModPlayer
     private bool workClickConsumed;
     internal bool AutoTorchAllowed()=>Work.AutoTorch && Care.Autonomy>0 && (Player.ZoneDirtLayerHeight || Player.ZoneRockLayerHeight) && !Player.ZoneUnderworldHeight;
     internal int HelpPageRequest;
-    internal Item[] Bag = FamiliarInventory.Empty(FamiliarSettings.BagSize);
+    internal Item[] Bag = FamiliarInventory.Empty(FamiliarSettings.ExpandedBagSize);
     internal Item[] Filters = FamiliarInventory.Empty(FamiliarSettings.FilterSize);
     internal bool AutoCollect = true, AutoDeposit = true, Quiet, MemeEnabled = true;
     internal bool SearchOre = true, SearchChests = true, ShowMarkers = true, Celebrations = true;
@@ -42,13 +43,26 @@ public sealed class FamiliarPlayer : ModPlayer
     internal int TalkFrequency = 60, LanternBrightness = 100;
     // Normalized position within the available UI area; survives UI-scale changes.
     internal float JournalX = .63f, JournalY = .64f;
+    internal int JournalZoom=100;
+    internal bool ShowCombatLog=true;
     internal string SkinId = FamiliarSkins.DefaultId;
-    internal int Bond, FedTicks;
+    internal bool IsManul=>SkinId==FamiliarSkins.ManulId;
+    internal FamiliarAccessory ManulAccessory;
+    internal string DisplayName=>string.IsNullOrEmpty(Care.Name)?FamiliarText.Get(IsManul?"ManulDefaultName":"DefaultPetName"):Care.Name;
+    internal FamiliarAccessory CurrentAccessory {get=>IsManul?ManulAccessory:Care.Accessory;set{if(IsManul)ManulAccessory=value;else Care.Accessory=value;}}
+    internal int IdleSleep=>IsManul?(Care.Temperament==FamiliarTemperament.Curious?900:720):Care.IdleSleep;
+    internal int AttentionDelay=>IsManul?480:Care.AttentionDelay;
+    internal int Bond, FedTicks, BagBonusTicks;
+    private int bondWait;
+    internal bool BagExpanded=>Main.netMode==NetmodeID.SinglePlayer && BagBonusTicks>0;
+    internal int BagCapacity=>BagExpanded?FamiliarSettings.ExpandedBagSize:FamiliarSettings.BagSize;
+    internal string BagBonusTime {get {int seconds=(BagBonusTicks+59)/60;return $"{seconds/60:00}:{seconds%60:00}";}}
+    internal string BagBonusLabel=>BagExpanded?FamiliarText.Get("BagBonusActive",BagBonusTime):FamiliarText.Get("BagBonusLocked");
     internal bool LightMode, StayMode, JournalOpen;
-    internal ulong LastBond, LastHurt;
+    internal ulong LastHurt;
     internal int PetIndex = -1;
     private bool leftDown,rightDown;
-    private bool journalDown,lanternDown,stayDown;
+    private bool journalDown,lanternDown,stayDown,torchDown;
     private string shortcutStatus="not polled";
     private int shortcutUiPolls,shortcutTriggerPolls,shortcutDispatches;
     private string shortcutLastAction="none";
@@ -59,6 +73,7 @@ public sealed class FamiliarPlayer : ModPlayer
     internal bool SortingRequested;
     internal Vector2 StayPoint;
     internal readonly FamiliarCombat Combat = new();
+    internal readonly FamiliarCombatLog CombatLog = new();
     internal readonly FamiliarTimedTests Tests = new();
     internal readonly FamiliarSourceBook Sources = new();
     internal readonly FamiliarBossHistory Bosses = new();
@@ -78,11 +93,12 @@ public sealed class FamiliarPlayer : ModPlayer
     public override void Initialize()
     {
         Care=new FamiliarCare();Work=new FamiliarWork();Habits=new FamiliarHabits();
-        Bag = FamiliarInventory.Empty(FamiliarSettings.BagSize); Filters = FamiliarInventory.Empty(FamiliarSettings.FilterSize);
+        Bag = FamiliarInventory.Empty(FamiliarSettings.ExpandedBagSize); Filters = FamiliarInventory.Empty(FamiliarSettings.FilterSize);
         AutoCollect = AutoDeposit = MemeEnabled = SearchOre = SearchChests = ShowMarkers = Celebrations = CombatDialogue = AmbientDialogue = true;
-        Quiet = false; Bond = 0; TalkFrequency = 60; LanternBrightness = 100;
-        JournalX = .63f; JournalY = .64f;
-        SkinId = FamiliarSkins.DefaultId;
+        Quiet = false; Bond = FedTicks = BagBonusTicks = bondWait = 0; TalkFrequency = 60; LanternBrightness = 100;
+        JournalX = .63f; JournalY = .64f;JournalZoom=100;ShowCombatLog=true;
+        Tests.Log=CombatLog.Add;
+        SkinId = FamiliarSkins.DefaultId;ManulAccessory=FamiliarAccessory.None;
     }
     public override void SaveData(TagCompound tag)
     {
@@ -90,13 +106,15 @@ public sealed class FamiliarPlayer : ModPlayer
         tag["bossHistoryV1"] = Bosses.Save();
         OreRules.Save(tag);tag["guidance"]=Guidance;tag["dangerWarnings"]=DangerWarnings;tag["lightStyle"]=(int)LightStyle;
         tag["bag"] = FamiliarInventory.Save(Bag); tag["filters"] = FamiliarInventory.Save(Filters);
-        tag["skin"] = SkinId; tag["bond"] = Bond; tag["fed"] = FedTicks; tag["autoCollect"] = AutoCollect;
+        tag["skin"] = SkinId; tag["bond"] = Bond; tag["fed"] = FedTicks; tag["bagBonusTicks"] = BagBonusTicks; tag["bondWaitV2"] = bondWait; tag["autoCollect"] = AutoCollect;
         tag["autoDeposit"] = AutoDeposit; tag["quiet"] = Quiet; tag["meme"] = MemeEnabled;
         tag["search"] = SearchOre || SearchChests; tag["searchOre"] = SearchOre; tag["searchChests"] = SearchChests;
         tag["showMarkers"] = ShowMarkers; tag["celebrations"] = Celebrations;
         tag["combatDialogue"] = CombatDialogue; tag["ambientDialogue"] = AmbientDialogue;
         tag["talkFrequency"] = TalkFrequency; tag["lanternBrightness"] = LanternBrightness;
         tag["journalX"] = JournalX; tag["journalY"] = JournalY;
+        tag["journalZoom"]=JournalZoom;tag["showCombatLog"]=ShowCombatLog;
+        tag["manulAccessory"]=(int)ManulAccessory;
     }
     public override void LoadData(TagCompound tag)
     {
@@ -105,9 +123,11 @@ public sealed class FamiliarPlayer : ModPlayer
         OreRules.Load(tag);Guidance=!tag.ContainsKey("guidance")||tag.GetBool("guidance");
         DangerWarnings=!tag.ContainsKey("dangerWarnings")||tag.GetBool("dangerWarnings");
         LightStyle=(FamiliarLightStyle)Math.Clamp(tag.GetInt("lightStyle"),0,3);
-        Bag = FamiliarInventory.Load(tag,"bag",FamiliarSettings.BagSize);
+        Bag = FamiliarInventory.Load(tag,"bag",FamiliarSettings.ExpandedBagSize);
         Filters = FamiliarInventory.Load(tag,"filters",FamiliarSettings.FilterSize);
-        SkinId = FamiliarSkins.Resolve(tag.GetString("skin")).Id; Bond = Math.Clamp(tag.GetInt("bond"),0,1000); FedTicks = Math.Clamp(tag.GetInt("fed"),0,36000);
+        SkinId = FamiliarSkins.Resolve(tag.GetString("skin")).Id; Bond = Math.Clamp(tag.GetInt("bond"),0,FamiliarSettings.BondMax); FedTicks = Math.Clamp(tag.GetInt("fed"),0,36000);
+        BagBonusTicks = Math.Clamp(tag.GetInt("bagBonusTicks"),0,FamiliarSettings.BagBonusDuration);
+        bondWait = Math.Clamp(tag.GetInt("bondWaitV2"),0,FamiliarSettings.BondCooldown);
         if(tag.ContainsKey("autoCollect")) AutoCollect = tag.GetBool("autoCollect");
         if(tag.ContainsKey("autoDeposit")) AutoDeposit = tag.GetBool("autoDeposit");
         Quiet = tag.GetBool("quiet"); if(tag.ContainsKey("meme")) MemeEnabled = tag.GetBool("meme");
@@ -121,6 +141,9 @@ public sealed class FamiliarPlayer : ModPlayer
         if(tag.ContainsKey("talkFrequency")) TalkFrequency = Math.Clamp(tag.GetInt("talkFrequency"),0,100);
         if(tag.ContainsKey("lanternBrightness")) LanternBrightness = Math.Clamp(tag.GetInt("lanternBrightness"),0,100);
         JournalX = LoadPosition(tag,"journalX",.63f); JournalY = LoadPosition(tag,"journalY",.64f);
+        JournalZoom=tag.ContainsKey("journalZoom")?Math.Clamp(tag.GetInt("journalZoom"),70,160):100;
+        ShowCombatLog=!tag.ContainsKey("showCombatLog")||tag.GetBool("showCombatLog");
+        ManulAccessory=(FamiliarAccessory)Math.Clamp(tag.GetInt("manulAccessory"),0,3);
     }
     private static float LoadPosition(TagCompound tag,string key,float fallback)
     {
@@ -131,8 +154,8 @@ public sealed class FamiliarPlayer : ModPlayer
     {
         JournalOpen = LightMode = StayMode = SortingRequested = false; SortAnchor = null; PetIndex = -1; HelpPageRequest=0;
         Work.ResetSession();Habits.Reset();workClickConsumed=false;
-        LastBond = LastHurt = ManualPauseUntil = 0; Combat.Reset(); Sources.Clear(); Tests.Clear(); Discoveries.Clear(); Bosses.ResetAttempt();
-        journalDown=lanternDown=stayDown=false;shortcutInputBlocked=false;
+        LastHurt = ManualPauseUntil = 0; Combat.Reset(); Sources.Clear(); Tests.Clear(); Discoveries.Clear(); Bosses.ResetAttempt();
+        journalDown=lanternDown=stayDown=torchDown=false;CombatLog.ResetSession();shortcutInputBlocked=false;
         shortcutStatus="not polled";shortcutUiPolls=shortcutTriggerPolls=shortcutDispatches=0;shortcutLastAction="none";
     }
     private bool ShortcutsAllowed => Player.whoAmI==Main.myPlayer && !Main.gameMenu && Main.hasFocus &&
@@ -200,28 +223,31 @@ public sealed class FamiliarPlayer : ModPlayer
         if(Main.dedServ || Player.whoAmI!=Main.myPlayer)return;
         if(fromTriggers)shortcutTriggerPolls++;else shortcutUiPolls++;
         var keys=ModContent.GetInstance<FamiliarControls>();
-        if(keys.Journal==null || keys.Lantern==null || keys.Stay==null){shortcutStatus="not registered";return;}
+        if(keys.Journal==null || keys.Lantern==null || keys.Stay==null || keys.Torch==null){shortcutStatus="not registered";return;}
         string block=ShortcutBlock(fromTriggers);
         if(block!=null)
         {
             // Do not overwrite the last gameplay diagnostic while entering /pet keys.
             if(block!="text entry")shortcutStatus=block;
             if(!Main.hasFocus){shortcutInputBlocked=true;return;}
-            // Latch ONLY the three configured actions while input is captured;
+            // Latch ONLY the configured actions while input is captured;
             // never dispatch an action during text entry or rebinding.
             var held=Keyboard.GetState();
             journalDown=KeyboardDown(keys.Journal,Keys.O,held);
             lanternDown=KeyboardDown(keys.Lantern,Keys.L,held);
             stayDown=KeyboardDown(keys.Stay,Keys.K,held);
+            torchDown=KeyboardDown(keys.Torch,Keys.J,held);
             return;
         }
         KeyboardState state=Keyboard.GetState();
         bool journalHeld=KeyboardDown(keys.Journal,Keys.O,state);
         bool lightHeld=KeyboardDown(keys.Lantern,Keys.L,state);
         bool stayHeld=KeyboardDown(keys.Stay,Keys.K,state);
+        bool torchHeld=KeyboardDown(keys.Torch,Keys.J,state);
         bool journal=Edge(journalHeld,ref journalDown);
         bool light=Edge(lightHeld,ref lanternDown);
         bool stay=Edge(stayHeld,ref stayDown);
+        bool torch=Edge(torchHeld,ref torchDown);
         if(shortcutInputBlocked){shortcutInputBlocked=false;return;}
         if(ActivePet==null){shortcutStatus="no active pet";return;}
         shortcutStatus="ready";
@@ -230,16 +256,18 @@ public sealed class FamiliarPlayer : ModPlayer
             journal|=!journalHeld && NativePress(keys.Journal);
             light|=!lightHeld && NativePress(keys.Lantern);
             stay|=!stayHeld && NativePress(keys.Stay);
+            torch|=!torchHeld && NativePress(keys.Torch);
         }
-        Dispatch(journal,light,stay);
+        Dispatch(journal,light,stay,torch);
     }
-    private void Dispatch(bool journal,bool light,bool stay)
+    private void Dispatch(bool journal,bool light,bool stay,bool torch)
     {
         if(journal){shortcutDispatches++;shortcutLastAction="journal";ToggleJournal();}
         else if(light){shortcutDispatches++;shortcutLastAction="light";ToggleLantern();}
         else if(stay){shortcutDispatches++;shortcutLastAction="stay";ToggleStay();}
+        else if(torch){shortcutDispatches++;shortcutLastAction="torch";Work.Arm(this,FamiliarWorkKind.Torch);}
     }
-    internal string ShortcutDiagnostics()=>"[hotkeys 0.8.2] state="+shortcutStatus+"; UI="+shortcutUiPolls+"; triggers="+shortcutTriggerPolls+"; actions="+shortcutDispatches+"; last="+shortcutLastAction;
+    internal string ShortcutDiagnostics()=>"[hotkeys 0.9.6] state="+shortcutStatus+"; UI="+shortcutUiPolls+"; triggers="+shortcutTriggerPolls+"; actions="+shortcutDispatches+"; last="+shortcutLastAction;
     internal static bool RestoreShortcutDefaults()
     {
         var profile=PlayerInput.CurrentProfile;
@@ -251,6 +279,7 @@ public sealed class FamiliarPlayer : ModPlayer
             config.KeyStatus[controls.Mod.Name+"/FamiliarJournal"]=new List<string>{"O"};
             config.KeyStatus[controls.Mod.Name+"/FamiliarLantern"]=new List<string>{"L"};
             config.KeyStatus[controls.Mod.Name+"/FamiliarStay"]=new List<string>{"K"};
+            config.KeyStatus[controls.Mod.Name+"/FamiliarTorch"]=new List<string>{"J"};
         }
         return true;
     }
@@ -309,8 +338,9 @@ public sealed class FamiliarPlayer : ModPlayer
             bool missing=Assigned(bind,InputMode.Keyboard).Count==0 && Assigned(bind,InputMode.KeyboardUI).Count==0;
             return (names.Count==0?"—":string.Join("/",names))+(missing?" (default)":"");
         }
-        return FamiliarText.Get("BoundKeys",Display(k.Journal,Keys.O),Display(k.Lantern,Keys.L),Display(k.Stay,Keys.K));
+        return FamiliarText.Get("BoundKeys",Display(k.Journal,Keys.O),Display(k.Lantern,Keys.L),Display(k.Stay,Keys.K),Display(k.Torch,Keys.J));
     }
+    internal static string TorchKeyLabel()=>string.Join("/",EffectiveKeys(ModContent.GetInstance<FamiliarControls>().Torch,Keys.J,true));
     internal static bool KeyConflict()
     {
         var k=ModContent.GetInstance<FamiliarControls>();
@@ -321,7 +351,7 @@ public sealed class FamiliarPlayer : ModPlayer
             if(profile!=null && profile.InputModes.TryGetValue(mode,out var config) &&
                 config.KeyStatus.TryGetValue("Inventory",out var inventoryKeys))
                 foreach(var key in inventoryKeys)seen.Add(key);
-            foreach(var pair in new[]{(k.Journal,Keys.O),(k.Lantern,Keys.L),(k.Stay,Keys.K)})
+            foreach(var pair in new[]{(k.Journal,Keys.O),(k.Lantern,Keys.L),(k.Stay,Keys.K),(k.Torch,Keys.J)})
             {
                 var assigned=new HashSet<string>(EffectiveKeys(pair.Item1,pair.Item2,mode==InputMode.KeyboardUI),StringComparer.OrdinalIgnoreCase);
                 foreach(var key in assigned)if(!seen.Add(key))return true;
@@ -335,19 +365,31 @@ public sealed class FamiliarPlayer : ModPlayer
     internal void SelectSkin(string id){SkinId=FamiliarSkins.Resolve(id).Id;}
     internal void PetBond()
     {
-        ulong now = Main.GameUpdateCount;
-        if (LastBond != 0 && now - LastBond < FamiliarSettings.BondCooldown) return;
-        int before=Bond;Bond = Math.Min(1000,Bond+1); LastBond = now;
-        if(before<100 && Bond>=100 && ActivePet is {} pet){pet.Joy();pet.Say(FamiliarSpeech.Bonded);}
+        if (Player.whoAmI!=Main.myPlayer || bondWait>0) return;
+        bondWait=FamiliarSettings.BondCooldown;
+        AddBond(1);
     }
-    internal bool CanFeed => Main.netMode==NetmodeID.SinglePlayer && ActivePet!=null && FedTicks<=32400 && !Main.mouseItem.IsAir && !Main.mouseItem.favorited && Main.mouseItem.consumable && Main.mouseItem.type<ItemID.Sets.IsFood.Length && ItemID.Sets.IsFood[Main.mouseItem.type];
+    private void AddBond(int points)
+    {
+        int before=Bond;Bond=Math.Min(FamiliarSettings.BondMax,Bond+points);
+        if(before<FamiliarSettings.BondTrust && Bond>=FamiliarSettings.BondTrust && ActivePet is {} pet)
+        {pet.Joy();pet.Say(FamiliarSpeech.Bonded);}
+    }
+    // Only treats expand the bag. Ordinary food is cosmetic care; no hunger penalty.
+    internal int CollectionInterval=>FamiliarSettings.TransferInterval+(100-Care.Autonomy);
+    internal bool CanFeed => Main.netMode==NetmodeID.SinglePlayer && ActivePet!=null && FamiliarCare.IsFood(Main.mouseItem) &&
+        (FamiliarCare.IsTreat(Main.mouseItem)?BagBonusTicks==0:FedTicks<=32400);
     internal void Feed()
     {
         if(!CanFeed)return;
-        var food=Main.mouseItem;bool favorite=Care.Likes(food);
+        var food=Main.mouseItem;bool favorite=Care.Likes(food,IsManul);bool treat=FamiliarCare.IsTreat(food);
         if(!ItemLoader.ConsumeItem(food,Player))return;
         if(--food.stack<=0)food.TurnToAir();
-        FedTicks=36000;Bond=Math.Min(1000,Bond+(favorite?8:5));ActivePet.Joy();ActivePet.Say(favorite?FamiliarSpeech.FavoriteFed:FamiliarSpeech.Fed);Recipe.FindRecipes();
+        FedTicks=36000;
+        if(treat)BagBonusTicks=FamiliarSettings.BagBonusDuration;
+        var pet=ActivePet;
+        pet?.Joy();pet?.Eat();pet?.Say(favorite?FamiliarSpeech.FavoriteFed:FamiliarSpeech.Fed);
+        AddBond(treat?(favorite?14:10):(favorite?8:5));Recipe.FindRecipes();
     }
     public override void PostUpdate()
     {
@@ -355,7 +397,12 @@ public sealed class FamiliarPlayer : ModPlayer
         Combat.Tick();
         var completed=Bosses.Tick(Player,ActivePet!=null);
         if(completed!=null)ReportBoss(completed);
-        if(FedTicks>0)FedTicks--;
+        if(!Player.dead)
+        {
+            if(FedTicks>0)FedTicks--;
+            if(bondWait>0)bondWait--;
+            if(Main.netMode==NetmodeID.SinglePlayer && BagBonusTicks>0)BagBonusTicks--;
+        }
         var activePet=ActivePet;
         if (activePet == null || Player.dead)
         {
@@ -371,25 +418,27 @@ public sealed class FamiliarPlayer : ModPlayer
         if (!Main.playerInventory || Player.chest != -1) JournalOpen = false;
         if (!AutoCollect || !FamiliarActivity.MayAuto(this,activePet) ||
             (activePet.Task is FamiliarTask.Collect or FamiliarTask.Deposit or FamiliarTask.Deliver or FamiliarTask.Sort or FamiliarTask.Work) ||
-            Main.GameUpdateCount % (ulong)(FamiliarSettings.TransferInterval+(100-Care.Autonomy)) != 0) return;
+            Main.GameUpdateCount % (ulong)CollectionInterval != 0) return;
         bool changed = false;
         // Never touch hotbar, coins, ammunition, favorite items or equipment.
         for (int i=10;i<Math.Min(50,Player.inventory.Length);i++)
             if (FamiliarInventory.Matches(Player.inventory[i],Filters))
-                changed |= FamiliarInventory.Transfer(ref Player.inventory[i],Bag)>0;
+                changed |= FamiliarInventory.Transfer(ref Player.inventory[i],Bag,end:BagCapacity)>0;
         if(changed) Recipe.FindRecipes();
     }
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
         if (Player.whoAmI != Main.myPlayer || ActivePet == null || (target.friendly && target.type != NPCID.TargetDummy) || damageDone <= 0) return;
         Combat.Hit(damageDone,hit.Crit);
+        CombatLog.Add(FamiliarText.Get(hit.Crit?"LogCritical":"LogHit",target.TypeName,damageDone),hit.Crit?FamiliarLogKind.Critical:FamiliarLogKind.Hit);
         Tests.Hit(Player,target,damageDone,hit.Crit);
         Bosses.Hit(damageDone);
     }
     public override void OnHurt(Player.HurtInfo info)
     {
         LastHurt = Main.GameUpdateCount;
-        if(Player.whoAmI == Main.myPlayer && ActivePet != null) {Combat.Hurt(info.Damage);Tests.Hurt(info.Damage);Bosses.Hurt(info.Damage);}
+        if(Player.whoAmI == Main.myPlayer && ActivePet != null) {Combat.Hurt(info.Damage);Tests.Hurt(info.Damage);Bosses.Hurt(info.Damage);CombatLog.Add(FamiliarText.Get("LogHurt",info.Damage),FamiliarLogKind.Hurt);
+            if(ActivePet is {IsManul:true} manul && info.Damage>0){manul.Warn();manul.Say(FamiliarSpeech.Hurt,true);}}
     }
     private bool TrackSource(NPC target,int damage)=>Player.whoAmI==Main.myPlayer && ActivePet!=null && (!target.friendly || target.type==NPCID.TargetDummy) && damage>0;
     public override void OnHitNPCWithItem(Item item,NPC target,NPC.HitInfo hit,int damageDone)
@@ -405,9 +454,10 @@ public sealed class FamiliarPlayer : ModPlayer
         var result=Bosses.Tick(Player,false);if(result!=null)ReportBoss(result);
         Tests.Cancel();
     }
-    internal void ResetCombat(){Combat.Reset();Sources.Clear();}
+    internal void ResetCombat(){Combat.Reset();Sources.Clear();CombatLog.Add(FamiliarText.Get("ResetDone"));}
     private void ReportBoss(FamiliarBossResult result)
     {
+        CombatLog.Add(result.Summary);
         Main.NewText(result.Summary,Color.Wheat);
         Main.NewText(FamiliarText.Get("BossOpenJournal"),Color.Wheat);
         if(ActivePet is {} pet)

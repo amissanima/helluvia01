@@ -2,11 +2,11 @@ Journal: Little companion journal
 Close: ×
 SkinName: munchkin
 SkinActive: selected
-Bond: Bond: {0}
+Bond: Bond: {0}/10000
 Dps: DPS (5 s): {0}
 Peak: Peak: {0}
 ResetDps: reset test
-Bag: Satchel · 15 slots
+Bag: Satchel · {0} slots
 Filters: Filters · 5 samples
 FilterHint: LMB with sample to add; RMB to clear.
 Multiplayer: single-player only
@@ -19,10 +19,10 @@ On: on
 Off: off
 SortChests: ask the cat to sort
 Sorting: cat is sorting…
-NoPet: Summon the munchkin first.
+NoPet: Summon your companion first.
 CombatStats: Damage: {0} · Taken: {1} · Hits: {2} · Crits: {3}
 ResetDone: Test reset.
-Feed: feed (food on cursor)
+Feed: feed
 Fed: full kitty ♡
 
 Speech: {
@@ -282,7 +282,7 @@ ModeLight: cat: lantern on
 ModeWait: cat: waiting here
 ModeFollow: cat: following you
 Recall: come here
-BoundKeys: journal: {0} · light: {1} · stay: {2}
+BoundKeys: journal: {0} · light: {1} · stay: {2} · torch: {3}
 DiscoveriesTitle: discoveries
 DiscoverySession: recent discoveries · current world and session
 NoDiscoveries: nothing found yet
@@ -434,23 +434,23 @@ Cmd_help: Open the FAQ and beginner guide.
 FAQ_Start: Getting started
 FAQText_Start: Craft the familiar bag at a work bench: 5 silk, 2 bass and 1 gold coin. Use it to summon the cat. Left-click the cat with an empty cursor to pet it; right-click or press O for the journal. Drag the title to move the window. All settings are per character.
 FAQ_Keys: Controls and keys
-FAQText_Keys: L toggles the lantern; K toggles waiting; O opens/closes the journal. Use /pet follow to recall the cat. If a key also opens inventory, rebind it in Terraria Controls → Mod Controls. /pet keys displays the actual assignments. Chat commands also work. If bindings disappear, /pet keys reset restores O, L and K.
+FAQText_Keys: L toggles the lantern; K toggles waiting; O opens/closes the journal. Use /pet follow to recall the cat. If a key also opens inventory, rebind it in Terraria Controls → Mod Controls. /pet keys displays the actual assignments. Chat commands also work. If bindings disappear, /pet keys reset restores O, L, K and J. J enters torch placement. Hover a button for half a second to see its description. Drag the lower-right corner to resize the journal.
 FAQ_Bag: Bag and five filters
-FAQText_Bag: The bag has 15 real slots and 5 ghost filters. Put a stackable sample on the cursor and click a filter; right-click removes the rule without consuming the sample. With auto-collect on, matching items move from inventory slots 10–49 (not hotbar). Favorites, equipment, ammo and coins are not taken by these filters. Bag slots support normal click and right-click split.
+FAQText_Bag: 15 permanent slots, 10 temporary slots and 5 ghost filters. Bites unlock temporary slots for 15 minutes. After expiry they are withdraw-only; items are saved. Auto-collection uses only unlocked slots. Hold a stackable sample and click a filter; right-click clears the rule. Favorites, hotbar, equipment, ammo and coins are not taken by filters. Right-click a bag slot to split one item.
 FAQ_Chests: Cat chests and sorting
 FAQText_Chests: Craft a cat chest from a regular Chest, 3 silk and 1 fallen star at a work bench. Place cat chests within 60 blocks of the base. Open one and press the sorting button with an empty cursor. Only special cat chests are rearranged. Auto-deposit puts bag items into nearby cat chests, preferring matching stacks. Ordinary chests and the player inventory are not sorted.
 FAQ_Loot: Ground loot and delivery
 FAQText_Loot: Open satchel → loot and select a pickup mode. Ground pickup is off by default. The cat flies to suitable visible items and carries them back. Delivery can go to the regular inventory or satchel; filter matches stay in the satchel. Claim saved cargo on this page with an empty cursor. Loot pauses in boss fights, menus, waiting and lantern mode. Range is 24 tiles; rare items use rarity tier.
 FAQ_Explore: Lantern and exploration
-FAQText_Explore: Home → exploration → lantern modes: cursor, player, fixed point or dark areas. To set a point, close the journal, aim the cursor and press L. The mode turns off beyond 30 tiles. Underground, follow temporary markers and proximity guidance. Warnings cover nearby visible enemies.
+FAQText_Explore: Home → exploration → lantern modes: cursor, player, fixed point or dark areas. To set a point, close the journal, aim the cursor and press L. The mode turns off beyond 30 tiles. Underground, follow temporary markers and proximity guidance. Warnings cover nearby visible enemies. Choose the lantern RGB color in exploration or the wardrobe.
 FAQ_Ore: Ore rules
 FAQText_Ore: Smart ore filtering uses progression and pickaxe power; copper/tin are ignored by default. In Exploration → Ore rules, hold a placeable ore sample and choose always search or ignore. Up to 12 rules. Only allowed mode suppresses unlisted ores. Modded ores use a heuristic and some Calamity progression checks.
 FAQ_Combat: Combat and boss history
-FAQText_Combat: Analytics: start two 10/30/60-second tests or /pet test 5–300. Compare only similar targets and conditions. Check test details, sources, buffs and equipment. Unknown modded damage is not attributed to the held weapon. Boss history saves up to 24 encounters in singleplayer; despawn is not a win. Infernum phases are not tracked.
+FAQText_Combat: Analytics: start two 10/30/60-second tests or /pet test 5–300. Compare only similar targets and conditions. Check test details, sources, buffs and equipment. Unknown modded damage is not attributed to the held weapon. Boss history saves up to 24 encounters in singleplayer; despawn is not a win. Infernum phases are not tracked. On the right: the last 160 combat events, timestamps, targets, hits, criticals, damage taken and test results. The log resets on leaving the world.
 FAQ_Care: Care and personality
-FAQText_Care: Care lets you choose temperament and favorite food; autonomy and presets are in settings. Set a food sample without consuming it. Feeding spends one food. /pet name changes the name. Petting increases bond with a cooldown. Hunger causes no penalties. Temperament affects rest and dialogue, not combat stats. Open habits & rest to disable the new reactions or mark a resting spot for this session.
+FAQText_Care: Hold food on the cursor and click Feed. Fish and meat bites (3 from cooked fish or bacon at a cooking pot) unlock 10 extra slots for 15 minutes. Feed another treat after expiry. Ordinary food grants only satiety and bond. Food: +5 (favorite +8); bites: +10 (favorite +14). Petting: +1 at most every 30 seconds. Trust at 1000; maximum 10000. No hunger penalty. Set a favorite in Care. /pet name changes the name.
 FAQ_Skin: Skins and OIIA
-FAQText_Skin: Select the mirror button on the home page to open the wardrobe. Only the tabby Munchkin skin is currently available. Ten rapid clicks trigger the OIIA spin; extra clicks do not restart it. The meme can be disabled. Audio requires OIIA.mp3 and respects quiet mode. Open accessories in the wardrobe: bow, flower, star and three lantern colors. These are local visuals saved with the character.
+FAQText_Skin: The mirror opens the wardrobe. Choose Munchkin or Manul using the arrows and equip. Bag, preferences and bond are shared; accessories are separate. Munchkin spins to OIIA after ten rapid clicks. Manul has no easter egg: rapid scratches only make him grumble.
 FAQ_Limits: Safety and limitations
 FAQText_Limits: Bag editing, filters, ground loot, feeding, cat-chest automation and boss history are singleplayer only. The ground collector skips reserved items, instant pickups and non-stackable equipment. Other players’ items are not collected. If a feature seems stuck, use /pet follow, check settings and key bindings, then reload. Back up the character and world before testing updates. Automatic transfers pause in menus, chat, combat, wait mode, lantern mode and during OIIA. Back up your world before testing tile changes. Settings can recenter the journal.
 WorkTitle: Chores and supplies
@@ -484,7 +484,7 @@ WorkWrongSupply: This item does not belong in this slot.
 ModeWork: doing chores
 Cmd_work: Open supplies, place a torch, plant a herb, mark a garden, fetch building material, deliver it, or cancel the job.
 FAQ_Work: Chores and gardening
-FAQText_Work: Journal → chores: put standard torches, vanilla herb seeds and building materials in separate slots. For manual placement choose an empty dry cell above a support within 16 tiles; right-click cancels. One item is consumed only on success. Automatic torches are optional: underground, no background wall, natural support, darkness, at most once per 20 seconds. Bring to me delivers the building stack from its dedicated slot to your main inventory. Disable a matching auto-filter first. Normal chests are untouched. Singleplayer only. In garden & storage, mark the cell above a planter box: the cat plants empty cells over up to seven connected planter boxes and never harvests. Set a block/wall sample, clear the cursor, and fetch up to 100 items into the building supply slot. Garden and sample reset when leaving the world.
+FAQText_Work: Journal → chores: put standard torches, vanilla herb seeds and building materials in separate slots. For manual placement choose an empty dry cell above a support within 16 tiles; right-click cancels. One item is consumed only on success. Automatic torches are optional: underground, no background wall, natural support, darkness, at most once per 20 seconds. Bring to me delivers the building stack from its dedicated slot to your main inventory. Disable a matching auto-filter first. Normal chests are untouched. Singleplayer only. In garden & storage, mark the cell above a planter box: the cat plants empty cells over up to seven connected planter boxes and never harvests. Set a block/wall sample, clear the cursor, and fetch up to 100 items into the building supply slot. Garden and sample reset when leaving the world. J enters manual torch placement without opening the journal; select a tile with LMB or cancel with RMB.
 JournalHome: Companion journal
 NavHome: home
 BagTitle: satchel
@@ -550,3 +550,314 @@ LanternTintRose: rose
 LanternTintMoon: moon
 ModeRest: resting
 ResetJournalPosition: center journal
+Tip_Action: Perform this action.
+Tip_Previous: Go to the previous page or entry.
+Tip_Next: Go to the next page or entry.
+Tip_ZoomOut: Shrink the journal by 10 percentage points.
+Tip_ZoomIn: Enlarge the journal by 10 points if the screen has room.
+Tip_ZoomReset: Reset zoom to 100%; the window still fits the screen.
+Tip_NavHome: Return to the journal home page.
+Tip_Close: Close the journal without changing settings.
+Tip_Back: Return to the parent section.
+Tip_SkinsTitle: Choose a companion skin and browse accessories.
+Tip_CareTitle: Food, temperament, mood and favorite treat.
+Tip_BagTitle: Satchel, filters, ground loot and automatic depositing.
+Tip_ResearchTitle: Lantern, ore and chest searches, and danger warnings.
+Tip_AnalyticsTitle: Damage tests, sources, combat log and boss history.
+Tip_WorkTitleShort: Torches, seeds, gardening and building supplies.
+Tip_SettingsTitle: Behavior, dialogue frequency, autonomy and journal settings.
+Tip_HelpTitle: Commands, shortcuts and the detailed FAQ.
+Tip_Feed: Hold food on the cursor and click. Bites unlock 10 slots for 15 minutes. Feed another after expiry. Ordinary food grants only satiety and bond.
+Tip_AutoCollect: Move matching inventory items into the satchel.
+Tip_AutoDeposit: Deposit satchel contents into nearby familiar chests.
+Tip_LootTitle: Choose which dropped items the companion collects.
+Tip_LanternMode: Toggle the lantern; see its assigned key in Help.
+Tip_StayMode: Ask the companion to stay or resume following.
+Tip_Recall: Cancel the current task and resume following.
+Tip_DiscoveriesTitle: Show discoveries and their coordinates this session.
+Tip_ExploreSettings: Light modes, directional guidance and danger warnings.
+Tip_OreRulesTitle: Configure allowed ores and exclusions.
+Tip_SearchOre: Search for ores according to progression and filters.
+Tip_SearchChests: Look for nearby chests without opening them.
+Tip_Markers: Show markers for discovered resources in the world.
+Tip_StepBrightness: Change lantern brightness by 10 points.
+Tip_FAQTitle: Open the companion user guide.
+Tip_CommandsTitle: View the syntax and purpose of all /pet commands.
+Tip_Quiet: Mute companion chatter and sounds.
+Tip_Meme: Enable or disable the rapid-petting Easter egg.
+Tip_CombatDialogue: Allow combat dialogue.
+Tip_AmbientDialogue: Allow ambient dialogue and reactions.
+Tip_Celebrations: Allow celebration reactions after victories.
+Tip_StepTalkFrequency: Change spontaneous dialogue frequency by 10 points.
+Tip_StepAutonomy: Change autonomous activity by 10 points.
+Tip_PresetsTitle: Choose a ready-made behavior preset.
+Tip_ResetJournalPosition: Center the journal on the screen.
+Tip_ShowCombatLog: Show the hit and combat event log on the right.
+Tip_ClearDiscoveries: Clear the discovery list for this session only.
+Tip_TestButton: Start a timed damage test of your entire build.
+Tip_CancelTest: Cancel the active test without saving a result.
+Tip_TestDetailsTitle: View test conditions, gear, buffs and damage sources.
+Tip_SourcesTitle: Breakdown of damage by known source.
+Tip_BossHistoryTitle: View saved boss encounter results.
+Tip_ResetDps: Reset current damage totals and sources.
+Tip_LastTest: Show the latest completed test.
+Tip_PreviousTest: Show the previous completed test.
+Tip_LightCursor: Light the area toward your cursor.
+Tip_LightPlayer: Keep the lantern close to the player.
+Tip_LightPoint: Illuminate a selected point in the world.
+Tip_LightDark: Look for a nearby dark spot.
+Tip_Guidance: Show the direction and distance to a discovery.
+Tip_DangerWarnings: Warn about nearby visible enemies and hazards.
+Tip_OreMode: Switch smart search and allowed-ores-only mode.
+Tip_OreAllow: Hold an ore sample to allow that ore.
+Tip_OreDeny: Hold an ore sample to exclude that ore.
+Tip_OreRemove: Remove this specific ore rule.
+Tip_ClearOreRules: Clear all custom ore rules.
+Tip_SkinEquip: Equip the displayed companion skin.
+Tip_AccessoriesTitle: Choose an accessory and lantern color.
+Tip_FaqTopic: Read the selected help topic.
+Tip_PreviousTopic: Open the previous guide topic.
+Tip_NextTopic: Open the next guide topic.
+Tip_LootOff: Do not pick up dropped items.
+Tip_LootCoins: Collect coins only.
+Tip_LootMaterials: Collect eligible crafting materials.
+Tip_LootRare: Collect eligible stackable rare items.
+Tip_LootFiltered: Collect only items matching the five filters.
+Tip_LootAll: Collect all eligible stackable items.
+Tip_DeliverToPlayer: Deliver collected items to your inventory rather than the satchel.
+Tip_ClaimCargo: Take the retained cargo onto an empty cursor.
+Tip_TemperamentGentle: Gentle: calmer and rests more often.
+Tip_TemperamentCurious: Curious: more interested in surroundings.
+Tip_TemperamentPlayful: Playful: seeks attention more often.
+Tip_SetFavorite: Hold food to select it as the favorite treat.
+Tip_ResetFavorite: Restore the default favorite treat.
+Tip_HabitsTitle: Configure environmental reactions and favorite resting spot.
+Tip_HabitsEnabled: Enable little habits and optional reactions.
+Tip_RestSet: Mark the cat's current dry resting spot for this session.
+Tip_RestClear: Clear the marked resting spot.
+Tip_AccessoryNone: Remove the accessory.
+Tip_AccessoryBow: Equip the pink bow.
+Tip_AccessoryFlower: Equip the lilac flower.
+Tip_AccessoryStar: Equip the golden star.
+Tip_LanternTintAmber: Warm amber lantern light.
+Tip_LanternTintRose: Rose-colored lantern light.
+Tip_LanternTintMoon: Cool moon-blue lantern light.
+Tip_PresetBalanced: Balance assistance, chatter and autonomy.
+Tip_PresetQuiet: Stop autonomous work and extra chatter.
+Tip_PresetExplorer: Focus on exploration and discoveries.
+Tip_PresetHelper: Focus on inventory and chores.
+Tip_WorkPlaceTorch: Enter placement mode: left-click a tile, right-click to cancel; needs torches.
+Tip_WorkPlant: Select a tile to plant a seed from supplies.
+Tip_WorkDeliver: Deliver building supplies into your inventory.
+Tip_WorkAutoTorch: Automatically place torches in suitable dark caves.
+Tip_GardenTitle: Garden setup and fetching from familiar chests.
+Tip_WorkCancel: Cancel manual work and resume following.
+Tip_GardenMark: Select a tile above a planter box to mark the garden.
+Tip_GardenClear: Forget the garden and stop automatic planting.
+Tip_GardenAuto: Automatically plant empty cells in the marked garden.
+Tip_FetchSet: Hold a block or wall to set the fetching sample.
+Tip_FetchStart: Fetch up to 100 matching supplies from a familiar chest.
+Tip_SortChests: Sort nearby familiar chests; normal chests are untouched.
+Tip_LogOlder: View older combat events.
+Tip_LogNewer: View newer combat events.
+Tip_LogFollow: Return to automatic live tracking.
+Tip_LogClear: Clear event log only, without resetting DPS or boss history.
+ShowCombatLog: combat log on right
+LogTitle: combat log
+LogLive: live · {0}/{1}
+LogHistory: history view · {0}/{1}
+LogFollow: go live
+LogClear: clear
+LogEmpty: no events yet
+LogHit: "{0}: −{1} damage"
+LogCritical: crit! {0}: −{1}
+LogHurt: damage taken: {0}
+Manul_Pet_0: hm
+Manul_Pet_1: fine
+Manul_Pet_2: ...
+Manul_Pet_3: purr
+Manul_Sorted_0: done
+Manul_Sorted_1: tidy
+Manul_Sorted_2: finally
+Manul_Sorted_3: all set
+Manul_Full_0: no room
+Manul_Full_1: where else?
+Manul_Full_2: full
+Manul_Full_3: enough
+Manul_FoundOre_0: what’s there?
+Manul_FoundOre_1: shiny
+Manul_FoundOre_2: over there
+Manul_FoundOre_3: oh
+Manul_FoundChest_0: a chest
+Manul_FoundChest_1: what’s there?
+Manul_FoundChest_2: over there
+Manul_FoundChest_3: look
+Manul_Hurt_0: we should not have come here
+Manul_Hurt_1: careful
+Manul_Hurt_2: oh
+Manul_Hurt_3: you okay?
+Manul_Victory_0: manulness
+Manul_Victory_1: there
+Manul_Victory_2: not bad
+Manul_Victory_3: finally
+Manul_Sleep_0: going to sleep
+Manul_Sleep_1: comfy
+Manul_Sleep_2: ...
+Manul_Sleep_3: good night
+Manul_NeedAttention_0: boooored
+Manul_NeedAttention_1: ...
+Manul_NeedAttention_2: sigh
+Manul_NeedAttention_3: hm
+Manul_Deposited_0: done
+Manul_Deposited_1: all set
+Manul_Deposited_2: unloaded
+Manul_Deposited_3: there
+Manul_Cancelled_0: hm
+Manul_Cancelled_1: sigh
+Manul_Cancelled_2: fine
+Manul_Cancelled_3: ...
+Manul_Fishing_0: quiet
+Manul_Fishing_1: waiting
+Manul_Fishing_2: when?
+Manul_Fishing_3: ...
+Manul_Fed_0: tasty
+Manul_Fed_1: not bad
+Manul_Fed_2: comfy
+Manul_Fed_3: ...
+Manul_Rain_0: rain again
+Manul_Rain_1: wet
+Manul_Rain_2: sigh
+Manul_Rain_3: not a fan
+Manul_Recovered_0: there
+Manul_Recovered_1: good
+Manul_Recovered_2: alive
+Manul_Recovered_3: phew
+Manul_TestComplete_0: done
+Manul_TestComplete_1: counted
+Manul_TestComplete_2: not bad
+Manul_TestComplete_3: there
+Manul_Danger_0: suspicious
+Manul_Danger_1: something there
+Manul_Danger_2: oh
+Manul_Danger_3: ...
+Manul_Warmer_0: warmer
+Manul_Warmer_1: closer
+Manul_Warmer_2: this way
+Manul_Warmer_3: almost
+Manul_Colder_0: wrong way
+Manul_Colder_1: colder
+Manul_Colder_2: back
+Manul_Colder_3: missed it
+Manul_NearFind_0: here
+Manul_NearFind_1: right here
+Manul_NearFind_2: found it
+Manul_NearFind_3: there
+Manul_GotLoot_0: got it
+Manul_GotLoot_1: carrying
+Manul_GotLoot_2: picked it up
+Manul_GotLoot_3: done
+Manul_RareLoot_0: oh
+Manul_RareLoot_1: wow
+Manul_RareLoot_2: look
+Manul_RareLoot_3: nice
+Manul_Delivered_0: here
+Manul_Delivered_1: brought it
+Manul_Delivered_2: there
+Manul_Delivered_3: done
+Manul_FavoriteFed_0: tasty
+Manul_FavoriteFed_1: my favorite
+Manul_FavoriteFed_2: purr
+Manul_FavoriteFed_3: more?
+Manul_Bonded_0: manulness
+Manul_Bonded_1: purr
+Manul_Bonded_2: comfy
+Manul_Bonded_3: ...
+Manul_WorkTorch_0: light
+Manul_WorkTorch_1: done
+Manul_WorkTorch_2: there
+Manul_WorkTorch_3: finally
+Manul_WorkPlant_0: planted
+Manul_WorkPlant_1: done
+Manul_WorkPlant_2: there
+Manul_WorkPlant_3: all set
+Manul_WorkDelivered_0: brought it
+Manul_WorkDelivered_1: here
+Manul_WorkDelivered_2: there
+Manul_WorkDelivered_3: done
+Manul_Snow_0: a bit cold
+Manul_Snow_1: cold paws
+Manul_Snow_2: brr
+Manul_Snow_3: cold
+Manul_Night_0: dark
+Manul_Night_1: going to sleep
+Manul_Night_2: ...
+Manul_Night_3: night
+Manul_Water_0: wet
+Manul_Water_1: no thanks
+Manul_Water_2: fine
+Manul_Water_3: brr
+Manul_Lava_0: hot
+Manul_Lava_1: wrong way
+Manul_Lava_2: oh
+Manul_Lava_3: back
+Manul_Stretch_0: good morning
+Manul_Stretch_1: sigh
+Manul_Stretch_2: more sleep
+Manul_Stretch_3: ...
+Manul_Butterfly_0: what’s that?
+Manul_Butterfly_1: look
+Manul_Butterfly_2: ...
+Manul_Butterfly_3: flying
+Manul_Rest_0: comfy
+Manul_Rest_1: let me rest
+Manul_Rest_2: ...
+Manul_Rest_3: manulness
+Manul_ManulGreeting_0: manul arrived
+Manul_ManulGreeting_1: hello
+Manul_ManulGreeting_2: here
+Manul_ManulGreeting_3: ...
+Manul_Grumble_0: leave me alone
+Manul_Grumble_1: enough
+Manul_Grumble_2: don’t annoy me
+Manul_Grumble_3: hm
+ManulSkinName: manul
+ManulDefaultName: Manul
+ManulMoodHappy: full and content
+ManulMoodTrusted: trusts you
+ManulMoodSnack: could eat
+ManulMoodCalm: calm
+ManulTemperamentHint: always grumpy; temperament changes rest and chatter
+ManulAccessoryNone: none
+ManulAccessoryBow: round glasses
+ManulAccessoryFlower: flower
+ManulAccessoryStar: scarf
+Tip_ManulAccessoryNone: remove Manul accessory
+Tip_ManulAccessoryBow: equip Manul round glasses
+Tip_ManulAccessoryFlower: equip Manul flower
+Tip_ManulAccessoryStar: equip Manul scarf
+Manul_ManulBored_0: boooored
+Manul_ManulBored_1: ...
+Manul_ManulBored_2: sigh
+Manul_ManulBored_3: hm
+Manul_ManulHome_0: I’m home
+Manul_ManulHome_1: finally
+Manul_ManulHome_2: comfy
+Manul_ManulHome_3: home
+Manul_ManulSorting_0: time to work
+Manul_ManulSorting_1: fine
+Manul_ManulSorting_2: chests again
+Manul_ManulSorting_3: sigh
+Manul_ManulWake_0: good morning
+Manul_ManulWake_1: ...
+Manul_ManulWake_2: morning already?
+Manul_ManulWake_3: sigh
+Tip_ResizeCorner: hold the left mouse button and drag the corner to resize the journal
+FeedTooFull: full; bites are allowed if the bag bonus is inactive
+FeedBonusActive: satchel: +10 slots · {0}
+FeedHow: hold a treat on the cursor and click feed
+LanternRGB: lantern color · RGB
+LanternRGBHint: Drag the R, G and B sliders. Color is saved; brightness is set separately in exploration.
+Tip_LanternRGB: Set red, green and blue from 0 to 255. All zero gives no light.
+BagBonusActive: +10 slots · {0}
+BagBonusLocked: +10 slots · feed a treat
+Tip_BagBonusSlot: A treat unlocks bonus slots for 15 minutes. After expiry you may only withdraw items.

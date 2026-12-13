@@ -5,7 +5,7 @@ Tooltip:
 	Left-click: pet; right-click or O: journal. Drag its title to move it.
 	L: selected lantern mode; K: stay/follow.
 	Underground discovery: smart ore rules, chests and danger hints.
-	15 bag slots + 5 ghost filters for inventory auto-collection.
+	15 bag slots (+10 for 15 min from bites) + 5 ghost filters for inventory auto-collection.
 	Ground loot and delivery are optional. Auto-deposit and sorting use only familiar chests.
 	Inventory filters never take favorites, hotbar, equipment or coins.
 	Combat tests, damage sources and boss history.

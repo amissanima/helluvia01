@@ -17,7 +17,7 @@ using Terraria.ModLoader;
 namespace helluvia01.Content.NPCs.Town;
 
 [AutoloadHead]
-public sealed class CovenantWitchNPC : ModNPC
+public sealed partial class CovenantWitchNPC : ModNPC
 {
     private enum DialogueTopic : byte
     {
@@ -33,9 +33,10 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override void SetStaticDefaults()
     {
-        Main.npcFrameCount[Type] = TotalFrames;
-        NPCID.Sets.ExtraFramesCount[Type] = 4;
-        NPCID.Sets.AttackFrameCount[Type] = AttackFrameCount;
+        Main.npcFrameCount[Type] = FrameCount;
+        NPCID.Sets.ExtraFramesCount[Type] = FrameCount - WalkEnd;
+        NPCID.Sets.AttackFrameCount[Type] = 4;
+        NPCID.Sets.NPCFramingGroup[Type] = NPCID.Sets.NPCFramingGroup[NPCID.Mechanic];
         NPCID.Sets.DangerDetectRange[Type] = 650;
         NPCID.Sets.AttackType[Type] = 0;
         NPCID.Sets.AttackTime[Type] = 60;
@@ -64,163 +65,10 @@ public sealed class CovenantWitchNPC : ModNPC
         NPC.DeathSound = SoundID.NPCDeath1;
         NPC.knockBackResist = 0.5f;
 
-        DrawOffsetY = 4f;
+        DrawOffsetY = 4f; // Compensates for the new two-pixel bottom padding.
+        AnimationType = NPCID.Mechanic;
     }
 
-    // =========================================================================
-    // КАСТОМНАЯ АНИМАЦИЯ (18 кадров: 0 idle, 1 jump, 2..9 walk, 10..13 social/sit, 14..17 attack)
-    // =========================================================================
-    private const int TotalFrames = 18;
-    private const int FrameIdle = 0;
-    private const int FrameJump = 1;
-    private const int WalkFirstFrame = 2;
-    private const int WalkFrameCount = 8;
-    private const float WalkPixelsPerFrame = 4.5f;
-    private const int IdleResetDelayTicks = 5;
-    private const int FrameSit = 11;
-    private const int AttackFirstFrame = 14;
-    private const int AttackFrameCount = 4;
-
-    private static readonly int[] TalkFrames = { 13, 10, 13, 12 };
-
-    private float _walkAccum;
-    private int _walkStep;
-    private int _idleGraceTicks;
-    private int _airborneTicks;
-    private int _socialAnimTicks;
-    private int _talkHoldTicks;
-    private Vector2 _prevPosition;
-    private bool _hasPrevPosition;
-
-    public override void FindFrame(int frameHeight)
-    {
-        if (Main.dedServ || frameHeight <= 0)
-            return;
-
-        Vector2 delta = _hasPrevPosition ? NPC.position - _prevPosition : Vector2.Zero;
-        _prevPosition = NPC.position;
-        _hasPrevPosition = true;
-
-        bool normalMove = MathF.Abs(delta.X) <= 10f && MathF.Abs(delta.Y) <= 20f;
-        float vx = MathF.Abs(NPC.velocity.X);
-        if (normalMove)
-            vx = MathF.Max(vx, MathF.Abs(delta.X));
-
-        bool verticalAirMotion = !NPC.collideY && MathF.Abs(NPC.velocity.Y) > 3.2f;
-        if (verticalAirMotion && !NPC.IsABestiaryIconDummy)
-            _airborneTicks++;
-        else
-            _airborneTicks = 0;
-
-        bool grounded = _airborneTicks < 4;
-
-        int frame = FrameIdle;
-        int aiState = (int)NPC.ai[0];
-
-        // 1. Сидение на стуле / скамье
-        if (aiState == 5)
-        {
-            _walkAccum = 0f;
-            _walkStep = 0;
-            _talkHoldTicks = 0;
-            frame = FrameSit;
-            if (NPC.direction != 0)
-                NPC.spriteDirection = NPC.direction;
-        }
-        // 2. Атака (каст молнии)
-        else if (aiState is 14 or 15)
-        {
-            _walkAccum = 0f;
-            _walkStep = 0;
-            _talkHoldTicks = 0;
-            float attackTime = Math.Max(1f, NPCID.Sets.AttackTime[Type]);
-            float progress = Math.Clamp(NPC.localAI[3] / attackTime, 0f, 0.999f);
-            frame = AttackFirstFrame + (int)(progress * AttackFrameCount);
-
-            if (NPC.direction != 0)
-                NPC.spriteDirection = NPC.direction;
-        }
-        // 3. Ходьба по земле / спускам / ступеням
-        else if (grounded && vx > 0.14f)
-        {
-            _idleGraceTicks = 0;
-            _socialAnimTicks = 0;
-            _talkHoldTicks = 0;
-            _walkAccum += Math.Clamp(vx, 0.75f, 2.4f);
-
-            if (_walkAccum >= WalkPixelsPerFrame)
-            {
-                _walkAccum -= WalkPixelsPerFrame;
-                _walkStep = (_walkStep + 1) % WalkFrameCount;
-            }
-
-            frame = WalkFirstFrame + _walkStep;
-
-            int moveDir = MathF.Abs(NPC.velocity.X) > 0.05f
-                ? MathF.Sign(NPC.velocity.X)
-                : (normalMove && MathF.Abs(delta.X) > 0.05f ? MathF.Sign(delta.X) : NPC.direction);
-            if (moveDir != 0)
-                NPC.spriteDirection = moveDir;
-        }
-        // 4. Диалог с игроком или другим городским НПС
-        else if (grounded && (aiState is 3 or 4 || (!NPC.IsABestiaryIconDummy && Main.LocalPlayer is { active: true } lp && lp.talkNPC == NPC.whoAmI)))
-        {
-            _walkAccum = 0f;
-            _walkStep = 0;
-            _talkHoldTicks++;
-
-            if (_talkHoldTicks >= 4)
-            {
-                _socialAnimTicks++;
-                int talkIdx = (_socialAnimTicks / 16) % TalkFrames.Length;
-                frame = TalkFrames[talkIdx];
-            }
-            else
-            {
-                frame = FrameIdle;
-            }
-
-            if (NPC.direction != 0)
-                NPC.spriteDirection = NPC.direction;
-        }
-        // 5. Прыжок/падение или спокойная стойка
-        else
-        {
-            _talkHoldTicks = 0;
-            if (!grounded)
-            {
-                frame = FrameJump;
-            }
-            else if (_idleGraceTicks < IdleResetDelayTicks)
-            {
-                _idleGraceTicks++;
-                frame = WalkFirstFrame + _walkStep;
-            }
-            else
-            {
-                _walkAccum = 0f;
-                _walkStep = 0;
-                frame = FrameIdle;
-            }
-
-            if (NPC.direction != 0)
-                NPC.spriteDirection = NPC.direction;
-        }
-
-        frame = Math.Clamp(frame, 0, TotalFrames - 1);
-
-        int texHeight = TextureAssets.Npc[Type].IsLoaded
-            ? TextureAssets.Npc[Type].Value.Height
-            : frameHeight * TotalFrames;
-
-        double exactStep = texHeight / (double)TotalFrames;
-        int yStart = (int)Math.Round(frame * exactStep);
-        int yEnd = (int)Math.Round((frame + 1) * exactStep);
-
-        NPC.frame.X = 0;
-        NPC.frame.Y = yStart;
-        NPC.frame.Height = Math.Max(1, yEnd - yStart);
-    }
 
     public override void SetBestiary(BestiaryDatabase database, BestiaryEntry bestiaryEntry)
     {
@@ -261,6 +109,7 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override string GetChat()
     {
+        _gestureStart = Main.GameUpdateCount;
         _topic = DialogueTopic.Greeting;
         int helluviaCount = Main.LocalPlayer.CountItem(ModContent.ItemType<HelluviaSigilItem>());
 
@@ -286,6 +135,7 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override void OnChatButtonClicked(bool firstButton, ref string shopName)
     {
+        _gestureStart = Main.GameUpdateCount;
         if (firstButton)
         {
             Main.npcChatText = string.Empty;
