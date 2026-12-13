@@ -1,0 +1,131 @@
+{
+  "name": "nocturnal-silk",
+  "mechanic": "A near miss from an NPC laser triggers one counter. A wider miss and the same laser returning after cooldown produce none.",
+  "initial": {
+    "zoom": 1.75,
+    "target": {
+      "npc": "Terraria/BlueSlime",
+      "offset": [
+        125,
+        -52
+      ],
+      "health": 2000
+    }
+  },
+  "items": [
+    {
+      "item": "Terraria/PlatinumBroadsword",
+      "slot": 0,
+      "quantity": 1
+    }
+  ],
+  "accessories": [
+    {
+      "item": "helluvia01/NocturnalSilk",
+      "slot": 3
+    }
+  ],
+  "selectedSlot": 0,
+  "steps": [
+    {
+      "op": "wait",
+      "ticks": 40
+    },
+    {
+      "op": "capture",
+      "name": "moths"
+    },
+    {
+      "op": "sample",
+      "metric": "life",
+      "name": "health"
+    },
+    {
+      "op": "grazeLaser",
+      "gap": 22
+    },
+    {
+      "op": "wait",
+      "ticks": 52
+    },
+    {
+      "op": "assert",
+      "metric": "spawned/helluvia01/SilkenCounterstrike",
+      "eq": 0
+    },
+    {
+      "op": "grazeLaser",
+      "gap": 6
+    },
+    {
+      "op": "wait",
+      "ticks": 23
+    },
+    {
+      "op": "capture",
+      "name": "near-miss"
+    },
+    {
+      "op": "await",
+      "metric": "spawned/helluvia01/SilkenCounterstrike",
+      "eq": 1,
+      "timeout": 25
+    },
+    {
+      "op": "wait",
+      "ticks": 4
+    },
+    {
+      "op": "capture",
+      "name": "counter-glow"
+    },
+    {
+      "op": "wait",
+      "ticks": 10
+    },
+    {
+      "op": "capture",
+      "name": "needle"
+    },
+    {
+      "op": "await",
+      "metric": "target.life",
+      "max": 1999,
+      "timeout": 60
+    },
+    {
+      "op": "assert",
+      "metric": "life",
+      "relativeTo": "health",
+      "eq": 0
+    },
+    {
+      "op": "sample",
+      "metric": "target.life",
+      "name": "after"
+    },
+    {
+      "op": "wait",
+      "ticks": 66
+    },
+    {
+      "op": "returnGrazeLaser"
+    },
+    {
+      "op": "wait",
+      "ticks": 150
+    },
+    {
+      "op": "assert",
+      "metric": "spawned/helluvia01/SilkenCounterstrike",
+      "eq": 1
+    },
+    {
+      "op": "assert",
+      "metric": "target.life",
+      "relativeTo": "after",
+      "eq": 0
+    }
+  ],
+  "timeoutTicks": 650
+}

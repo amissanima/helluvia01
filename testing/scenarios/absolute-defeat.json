@@ -1,0 +1,18 @@
+{
+  "name": "absolute-defeat",
+  "mechanic": "A lethal cut emits one burst that hits a second target beyond the blade.",
+  "items": [{"item":"helluvia01/Absolute","slot":0}],
+  "selectedSlot": 0,
+  "initial": {
+    "target": {"npc":"Terraria/BlueSlime","offset":[98,-8],"health":10},
+    "nearbyTarget": {"npc":"Terraria/BlueSlime","offset":[152,-8],"health":2000}
+  },
+  "steps": [
+    {"op":"wait","ticks":12},
+    {"op":"press","button":"primary","aimOffset":[98,-8],"ticks":1},
+    {"op":"wait","ticks":56},
+    {"op":"assert","metric":"spawned/helluvia01/AbsoluteDeathBurst","eq":1},
+    {"op":"assert","metric":"nearby.hits","eq":1}
+  ],
+  "timeoutTicks": 180
+}

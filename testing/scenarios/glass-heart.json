@@ -1,0 +1,182 @@
+﻿{
+    "name":  "glass-heart",
+    "initial":  {
+                    "target":  {
+                                   "npc":  "Terraria/BlueSlime",
+                                   "offset":  [
+                                                  180,
+                                                  -55
+                                              ],
+                                   "health":  2000
+                               }
+                },
+    "accessories":  [
+                        {
+                            "item":  "helluvia01/GlassHeart",
+                            "slot":  3
+                        }
+                    ],
+    "steps":  [
+                  {
+                      "op":  "wait",
+                      "ticks":  5
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  200
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "life",
+                      "eq":  340
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  40
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Capacity",
+                      "eq":  250
+                  },
+                  {
+                      "op":  "capture",
+                      "name":  "glass-stored"
+                  },
+                  {
+                      "active":  true,
+                      "op":  "glassBoss"
+                  },
+                  {
+                      "ticks":  660,
+                      "op":  "wait"
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  40
+                  },
+                  {
+                      "active":  false,
+                      "op":  "glassBoss"
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  40
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  500
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "life",
+                      "eq":  1
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Broken",
+                      "eq":  1
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  0
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.immunity",
+                      "eq":  0
+                  },
+                  {
+                      "op":  "capture",
+                      "name":  "glass-shatter"
+                  },
+                  {
+                      "op":  "await",
+                      "metric":  "glass.Broken",
+                      "eq":  0,
+                      "timeout":  630
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Broken",
+                      "eq":  0
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  300
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  300
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  300
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  300
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  240
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  150
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "life",
+                      "eq":  110
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.LastReleased",
+                      "eq":  240
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Broken",
+                      "eq":  1
+                  },
+                  {
+                      "name":  "glass-overflow",
+                      "op":  "capture"
+                  }
+              ],
+    "timeoutTicks":  2400
+}

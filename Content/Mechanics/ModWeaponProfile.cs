@@ -156,7 +156,7 @@ public interface ICustomFireWeapon
         WeaponFireProfile FireProfile { get; }
     }
 
-    public sealed record WeaponFireProfile : ModWeaponProfile
+    public record WeaponFireProfile : ModWeaponProfile
     {
         public string Identity { get; init; } = string.Empty;
 

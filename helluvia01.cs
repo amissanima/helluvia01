@@ -14,7 +14,7 @@ namespace helluvia01
     {
         MeleeHit = 1,
         Shot = 2,
-        Deadeye = 3
+        Deadeye = 3, Witness = 4
     }
 
     public class helluvia01 : Mod
@@ -30,6 +30,18 @@ namespace helluvia01
             ModPacketType packetType = (ModPacketType)reader.ReadByte();
             switch (packetType)
             {
+                case ModPacketType.Witness:
+                    if (Main.netMode == NetmodeID.Server)
+                    {
+                        var owner = Main.player[whoAmI];
+                        bool earned = reader.ReadBoolean();
+                        var state = owner.GetModPlayer<WitnessPlayer>();
+                        if (owner.active && !owner.dead && owner.HeldItem.ModItem is TheLastWitness && state.CanToggle)
+                            state.Toggle(earned);
+                        state.SyncPlayer(-1,-1,false);
+                    }
+                    else Main.player[reader.ReadByte()].GetModPlayer<WitnessPlayer>().ReadState(reader);
+                    break;
                 case ModPacketType.MeleeHit:
                     byte meleeKind = reader.ReadByte();
                     MeleeHitEffects.Receive(meleeKind, reader, whoAmI);

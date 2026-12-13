@@ -14,66 +14,41 @@ namespace helluvia01.Content.Items;
 public sealed class Absolute : CustomMeleeWeapon
 {
     protected override int SwingType => ModContent.ProjectileType<AbsoluteSwing>();
+    private const string Slash = AbsoluteArt.Root + "Slash/";
     public override MeleeWeaponProfile Profile { get; } = new()
     {
-    Texture = AbsoluteArt.Root + "Sword/Item",
-    ItemSize = new(46, 66),
-    Damage = 195,
-    Crit = 9,
-    Knockback = 6,
-    UseTicks = 36,
-    AutoReuse = true,
-    Value = Terraria.Item.sellPrice(gold: 25),
-    Rarity = ItemRarityID.Red,
-    Length = 105,
-    Scale = 1.05f,
-    ComboWindowTicks = 52,
-    Combo = new MeleeStroke[]
-    {
-        new(Ready: -1.15f, Drawn: -1.75f, Follow: 1.30f, Rest: 1.05f, WindupEnd: .26f, CutEnd: .64f),
-        new(Ready: 1.05f, Drawn: 1.48f, Follow: -1.42f, Rest: -1.15f, WindupEnd: .28f, CutEnd: .62f, ActionTime: .48f),
-        new(Ready: -1.15f, Drawn: -2.05f, Follow: 1.55f, Rest: .85f, WindupEnd: .32f, CutEnd: .70f, ActionTime: .48f,
-            ParticleCount: 6)
-    },
-    Alternate = new(ContactDamage: false),
-    Arcs = new BladeArc[]
-    {
-    // Внешний сиреневый глоу-ореол по краям
-    new(AbsoluteArt.Root + "Slash/Exclusive/Outer", new(0.46f, 0.17f), new(0.38f, 0.92f),
-        Depth: 0.38f, Lag: .045f, Radius: 1.02f, Opacity: .62f, Tint: AbsoluteArt.Lilac,
-        Normalized: true, Emission: true),
-
-    // Средний слой с полупрозрачными краями и глазами
-    new(AbsoluteArt.Root + "Slash/Exclusive/Middle", new(0.48f, 0.18f), new(0.40f, 0.91f),
-        Depth: 0.37f, Lag: .022f, Radius: 0.97f, Opacity: .75f, Tint: new Color(236, 220, 255),
-        Normalized: true, Emission: true),
-
-    // Основной разрез от середины/основания клинка до самого кончика
-    new(AbsoluteArt.Root + "Slash/Exclusive/Core", new(0.50f, 0.19f), new(0.42f, 0.90f),
-        Depth: 0.36f, Lag: 0f, Radius: 0.92f, Opacity: .95f, Tint: Color.White,
-        Normalized: true, Emission: false)
-    },
-    TipTrail = new TrailSettings
-    {
-        TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient",
-        MaxLength = 175f,
-        RadiusAt = static (t, _) => (2f + 15f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
-        ColorAt = static (t, _) => Color.Lerp(AbsoluteArt.Ivory, new Color(153, 126, 217, 0), t)
-    },
-    Particles = new ParticleStyle(
-        Texture: AbsoluteArt.Root + "Particles/Star",
-        Tint: AbsoluteArt.Ivory,
-        Scale: 0.75f,
-        Lifetime: 22f,
-        SwingCount: 24,
-        SmallPetal: AbsoluteArt.Root + "Particles/FeatherA",
-        LargePetal: AbsoluteArt.Root + "Particles/FeatherB",
-        Spark: AbsoluteArt.Root + "Particles/ShardA"
-    ),
-    SwingSound = SoundID.Item1,
-    BladeLight = new(.65f, .46f, .67f),
-    SheenColor = AbsoluteArt.Ivory,
-    ChargeTexture = AbsoluteArt.Root + "Particles/Star"
+        Texture = AbsoluteArt.Root + "Sword/Item", ItemSize = new(46, 66),
+        Damage = 195, Crit = 9, Knockback = 6, UseTicks = 49, AutoReuse = true,
+        Value = Terraria.Item.sellPrice(gold: 25), Rarity = ItemRarityID.Red,
+        Length = 105, Scale = 1.05f, ComboWindowTicks = 52,
+        Arcs = new BladeArc[] {
+            new(Slash + "swing_04_fade", new(166,120), new(154,411), 407, .125f, 1.07f, .13f, AbsoluteArt.Lilac, Emission: true),
+            new(Slash + "swing_03_peak", new(242,120), new(230,411), 407, .078f, 1.035f, .25f, AbsoluteArt.Gold, Emission: true),
+            new(Slash + "swing_02_extend", new(166,120), new(154,411), 407, .039f, .98f, .36f, AbsoluteArt.Ivory, Emission: true),
+            new(Slash + "swing_01_start", new(242,120), new(230,411), 407, 0, 1f, .54f, Color.White, Emission: true) },
+        SwingDust = new(DustID.GoldFlame, DustID.WhiteTorch, CountPerTick: 2, Scale: .65f,
+            MinBladeRatio: .63f, MaxBladeRatio: .99f, TangentialSpeed: 1.55f, SecondaryNoGravity: true),
+        LaunchEffect = new(FlashTexture: AbsoluteArt.Root + "Throne/Effects/CrossFlash",
+            FlashOpacity: .58f, FlashScale: .57f, FlashDuration: 12, FlashColor: AbsoluteArt.Gold,
+            FlashDarkColor: AbsoluteArt.Lilac, FlashCoreColor: Color.White, DustType: DustID.GoldFlame,
+            DustCount: 6, DustSpeed: 3.4f, DustScale: .75f, TipSparkScale: .46f, TipSparkOpacity: .52f),
+        Combo = new MeleeStroke[] {
+            new(.2f, 1.65f, -1.55f, -.9f, WindupEnd: .29f, CutEnd: .66f,
+                TipTrail: new TrailSettings {
+                    TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient",
+                    MaxLength = 165f,
+                    RadiusAt = static (t, _) => (2f + 16f * MathF.Sin(t * MathHelper.Pi)) * (1 - t),
+                    ColorAt = static (t, _) => Color.Lerp(new Color(255, 217, 146, 211), new Color(213, 123, 46, 0), t)
+                }),
+            new(-.9f, 0, 0, 0, WindupEnd: .30f, CutEnd: .56f, ActionTime: .49f),
+            new(0, 2f, -2.1f, -1.8f, WindupEnd: .36f, CutEnd: .70f, ActionTime: .53f) },
+        Alternate = new(ContactDamage: false),
+        TipTrail = new TrailSettings {
+            TexturePath = "helluvia01/Content/Particles/ShotgunTrailGradient", MaxLength = 125,
+            RadiusAt = static (t, _) => 3.3f * (1 - t),
+            ColorAt = static (t, _) => Color.Lerp(AbsoluteArt.Gold, new Color(213, 123, 46, 0), t) },
+        SwingSound = SoundID.Item1, BladeLight = new(.85f,.50f,.15f),
+        SheenColor = AbsoluteArt.Ivory, ChargeTexture = AbsoluteArt.Root + "Particles/Star"
     };
 
     public override bool CanUseItem(Player player) => base.CanUseItem(player) &&
@@ -110,7 +85,7 @@ public sealed class Absolute : CustomMeleeWeapon
     public override void HoldItem(Player player)
     {
         if (!player.ItemAnimationActive && !player.dead)
-            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, -1.08f * player.direction * player.gravDir);
+            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, player.GetModPlayer<AbsolutePresence>().ArmAngle);
     }
 
     public override void AddRecipes() => CreateRecipe().AddIngredient(ItemID.Meowmere)

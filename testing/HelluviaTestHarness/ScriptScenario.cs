@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.Xna.Framework;
@@ -26,6 +27,8 @@ public sealed class ScriptScenario : ModSystem
     private readonly Dictionary<int, int> spawned = new(), killed = new();
     private readonly Dictionary<int, (int Type, int Item)> ownedShots = new();
     private Func<Player, int> shotgunRemaining;
+    private Projectile grazeLaser;
+    private int grazeLaserIdentity;
     private Player Player => Main.LocalPlayer;
     internal static ScriptScenario Active
     {
@@ -161,6 +164,53 @@ public sealed class ScriptScenario : ModSystem
                 assertions++;
                 Entry.Emit("assertion", new { index, name, actual, expected = step, passed = true });
                 return true;
+            case "grazeLaser":
+                int gap = (int)step["gap"];
+                int slot = Projectile.NewProjectile(fixture.Target.GetSource_FromAI(), Player.Center,
+                    new Vector2(4, 0), ProjectileID.DeathLaser, 16, 0, Main.myPlayer);
+                if (slot >= Main.maxProjectiles) throw new InvalidOperationException("Laser did not spawn");
+                grazeLaser = Main.projectile[slot];
+                grazeLaserIdentity = grazeLaser.identity;
+                grazeLaser.Center = new(Player.Center.X - 100, Player.Top.Y - grazeLaser.height * .5f - gap);
+                grazeLaser.timeLeft = 600;
+                grazeLaser.tileCollide = false;
+                Entry.Emit("grazeLaser", new { gap, grazeLaser.identity, grazeLaser.hostile, grazeLaser.width, grazeLaser.height });
+                return true;
+            case "returnGrazeLaser":
+                if (!grazeLaser.active || grazeLaser.identity != grazeLaserIdentity)
+                    throw new InvalidOperationException("Original laser no longer active");
+                grazeLaser.velocity.X = -Math.Abs(grazeLaser.velocity.X);
+                return true;
+            case "glassLife":
+                Player.statLifeMax = Player.statLifeMax2 = (int)step["life"];
+                Player.statLife = Player.statLifeMax2;
+                Player.immune = false;
+                Player.immuneTime = 0;
+                Array.Clear(Player.hurtCooldowns);
+                return true;
+            case "glassHit":
+                Player.Hurt(PlayerDeathReason.ByNPC(fixture.Target.whoAmI), (int)step["damage"], 0);
+                return true;
+            case "glassSavingGrace":
+                var perkPlayer = FindModPlayer("PerkPlayer");
+                bool enabled = (bool?)step["enabled"] ?? true;
+                var changePerk = perkPlayer.GetType().GetMethod(enabled ? "TryGrantPerk" : "TryRemovePerk");
+                var savingGrace = ModLoader.GetMod("helluvia01").GetContent<ILoadable>().Single(x => x.GetType().Name == "SavingGracePerk");
+                if (changePerk.Invoke(perkPlayer, new[] { savingGrace }) is not true)
+                    throw new InvalidOperationException("Saving Grace could not be changed");
+                return true;
+            case "glassBoss":
+                fixture.Target.boss = (bool)step["active"];
+                return true;
+            case "hostileLaser":
+                // The same vanilla threat crosses the camera at both distortion levels.
+                int laser = Projectile.NewProjectile(new EntitySource_Misc("VisualFixture"),
+                    Player.Center + new Vector2(-160, -54), new Vector2(3, 0),
+                    ProjectileID.DeathLaser, 1, 0, Main.myPlayer);
+                if (laser >= Main.maxProjectiles || !Main.projectile[laser].hostile)
+                    throw new InvalidOperationException("Hostile laser fixture failed.");
+                Main.projectile[laser].timeLeft = 50;
+                return true;
             case "capture":
                 string picture = (string)step["name"];
                 if (age == 0)
@@ -205,6 +255,13 @@ public sealed class ScriptScenario : ModSystem
 
     private double Metric(string name)
     {
+        if (name == "glass.immunity")
+            return Player.immune || Player.immuneTime > 0 || Array.Exists(Player.hurtCooldowns, n => n > 0) ? 1 : 0;
+        if (name.StartsWith("glass.", StringComparison.Ordinal))
+        {
+            var heart = FindModPlayer("GlassHeartPlayer");
+            return Convert.ToDouble(heart.GetType().GetProperty(name[6..]).GetValue(heart));
+        }
         switch (name)
         {
             case "attacks": return attacks;
@@ -244,6 +301,13 @@ public sealed class ScriptScenario : ModSystem
         return fixture.GetMetric(name);
     }
 
+    private ModPlayer FindModPlayer(string name)
+    {
+        var mod = ModLoader.GetMod("helluvia01");
+        var template = mod.GetContent<ModPlayer>().Single(p => p.Name == name);
+        return Player.GetModPlayer(template);
+    }
+
     internal void Attack(Item item, Player who)
     {
         if (who != Player || who.HeldItem != item)
@@ -262,6 +326,8 @@ public sealed class ScriptScenario : ModSystem
         else if (source is EntitySource_Parent { Entity: Projectile parent } &&
             ownedShots.TryGetValue(parent.whoAmI, out var tracked) && tracked.Type == parent.type)
             originItem = tracked.Item;
+        else if (source is EntitySource_Misc { Context: "NocturnalSilkGraze" })
+            originItem = 0;
         else
             return;
         ownedShots[shot.whoAmI] = (shot.type, originItem);

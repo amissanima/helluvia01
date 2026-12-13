@@ -2,6 +2,21 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
+	NocturnalSilk: {
+		DisplayName: Ночной шёлк
+		Tooltip: ""
+	}
+
+	SealItem: {
+		DisplayName: Любимая рыбка
+		Tooltip: Призывает нерпу. Чтобы погладить её, нажми клавишу поглаживания рядом с ней (по умолчанию З / P).
+	}
+
+	TheLastWitness: {
+		DisplayName: Последний свидетель
+		Tooltip: Каждый шестой выстрел открывает защитный разлом, ранящий врагов. ПКМ — Нарисованный мир: выше урон и скорость, броня исчезает, входящий урон растёт. Через 2 с можно выйти. Нанесите 800 урона до выхода, чтобы зарядить барабан и получить щит.
+	}
+
 	Absolute: {
 		DisplayName: Абсолют
 		Tooltip: ЛКМ — Рассечение, Разрыв и Откровение. ПКМ — Нисхождение престола в указанную точку.
@@ -128,6 +143,11 @@ Items: {
 		// Tooltip: ""
 	}
 
+	GlassHeart: {
+		// DisplayName: Glass Heart
+		// Tooltip: ""
+	}
+
 	HelluviaSigilItem: {
 		// DisplayName: Helluvia Sigil Item
 		// Tooltip: ""
@@ -137,6 +157,20 @@ Items: {
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
 
 Configs: {
+	WitnessVisualSettings: {
+		// DisplayName: Witness Visual Settings
+
+		Intensity: {
+			// Label: Intensity
+			// Tooltip: ""
+		}
+
+		Deform: {
+			// Label: Deform
+			// Tooltip: ""
+		}
+	}
+
 	ChallengeConfig: {
 		// DisplayName: Challenge Settings
 
@@ -314,6 +348,7 @@ Configs: {
 }
 
 Keybinds: {
+	PetCompanion.DisplayName: Погладить питомца
 	// ToggleSpelunkerVision.DisplayName: Toggle Spelunker Vision (Sacred Omen)
 	// ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
 	// "Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
@@ -322,6 +357,14 @@ Keybinds: {
 }
 
 Projectiles: {
+	SilkenCounterstrike.DisplayName: Шёлковая игла
+	SealPet.DisplayName: Нерпа
+	// WitnessRift.DisplayName: Witness Rift
+	// AbsoluteDeathBurst.DisplayName: Absolute Death Burst
+	WitnessGaze.DisplayName: Взгляд свидетелей
+	// WitnessHoldout.DisplayName: Witness Holdout
+	// WitnessImpact.DisplayName: Witness Impact
+	// WitnessRound.DisplayName: Witness Round
 	AbsoluteSwing.DisplayName: Рассечение
 	AbsoluteAfterstroke.DisplayName: Эхо серафима
 	AbsoluteShard.DisplayName: Лучистый осколок
@@ -368,6 +411,8 @@ Projectiles: {
 	// FalseProphetRetributionProj.DisplayName: False Prophet Retribution Proj
 	// FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
 	// VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
+	// GlassHeartShard.DisplayName: Glass Heart Shard
+	// CovenantWitchRitual.DisplayName: Covenant Witch Ritual
 }
 
 MonsterAffixes: {
@@ -395,6 +440,11 @@ MonsterAffixes: {
 }
 
 Buffs: {
+	SealBuff: {
+		DisplayName: Нерпа
+		Description: Нерпа следует за вами
+	}
+
 	FalseProphetGraceBuff: {
 		// DisplayName: False Prophet Grace Buff
 		// Description: Mods.helluvia01.Buffs.FalseProphetGraceBuff.Description
@@ -403,25 +453,36 @@ Buffs: {
 
 // DamageClasses.OccultDamageClass.DisplayName: occult damage
 
+Witness: {
+	RealityStatus: Реальность · патронов: {0}
+	PaintedStatus: Нарисованный мир · {0} с
+}
+
+SilkAbility: {
+	Description: Если в последний миг разминуться с вражеским снарядом, мотылёк выпускает серебряную иглу. Для контрудара держите оружие в руке.
+	Title: На взмах крыла
+	Interval: Интервал между контрударами — {0} с.
+}
+
 NPCs: {
 	CovenantWitchNPC: {
 		// DisplayName: Covenant Witch N P C
 
 		TownNPCMood: {
-			// Content: I am content.
-			// NoHome: I hate not having a home.
-			// FarFromHome: I am too far from home.
-			// LoveSpace: I love having so much space.
-			// DislikeCrowded: I dislike how crowded I am.
-			// HateCrowded: I hate how crowded I am.
-			// LoveBiome: I love {BiomeName}.
-			// LikeBiome: I like {BiomeName}.
-			// DislikeBiome: I dislike {BiomeName}.
-			// LoveNPC: I love {NPCName}.
-			// LikeNPC: I like {NPCName}.
-			// DislikeNPC: I dislike {NPCName}.
-			// LikeNPC_Princess: I like {NPCName}.
-			// Princess_LovesNPC: I like {NPCName}.
+			// Content: Я довольный.
+			// NoHome: Терпеть не могу, когда у меня нет дома.
+			// FarFromHome: Я слишком далеко от дома.
+			// LoveSpace: Я люблю, когда так много пространства.
+			// DislikeCrowded: Мне не нравится то, как здесь людно.
+			// HateCrowded: Я ненавижу то, как здесь людно.
+			// LoveBiome: Я люблю {BiomeName}.
+			// LikeBiome: Мне нравится {BiomeName}.
+			// DislikeBiome: Мне не нравится {BiomeName}.
+			// LoveNPC: Я люблю {NPCName}.
+			// LikeNPC: Мне нравится {NPCName}.
+			// DislikeNPC: Мне не нравится {NPCName}.
+			// LikeNPC_Princess: Мне нравится {NPCName}.
+			// Princess_LovesNPC: Мне нравится {NPCName}.
 		}
 	}
 }

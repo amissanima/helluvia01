@@ -111,7 +111,7 @@ public abstract class MeleeSwingProjectile : ModProjectile
         Projectile.rotation = AngleAt(Progress);
         Projectile.scale = (Profile.Scale ?? 1f) * ItemScale;
         player.heldProj = Projectile.whoAmI;
-        player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, ArmRotation(Projectile.rotation));
+        player.SetCompositeArmFront(true, ArmStretch, ArmRotation(Projectile.rotation));
         Projectile.Center = HandAt(Projectile.rotation);
 
         if (Move.ActionTime is float trigger && PreviousProgress < trigger && Progress >= trigger)
@@ -129,14 +129,16 @@ public abstract class MeleeSwingProjectile : ModProjectile
     protected virtual void DrawBehindBlade() { }
     protected virtual void DrawOverBlade() { }
 
-    protected float AngleAt(float t) => AimAngle + Move.AngleAt(t) * Handedness;
+    protected virtual float AngleAt(float t) => AimAngle + Move.AngleAt(t) * Handedness;
 
     private float ArmRotation(float worldAngle) => (worldAngle - Owner.fullRotation) * Owner.gravDir - MathHelper.PiOver2;
 
-    protected Vector2 HandAt(float angle)
+    protected virtual Player.CompositeArmStretchAmount ArmStretch => Player.CompositeArmStretchAmount.Full;
+
+    protected virtual Vector2 HandAt(float angle)
     {
         Player player = Owner;
-        Vector2 hand = player.GetFrontHandPosition(Player.CompositeArmStretchAmount.Full, ArmRotation(angle));
+        Vector2 hand = player.GetFrontHandPosition(ArmStretch, ArmRotation(angle));
         if (player.gravDir < 0f)
             hand.Y = 2f * player.Center.Y - hand.Y;
         return player.RotatedRelativePoint(hand);

@@ -1,6 +1,6 @@
 {
   "name": "absolute-revelation",
-  "mechanic": "Three blade strokes, delayed echoes, then a four-second targeted descent.",
+  "mechanic": "Sever, thrust and rift rays, winged slash and travelling pillar, then a targeted descent.",
   "items": [{"item":"helluvia01/Absolute","slot":0}],
   "selectedSlot": 0,
   "initial": {"target":{"npc":"Terraria/BlueSlime","offset":[68,-8],"health":24000}},
@@ -16,16 +16,20 @@
     {"op":"capture","name":"sever-fade"},
     {"op":"wait","ticks":11},
     {"op":"press","button":"primary","aimOffset":[68,-8],"ticks":1},
-    {"op":"wait","ticks":44},
+    {"op":"wait","ticks":25},
+    {"op":"capture","name":"thrust"},
+    {"op":"wait","ticks":19},
     {"op":"capture","name":"rift"},
     {"op":"assert","metric":"target.hits","min":3},
     {"op":"wait","ticks":26},
     {"op":"press","button":"primary","aimOffset":[68,-8],"ticks":1},
-    {"op":"wait","ticks":52},
+    {"op":"wait","ticks":29},
+    {"op":"capture","name":"wings"},
+    {"op":"wait","ticks":23},
     {"op":"capture","name":"revelation"},
     {"op":"wait","ticks":40},
     {"op":"assert","metric":"spawned/helluvia01/AbsoluteAfterstroke","eq":2},
-    {"op":"assert","metric":"spawned/helluvia01/AbsoluteShard","eq":5},
+    {"op":"assert","metric":"spawned/helluvia01/AbsoluteShard","eq":0},
     {"op":"press","button":"alternate","aimOffset":[68,-8],"ticks":1},
     {"op":"wait","ticks":22},
     {"op":"capture","name":"silence"},
@@ -41,7 +45,7 @@
     {"op":"capture","name":"remnants"},
     {"op":"wait","ticks":71},
     {"op":"assert","metric":"killed/helluvia01/AbsoluteThrone","eq":1},
-    {"op":"assert","metric":"spawned/helluvia01/AbsoluteShard","eq":12}
+    {"op":"assert","metric":"spawned/helluvia01/AbsoluteShard","eq":7}
   ],
   "timeoutTicks": 800
 }

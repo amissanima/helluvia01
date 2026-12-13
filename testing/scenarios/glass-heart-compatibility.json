@@ -1,0 +1,88 @@
+﻿{
+    "name":  "glass-heart-compatibility",
+    "initial":  {
+                    "target":  {
+                                   "npc":  "Terraria/BlueSlime",
+                                   "offset":  [
+                                                  180,
+                                                  -55
+                                              ],
+                                   "health":  2000
+                               }
+                },
+    "accessories":  [
+                        {
+                            "item":  "helluvia01/GlassHeart",
+                            "slot":  3
+                        }
+                    ],
+    "steps":  [
+                  {
+                      "ticks":  5,
+                      "op":  "wait"
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  100
+                  },
+                  {
+                      "op":  "glassSavingGrace"
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.CanDefer",
+                      "eq":  0
+                  },
+                  {
+                      "op":  "glassLife",
+                      "life":  500
+                  },
+                  {
+                      "op":  "glassHit",
+                      "damage":  100
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "life",
+                      "eq":  400
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  20
+                  },
+                  {
+                      "op":  "glassSavingGrace",
+                      "enabled":  false
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.CanDefer",
+                      "eq":  1
+                  },
+                  {
+                      "op":  "equip",
+                      "item":  "helluvia01/SacredOmen",
+                      "slot":  4
+                  },
+                  {
+                      "ticks":  2,
+                      "op":  "wait"
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.CanDefer",
+                      "eq":  0
+                  },
+                  {
+                      "op":  "assert",
+                      "metric":  "glass.Pending",
+                      "eq":  20
+                  }
+              ],
+    "timeoutTicks":  180
+}
