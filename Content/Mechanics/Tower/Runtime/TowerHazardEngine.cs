@@ -698,22 +698,66 @@ public static class TowerHazardEngine
             }
         }
 
-        // 5. Гравитационные разломы Бездны
+        // 5. Гравитационные разломы Бездны (glow + radialRays + warp)
         for (int i = 0; i < _wells.Count; i++)
         {
             GravityWellInstance well = _wells[i];
+            Vector2 wellScreen = well.WorldCenter - Main.screenPosition;
+            float pulse = 0.85f + 0.15f * MathF.Sin(time * 3.4f + i);
+
+            sb.Draw(
+                bloom,
+                wellScreen,
+                null,
+                EffectDrawing.Emission(well.PrimaryColor, 0.58f * pulse),
+                0f,
+                bloom.Size() * 0.5f,
+                240f / bloom.Width,
+                SpriteEffects.None,
+                0f
+            );
+
+            const int wellRays = 10;
+            for (int r = 0; r < wellRays; r++)
+            {
+                float ang = -time * 0.85f + r * (MathHelper.TwoPi / wellRays);
+                float len = 105f + 35f * MathF.Sin(time * 4.0f + r + i);
+                sb.Draw(
+                    beam,
+                    wellScreen,
+                    null,
+                    EffectDrawing.Emission(well.AccentColor, 0.48f * pulse),
+                    ang,
+                    new Vector2(0f, beam.Height * 0.5f),
+                    new Vector2(len / beam.Width, 14f / beam.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+            }
+
             EffectDrawing.DrawDimensionalTear(
                 worldCenter: well.WorldCenter,
-                rotation: time * 1.4f,
-                lengthPx: 110f,
+                rotation: MathHelper.PiOver2 + MathF.Sin(time * 1.4f + i) * 0.1f,
+                lengthPx: 112f,
                 widthPx: 54f,
                 openProgress: 0.95f,
                 seed: 5.1f + i,
                 abyssColor: new Color(6, 1, 10),
                 nebulaColor: well.PrimaryColor,
                 rimColor: well.AccentColor,
-                intensity: 1.2f
+                intensity: 1.25f
             );
+
+            float distSq = Vector2.DistanceSquared(well.WorldCenter, Main.LocalPlayer.Center);
+            if (distSq < 520f * 520f)
+            {
+                float prox = 1f - MathF.Sqrt(distSq) / 520f;
+                var wellWarp = new ScreenDistortionProfile(
+                    EdgeDepth: 0.28f * prox,
+                    BlindspotIntensity: 0.18f * prox
+                );
+                wellWarp.SubmitTo(well.WorldCenter);
+            }
         }
     }
 }

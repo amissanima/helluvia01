@@ -1,17 +1,17 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
-using helluvia01.Content.Graphics;
-using helluvia01.Content.Items.Currency;
 using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
+using helluvia01.Content.Items.Currency;
 using helluvia01.Content.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.GameContent.Bestiary;
+using Terraria.GameContent.Personalities;
 using Terraria.ID;
+using Terraria.Localization;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.NPCs.Town;
@@ -49,6 +49,14 @@ public sealed partial class CovenantWitchNPC : ModNPC
             Direction = -1
         };
         NPCID.Sets.NPCBestiaryDrawOffset.Add(Type, drawModifiers);
+
+        NPC.Happiness
+            .SetBiomeAffection<ForestBiome>(AffectionLevel.Like)
+            .SetBiomeAffection<CrimsonBiome>(AffectionLevel.Love)
+            .SetBiomeAffection<HallowBiome>(AffectionLevel.Dislike)
+            .SetNPCAffection(NPCID.WitchDoctor, AffectionLevel.Love)
+            .SetNPCAffection(NPCID.Clothier, AffectionLevel.Like)
+            .SetNPCAffection(NPCID.Nurse, AffectionLevel.Dislike);
     }
 
     public override void SetDefaults()
@@ -83,6 +91,7 @@ public sealed partial class CovenantWitchNPC : ModNPC
 
     public override bool CanTownNPCSpawn(int numTownNPCs)
     {
+        // Приходит в город сразу после убийства первого босса (или если у игрока уже есть валюта Helluvia)
         if (NPC.downedBoss1 || NPC.downedSlimeKing)
             return true;
 
@@ -203,7 +212,7 @@ public sealed partial class CovenantWitchNPC : ModNPC
 
     public override void TownNPCAttackProj(ref int projType, ref int attackDelay)
     {
-        projType = ModContent.ProjectileType<CovenantWitchRitual>();
+        projType = ModContent.ProjectileType<global::helluvia01.Content.NPCs.Town.CovenantWitchRitual>();
         attackDelay = 4;
     }
 
@@ -214,204 +223,23 @@ public sealed partial class CovenantWitchNPC : ModNPC
         randomOffset = 0f;
     }
 
-    public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
-    {
-        Texture2D tex = TextureAssets.Npc[Type].Value;
-        float time = Main.GlobalTimeWrappedHourly;
-
-        SpriteEffects fx = NPC.spriteDirection == 1
-            ? SpriteEffects.FlipHorizontally
-            : SpriteEffects.None;
-
-        Vector2 origin = new(NPC.frame.Width * 0.5f, NPC.frame.Height - 2f);
-        Vector2 drawPos = NPC.Bottom - screenPos + new Vector2(0f, NPC.gfxOffY + DrawOffsetY);
-
-        Color abyssCrimson = new(195, 18, 48);
-        Color brightScarlet = new(255, 65, 95);
-
-        // 1. Внутренний слой пиксельного расщепления по контуру спрайта
-        float innerDissolve = 0.64f + 0.05f * MathF.Sin(time * 2.8f);
-        Vector2 innerDrift = new(MathF.Sin(time * 2.2f) * 1.2f, -1.4f);
-        EffectDrawing.DrawErosionDissolve(
-            texture: tex,
-            screenPos: drawPos + innerDrift,
-            sourceRect: NPC.frame,
-            baseTint: new Color(220, 40, 72, 175),
-            rotation: NPC.rotation,
-            origin: origin,
-            scale: new Vector2(NPC.scale * 1.08f, NPC.scale * 1.05f),
-            dissolveProgress: innerDissolve,
-            edgeColor: abyssCrimson,
-            coreColor: brightScarlet,
-            edgeWidth: 0.21f,
-            noiseScale: 42f,
-            seed: NPC.whoAmI * 7.13f + 1.5f,
-            effects: fx
-        );
-
-        // 2. Внешний слой отрывающихся пикселей распада
-        float outerDissolve = 0.76f + 0.04f * MathF.Cos(time * 3.3f);
-        Vector2 outerDrift = new(MathF.Cos(time * 1.9f) * 1.8f, -2.8f);
-        EffectDrawing.DrawErosionDissolve(
-            texture: tex,
-            screenPos: drawPos + outerDrift,
-            sourceRect: NPC.frame,
-            baseTint: new Color(245, 55, 85, 130),
-            rotation: NPC.rotation,
-            origin: origin,
-            scale: new Vector2(NPC.scale * 1.14f, NPC.scale * 1.09f),
-            dissolveProgress: outerDissolve,
-            edgeColor: abyssCrimson,
-            coreColor: brightScarlet,
-            edgeWidth: 0.24f,
-            noiseScale: 48f,
-            seed: NPC.whoAmI * 13.37f + 4.2f,
-            effects: fx
-        );
-
-        // 3. Основной спрайт ведьмы
-        spriteBatch.Draw(
-            tex,
-            drawPos,
-            NPC.frame,
-            NPC.GetAlpha(drawColor),
-            NPC.rotation,
-            origin,
-            NPC.scale,
-            fx,
-            0f
-        );
-
-        // 4. Деликатный GlowDarks поверх тёмных полей шляпы и платья
-        Effect? glowDarks = EffectDrawing.GlowDarksShader;
-        if (glowDarks != null && !glowDarks.IsDisposed)
-        {
-            glowDarks.Parameters["uResolution"]?.SetValue(new Vector2(tex.Width, tex.Height));
-            glowDarks.Parameters["uIntensity"]?.SetValue(0.24f);
-            glowDarks.Parameters["uThreshold"]?.SetValue(0.36f);
-            glowDarks.Parameters["uRadius"]?.SetValue(2.6f);
-            glowDarks.Parameters["uDarkTint"]?.SetValue(new Color(175, 18, 46).ToVector3());
-
-            spriteBatch.End();
-            spriteBatch.Begin(
-                SpriteSortMode.Immediate,
-                BlendState.Additive,
-                SamplerState.PointClamp,
-                DepthStencilState.None,
-                Main.Rasterizer,
-                glowDarks,
-                Main.GameViewMatrix.TransformationMatrix
-            );
-
-            spriteBatch.Draw(
-                tex,
-                drawPos,
-                NPC.frame,
-                Color.White * 0.38f,
-                NPC.rotation,
-                origin,
-                NPC.scale,
-                fx,
-                0f
-            );
-
-            spriteBatch.End();
-            spriteBatch.Begin(
-                SpriteSortMode.Deferred,
-                BlendState.AlphaBlend,
-                Main.DefaultSamplerState,
-                DepthStencilState.None,
-                Main.Rasterizer,
-                null,
-                Main.GameViewMatrix.TransformationMatrix
-            );
-        }
-
-        // 5. Периодические небольшие разряды HD-молний, пробегающие вокруг ведьмы
-        DrawAmbientWitchLightning(spriteBatch, drawPos + new Vector2(0f, -24f), time);
-
-        return false;
-    }
-
-    private void DrawAmbientWitchLightning(SpriteBatch sb, Vector2 bodyCenterScreen, float time)
-    {
-        const float cyclePeriod = 1.85f;
-        const float burstDuration = 0.34f;
-
-        float shiftedTime = time + NPC.whoAmI * 0.73f;
-        int cycleIndex = (int)MathF.Floor(shiftedTime / cyclePeriod);
-        float cycleTime = shiftedTime - cycleIndex * cyclePeriod;
-
-        if (cycleTime > burstDuration)
-            return;
-
-        float t = cycleTime / burstDuration;
-        float envelope = MathF.Sin(t * MathHelper.Pi);
-        if (envelope <= 0.03f)
-            return;
-
-        float baseAngle = (cycleIndex * 2.39996f) % MathHelper.TwoPi;
-        float startAngle = baseAngle + t * 1.15f;
-        float endAngle = startAngle + 1.05f;
-
-        Vector2 startPos = bodyCenterScreen + new Vector2(MathF.Cos(startAngle) * 15f, MathF.Sin(startAngle) * 23f);
-        Vector2 endPos = bodyCenterScreen + new Vector2(MathF.Cos(endAngle) * 15f, MathF.Sin(endAngle) * 23f);
-
-        float tickSeed = MathF.Floor(time * 24f) * 3.17f + NPC.whoAmI;
-        Color darkShadow = new(18, 2, 6);
-        Color crimsonGlow = new(235, 24, 56);
-        Color paleCore = new(255, 215, 225);
-
-        EffectDrawing.DrawUltraHDLightning(
-            sb: sb,
-            startScreenPos: startPos,
-            endScreenPos: endPos,
-            seed: tickSeed,
-            thicknessPx: 1.35f,
-            maxDisplacementPx: 5.5f,
-            opacity: 0.82f * envelope,
-            darkShadowColor: darkShadow,
-            primaryGlowColor: crimsonGlow,
-            coreColor: paleCore,
-            spawnBranches: false
-        );
-
-        if ((cycleIndex & 1) == 0)
-        {
-            float oppStart = baseAngle + MathHelper.Pi - t * 1.05f;
-            float oppEnd = oppStart + 0.95f;
-            Vector2 p1 = bodyCenterScreen + new Vector2(MathF.Cos(oppStart) * 14f, MathF.Sin(oppStart) * 21f);
-            Vector2 p2 = bodyCenterScreen + new Vector2(MathF.Cos(oppEnd) * 14f, MathF.Sin(oppEnd) * 21f);
-
-            EffectDrawing.DrawUltraHDLightning(
-                sb: sb,
-                startScreenPos: p1,
-                endScreenPos: p2,
-                seed: tickSeed + 19.4f,
-                thicknessPx: 1.15f,
-                maxDisplacementPx: 4.8f,
-                opacity: 0.68f * envelope,
-                darkShadowColor: darkShadow,
-                primaryGlowColor: crimsonGlow,
-                coreColor: paleCore,
-                spawnBranches: false
-            );
-        }
-    }
-
     public override void PostDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        if (Main.gamePaused || !Main.rand.NextBool(3))
-            return;
+        // Лёгкая оккультная пульсация у подола ведьмы
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Vector2 pos = NPC.Bottom - screenPos + new Vector2(0f, -6f);
+        float pulse = 0.85f + 0.15f * System.MathF.Sin(Main.GlobalTimeWrappedHourly * 3.4f);
 
-        Vector2 motePos = NPC.Bottom + new Vector2(Main.rand.NextFloat(-15f, 15f), Main.rand.NextFloat(-38f, -4f));
-        Dust d = Dust.NewDustPerfect(
-            motePos,
-            DustID.CrimsonTorch,
-            new Vector2(Main.rand.NextFloat(-0.35f, 0.35f), Main.rand.NextFloat(-1.15f, -0.45f)),
-            Alpha: 85,
-            Scale: Main.rand.NextFloat(0.60f, 0.90f)
+        spriteBatch.Draw(
+            bloom,
+            pos,
+            null,
+            EffectDrawing.Emission(new Color(185, 20, 48), 0.24f),
+            0f,
+            bloom.Size() * 0.5f,
+            new Vector2((44f * pulse) / bloom.Width, (14f * pulse) / bloom.Height),
+            SpriteEffects.None,
+            0f
         );
-        d.noGravity = true;
     }
 }

@@ -176,28 +176,75 @@ public static class TowerFloorVfxRenderer
             }
         }
 
-        // 4. Пространственные зеркала-разломы Бездны вдоль стен
+        // 4. Пространственные зеркала-разломы Бездны (glow + radialRays + warp)
         if (vfx.EnableAbyssalRiftMirrors && layout.VfxRiftAnchors.Count > 0)
         {
             int count = Math.Min(vfx.MaxRiftMirrors, layout.VfxRiftAnchors.Count);
             for (int i = 0; i < count; i++)
             {
                 Vector2 riftWorld = layout.VfxRiftAnchors[i].ToWorldCoordinates();
-                if (Vector2.DistanceSquared(riftWorld, playerCenter) > 1800f * 1800f)
+                float distSq = Vector2.DistanceSquared(riftWorld, playerCenter);
+                if (distSq > 2200f * 2200f)
                     continue;
+
+                Vector2 screenPos = riftWorld - Main.screenPosition;
+                float pulse = 0.85f + 0.15f * MathF.Sin(time * 2.8f + i * 1.7f);
+
+                // Мягкий объёмный glow вокруг разлома
+                sb.Draw(
+                    bloom,
+                    screenPos,
+                    null,
+                    EffectDrawing.Emission(vfx.PrimaryColor, 0.52f * pulse),
+                    0f,
+                    bloom.Size() * 0.5f,
+                    210f / bloom.Width,
+                    SpriteEffects.None,
+                    0f
+                );
+
+                // Радиальные лучи (radialRays) из центра разлома
+                const int riftRays = 8;
+                for (int r = 0; r < riftRays; r++)
+                {
+                    float rayAngle = -time * 0.55f + r * (MathHelper.TwoPi / riftRays);
+                    float rayLen = 85f + 28f * MathF.Sin(time * 3.2f + r + i);
+                    sb.Draw(
+                        beam,
+                        screenPos,
+                        null,
+                        EffectDrawing.Emission(vfx.AccentColor, 0.45f * pulse),
+                        rayAngle,
+                        new Vector2(0f, beam.Height * 0.5f),
+                        new Vector2(rayLen / beam.Width, 12f / beam.Height),
+                        SpriteEffects.None,
+                        0f
+                    );
+                }
 
                 EffectDrawing.DrawDimensionalTear(
                     worldCenter: riftWorld,
                     rotation: MathHelper.PiOver2 + MathF.Sin(time + i) * 0.08f,
-                    lengthPx: 88f,
-                    widthPx: 38f,
-                    openProgress: 0.90f + 0.10f * MathF.Sin(time * 2.6f + i * 1.5f),
+                    lengthPx: 92f,
+                    widthPx: 40f,
+                    openProgress: 0.92f + 0.08f * MathF.Sin(time * 2.6f + i * 1.5f),
                     seed: 3.7f + i * 2.1f,
                     abyssColor: new Color(6, 1, 10),
                     nebulaColor: vfx.PrimaryColor,
                     rimColor: vfx.AccentColor,
-                    intensity: 1.05f
+                    intensity: 1.15f
                 );
+
+                // Лёгкий warp-эффект при приближении к разлому
+                if (distSq < 460f * 460f)
+                {
+                    float prox = 1f - MathF.Sqrt(distSq) / 460f;
+                    var riftWarp = new ScreenDistortionProfile(
+                        EdgeDepth: 0.22f * prox,
+                        BlindspotIntensity: 0.14f * prox
+                    );
+                    riftWarp.SubmitTo(riftWorld);
+                }
             }
         }
 

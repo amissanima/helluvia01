@@ -342,18 +342,41 @@ public static class TowerInteriorDecorator
             layout.ActiveVfxPresetId = preset.CandidateVfxPresetIds[rng.Next(preset.CandidateVfxPresetIds.Count)];
         }
 
-        // Заполняем якоря для кристаллов, пентаграмм и зеркал-разломов на основе построенных пролётов
-        for (int i = 1; i < tierLevels.Count - 1; i += 2)
+        // Равномерно разбрасываем якоря кристаллов, пентаграмм и разломов по всем ярусам и ширине этажа
+        for (int i = 0; i < tierLevels.Count - 1; i++)
         {
-            int midY = (tierLevels[i] + tierLevels[i + 1]) / 2;
+            int tierFloorY = tierLevels[i];
+            int tierCeilingY = tierLevels[i + 1];
+            if (tierFloorY - tierCeilingY < 8)
+                continue;
+
+            int midY = (tierFloorY + tierCeilingY) / 2;
             List<(int left, int right)> spans = FindHorizontalSpans(leftX, rightX, midY);
+
             for (int s = 0; s < spans.Count; s++)
             {
-                int cx = (spans[s].left + spans[s].right) / 2;
+                int spLeft = spans[s].left;
+                int spRight = spans[s].right;
+                int spWidth = spRight - spLeft + 1;
+                if (spWidth < 18)
+                    continue;
+
+                int cx = (spLeft + spRight) / 2;
+                int qLeft = spLeft + spWidth / 4;
+                int qRight = spRight - spWidth / 4;
+
                 layout.VfxCrystalAnchors.Add(new Point(cx, midY));
-                layout.VfxPentagramAnchors.Add(new Point(cx, tierLevels[i] - 4));
-                if (spans[s].right - spans[s].left >= 36)
-                    layout.VfxRiftAnchors.Add(new Point(spans[s].left + 6, midY));
+                layout.VfxPentagramAnchors.Add(new Point(cx, tierFloorY - 4));
+
+                if (spWidth >= 34)
+                {
+                    layout.VfxCrystalAnchors.Add(new Point(qLeft, midY - 2));
+                    layout.VfxCrystalAnchors.Add(new Point(qRight, midY - 2));
+                    layout.VfxPentagramAnchors.Add(new Point(qLeft, tierFloorY - 4));
+                    layout.VfxPentagramAnchors.Add(new Point(qRight, tierFloorY - 4));
+                    layout.VfxRiftAnchors.Add(new Point(spLeft + 5, midY));
+                    layout.VfxRiftAnchors.Add(new Point(spRight - 5, midY));
+                }
             }
         }
     }
