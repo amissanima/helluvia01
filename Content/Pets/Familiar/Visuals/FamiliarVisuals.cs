@@ -35,6 +35,8 @@ internal static class FamiliarVisuals
         float breath=pose==Pose.Idle||pose==Pose.Sleep||pose==FamiliarPose.Sit?MathF.Sin(phase)*preset.Breath:0;
         Vector2 pivot=p.Bottom-Main.screenPosition;
         Vector2 scale=new Vector2(1+breath,1-breath)*profile.Visual.Scale;
+        if(pet.StretchTicks>0 && (pose==Pose.Idle || pose==FamiliarPose.Sit))
+        {float stretch=MathF.Sin(pet.StretchTicks/25f*MathHelper.Pi)*.12f;scale*=new Vector2(1+stretch,1-stretch*.6f);}
         float angle=pose==Pose.Fly?Math.Clamp(p.velocity.X*.012f,-.2f,.2f)+MathF.Sin(phase)*.045f:0;
         if(pose==Pose.Fly)pivot.Y+=MathF.Sin(phase)*2;
         var flip=state.Facing<0?SpriteEffects.FlipHorizontally:SpriteEffects.None;
@@ -52,14 +54,18 @@ internal static class FamiliarVisuals
             return;
         }
         Main.EntitySpriteDraw(sheet,pivot,frame,light,angle,clip.Pivot,scale,flip);
+        // Wardrobe preferences are local; other players still see the standard skin.
+        var care=p.owner==Main.myPlayer?Main.LocalPlayer.GetModPlayer<FamiliarPlayer>().Care:null;
+        var accessory=FamiliarCosmetics.Overlay(skin,clip.Name,care?.Accessory??FamiliarAccessory.None);
+        if(accessory!=null)Main.EntitySpriteDraw(accessory,pivot,frame,light,angle,clip.Pivot,scale,flip);
         if(pet.MemeTicks==0)
         {
             if(pet.Task==FamiliarTask.Light)
             {
                 Vector2 pos=pivot+new Vector2(state.Facing*19,-15);
                 var glow=EffectDrawing.SoftBloomCircle;
-                Main.EntitySpriteDraw(glow,pos,null,EffectDrawing.Surface(new Color(255,184,80),.24f*pet.LightStrength/100f),0,glow.Size()/2,64f/glow.Width,SpriteEffects.None);
-                Prop("Lantern",pos,new Vector2(10,3));
+                Main.EntitySpriteDraw(glow,pos,null,EffectDrawing.Surface(care==null||care.LanternTint==FamiliarLanternTint.Amber?new Color(255,184,80):FamiliarCosmetics.Lantern(care.LanternTint),.24f*pet.LightStrength/100f),0,glow.Size()/2,64f/glow.Width,SpriteEffects.None);
+                Prop("Lantern",pos,new Vector2(10,3),FamiliarCosmetics.LanternSprite(care?.LanternTint??FamiliarLanternTint.Amber));
             }
             else if(pet.CarryType>0)DrawItem(pet.CarryType,pivot+new Vector2(state.Facing*15,-11),light,16);
             else if(Main.raining && Main.player[p.owner].ZoneOverworldHeight && pose is Pose.Idle or FamiliarPose.Sit)
@@ -101,13 +107,29 @@ internal static class FamiliarVisuals
                 Dot(center+new Vector2(MathF.Cos(a),MathF.Sin(a))*(14+MathF.Sin(phase)*2),2,EffectDrawing.Surface(Color.Gold,opacity));
             }
         }
-        void Prop(string name,Vector2 pos,Vector2 origin)
+        if(p.owner==Main.myPlayer && !Main.playerInventory)
+        {
+            var data=Main.LocalPlayer.GetModPlayer<FamiliarPlayer>();var work=data.Work;
+            if(work.Aim!=FamiliarWorkKind.None || work.Pending is FamiliarWorkKind.Torch or FamiliarWorkKind.Plant)
+            {
+                Point site=work.Aim!=FamiliarWorkKind.None?Main.MouseWorld.ToTileCoordinates():work.Tile;
+                if(WorldGen.InWorld(site.X,site.Y,10))
+                {
+                    Vector2 at=site.ToVector2()*16-Main.screenPosition;
+                    var tint=EffectDrawing.Surface(HeartPink,.8f);
+                    int x=(int)at.X,y=(int)at.Y;
+                    Rect(new Rectangle(x,y,16,2),tint);Rect(new Rectangle(x,y+14,16,2),tint);
+                    Rect(new Rectangle(x,y,2,16),tint);Rect(new Rectangle(x+14,y,2,16),tint);
+                }
+            }
+        }
+        void Prop(string name,Vector2 pos,Vector2 origin,Color? tint=null)
         {
             string path=skin.Prop(pet.Mod.Name,name);
             if(!ModContent.HasAsset(path))path=FamiliarSkins.Munchkin.Prop(pet.Mod.Name,name);
             if(!ModContent.HasAsset(path))return;
             var tex=ModContent.Request<Texture2D>(path).Value;
-            Main.EntitySpriteDraw(tex,pos,null,light,0,origin,.76f,SpriteEffects.None);
+            Main.EntitySpriteDraw(tex,pos,null,tint.HasValue?new Color(light.R*tint.Value.R/255,light.G*tint.Value.G/255,light.B*tint.Value.B/255,(int)light.A):light,0,origin,.76f,SpriteEffects.None);
         }
     }
     private static void Heart(Vector2 pos,Color color)

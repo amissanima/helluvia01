@@ -1,22 +1,17 @@
 DisplayName: Munchkin Satchel
 Tooltip:
 	'''
-	Summons a little munchkin, your traveling companion.
-	Left-click the cat to pet; right-click or O opens the journal.
-	Satchel: 15 slots + 5 ghost filters for inventory auto-collection.
-	Hold a sample and click a filter; the sample is not consumed.
-	At a base, the cat delivers items only to familiar chests.
-	Familiar chests have a button to sort nearby familiar chests.
-	L: cursor lantern; K: stay / follow.
-	Searches for underground ores and chests and marks discoveries.
-	/pet dps, peak, stats, reset: combat statistics.
-	Feed the cat and toggle collection, hints, and meme reactions in the journal.
-	Never touches favorites, hotbar, equipment, coins or ordinary chests.
-	Satchel, filters, feeding and sorting are single-player only.
-	Drag the journal by its title. Settings and analytics have separate pages.
-	/pet test 30, compare, cancel — timed whole-build damage tests.
-	Settings: collection, deposit, searches, chatter, lantern brightness and reactions.
-	Exploration: 4 lantern modes, ore filters, warm/cold hints and danger alerts.
-	Analytics: damage sources, test equipment/buffs, boss history (single-player).
-	Click the portrait in the journal to open the wardrobe.
+	Summons a little traveling companion.
+	Left-click: pet; right-click or O: journal. Drag its title to move it.
+	L: selected lantern mode; K: stay/follow.
+	Underground discovery: smart ore rules, chests and danger hints.
+	15 bag slots + 5 ghost filters for inventory auto-collection.
+	Ground loot and delivery are optional. Auto-deposit and sorting use only familiar chests.
+	Inventory filters never take favorites, hotbar, equipment or coins.
+	Combat tests, damage sources and boss history.
+	Wardrobe, personality, name, feeding, bond and behavior presets.
+	Journal → help → commands and FAQ / guide for the full manual.
+	Bag automation, ground loot, feeding and boss history: singleplayer only.
+	Chores: torch and seed supplies, manual placement and material delivery (singleplayer).
+	Garden & storage: auto-plant in a marked garden; fetch materials from familiar chests.
 	'''

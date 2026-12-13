@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Terraria;
@@ -23,6 +24,12 @@ public sealed class FamiliarControls : ModSystem
 
 public sealed class FamiliarPlayer : ModPlayer
 {
+    internal FamiliarCare Care = new();
+    internal FamiliarWork Work = new();
+    internal FamiliarHabits Habits = new();
+    private bool workClickConsumed;
+    internal bool AutoTorchAllowed()=>Work.AutoTorch && Care.Autonomy>0 && (Player.ZoneDirtLayerHeight || Player.ZoneRockLayerHeight) && !Player.ZoneUnderworldHeight;
+    internal int HelpPageRequest;
     internal Item[] Bag = FamiliarInventory.Empty(FamiliarSettings.BagSize);
     internal Item[] Filters = FamiliarInventory.Empty(FamiliarSettings.FilterSize);
     internal bool AutoCollect = true, AutoDeposit = true, Quiet, MemeEnabled = true;
@@ -42,7 +49,10 @@ public sealed class FamiliarPlayer : ModPlayer
     internal int PetIndex = -1;
     private bool leftDown,rightDown;
     private bool journalDown,lanternDown,stayDown;
-    private bool padJournalDown,padLanternDown,padStayDown;
+    private string shortcutStatus="not polled";
+    private int shortcutUiPolls,shortcutTriggerPolls,shortcutDispatches;
+    private string shortcutLastAction="none";
+    private bool shortcutInputBlocked;
     internal ulong ManualPauseUntil;
     internal readonly FamiliarDiscoveries Discoveries = new();
     internal Point? SortAnchor;
@@ -67,6 +77,7 @@ public sealed class FamiliarPlayer : ModPlayer
     }
     public override void Initialize()
     {
+        Care=new FamiliarCare();Work=new FamiliarWork();Habits=new FamiliarHabits();
         Bag = FamiliarInventory.Empty(FamiliarSettings.BagSize); Filters = FamiliarInventory.Empty(FamiliarSettings.FilterSize);
         AutoCollect = AutoDeposit = MemeEnabled = SearchOre = SearchChests = ShowMarkers = Celebrations = CombatDialogue = AmbientDialogue = true;
         Quiet = false; Bond = 0; TalkFrequency = 60; LanternBrightness = 100;
@@ -75,6 +86,7 @@ public sealed class FamiliarPlayer : ModPlayer
     }
     public override void SaveData(TagCompound tag)
     {
+        Care.Save(tag);Work.Save(tag);
         tag["bossHistoryV1"] = Bosses.Save();
         OreRules.Save(tag);tag["guidance"]=Guidance;tag["dangerWarnings"]=DangerWarnings;tag["lightStyle"]=(int)LightStyle;
         tag["bag"] = FamiliarInventory.Save(Bag); tag["filters"] = FamiliarInventory.Save(Filters);
@@ -88,6 +100,7 @@ public sealed class FamiliarPlayer : ModPlayer
     }
     public override void LoadData(TagCompound tag)
     {
+        Care.Load(tag);Work.Load(tag);
         if(tag.ContainsKey("bossHistoryV1"))Bosses.Load(tag.GetList<TagCompound>("bossHistoryV1"));
         OreRules.Load(tag);Guidance=!tag.ContainsKey("guidance")||tag.GetBool("guidance");
         DangerWarnings=!tag.ContainsKey("dangerWarnings")||tag.GetBool("dangerWarnings");
@@ -116,51 +129,142 @@ public sealed class FamiliarPlayer : ModPlayer
     }
     public override void OnEnterWorld()
     {
-        JournalOpen = LightMode = StayMode = SortingRequested = false; SortAnchor = null; PetIndex = -1;
+        JournalOpen = LightMode = StayMode = SortingRequested = false; SortAnchor = null; PetIndex = -1; HelpPageRequest=0;
+        Work.ResetSession();Habits.Reset();workClickConsumed=false;
         LastBond = LastHurt = ManualPauseUntil = 0; Combat.Reset(); Sources.Clear(); Tests.Clear(); Discoveries.Clear(); Bosses.ResetAttempt();
-        journalDown=lanternDown=stayDown=padJournalDown=padLanternDown=padStayDown=false;
+        journalDown=lanternDown=stayDown=false;shortcutInputBlocked=false;
+        shortcutStatus="not polled";shortcutUiPolls=shortcutTriggerPolls=shortcutDispatches=0;shortcutLastAction="none";
     }
     private bool ShortcutsAllowed => Player.whoAmI==Main.myPlayer && !Main.gameMenu && Main.hasFocus &&
         !Main.drawingPlayerChat && !Main.blockInput && !Main.mapFullscreen && !Main.editChest && !Main.editSign && !Main.ingameOptionsWindow && !Main.inFancyUI &&
         !PlayerInput.WritingText && !PlayerInput.CurrentlyRebinding && !Player.dead;
-    private static bool KeyboardDown(ModKeybind binding)
+    // FNA may report layout-dependent key codes on Windows. The fallback reads
+    // only the currently configured letter shortcuts, only in the focused game.
+    // No hooks, background input monitoring or recording of keystrokes.
+    [DllImport("user32.dll", EntryPoint="GetAsyncKeyState")]
+    private static extern short WindowsKeyState(int virtualKey);
+    private static bool windowsKeyFallbackUnavailable;
+    private static bool IsLetterDown(Keys key, KeyboardState state)
     {
-        // Respect the actual assigned key, including a user's custom remapping.
-        foreach(string name in binding.GetAssignedKeys())
-            if(Enum.TryParse<Keys>(name,true,out var key) && key!=Keys.None && Main.keyState.IsKeyDown(key))return true;
+        if(state.IsKeyDown(key))return true;
+        if(!OperatingSystem.IsWindows() || windowsKeyFallbackUnavailable || !Main.hasFocus || (int)key<(int)Keys.A || (int)key>(int)Keys.Z)return false;
+        try{return WindowsKeyState((int)key)<0;}
+        catch(DllNotFoundException){windowsKeyFallbackUnavailable=true;}
+        catch(EntryPointNotFoundException){windowsKeyFallbackUnavailable=true;}
         return false;
+    }
+    private static List<string> Assigned(ModKeybind binding,InputMode mode)
+    {
+        if(binding==null || PlayerInput.CurrentProfile==null || !PlayerInput.CurrentProfile.InputModes.ContainsKey(mode))return new List<string>();
+        try{return binding.GetAssignedKeys(mode);}
+        catch(KeyNotFoundException){return new List<string>();}
+    }
+    private static List<string> EffectiveKeys(ModKeybind binding,Keys fallback,bool inventory)
+    {
+        var game=Assigned(binding,InputMode.Keyboard);
+        var ui=Assigned(binding,InputMode.KeyboardUI);
+        // Missing bindings can occur after installing a mod into an existing profile.
+        if(game.Count==0 && ui.Count==0)return new List<string>{fallback.ToString()};
+        var names=new List<string>(game);
+        if(inventory)foreach(string key in ui)if(!names.Contains(key))names.Add(key);
+        return names;
+    }
+    private static bool KeyboardDown(ModKeybind binding,Keys fallback,KeyboardState state)
+    {
+        foreach(string name in EffectiveKeys(binding,fallback,Main.playerInventory))
+            if(Enum.TryParse<Keys>(name,true,out var key) && key!=Keys.None && IsLetterDown(key,state))return true;
+        return false;
+    }
+    private static bool NativePress(ModKeybind binding)
+    {
+        if(binding==null)return false;
+        try{return binding.JustPressed;}
+        catch(KeyNotFoundException){return false;}
     }
     private static bool Edge(bool current,ref bool previous)
     {bool edge=current&&!previous;previous=current;return edge;}
-    internal void PollKeyboard()
+    private string ShortcutBlock(bool fromTriggers)
     {
+        if(!Main.hasFocus)return "focus";
+        if(Main.gameMenu || Main.ingameOptionsWindow || Main.inFancyUI || Main.mapFullscreen)return "menu/map";
+        if(Main.drawingPlayerChat || Main.editChest || Main.editSign || PlayerInput.WritingText)return "text entry";
+        if(PlayerInput.CurrentlyRebinding)return "rebinding";
+        if(Player.dead)return "dead";
+        // ProcessTriggers is the gameplay input hook. Raw UI polling must also
+        // respect global input capture by another UI or mod.
+        if(!fromTriggers && Main.blockInput)return "blockInput";
+        return null;
+    }
+    internal void PollKeyboard(bool fromTriggers=false)
+    {
+        if(Main.dedServ || Player.whoAmI!=Main.myPlayer)return;
+        if(fromTriggers)shortcutTriggerPolls++;else shortcutUiPolls++;
         var keys=ModContent.GetInstance<FamiliarControls>();
-        if(keys.Journal==null || keys.Lantern==null || keys.Stay==null)return;
-        bool journal=Edge(KeyboardDown(keys.Journal),ref journalDown);
-        bool light=Edge(KeyboardDown(keys.Lantern),ref lanternDown);
-        bool stay=Edge(KeyboardDown(keys.Stay),ref stayDown);
-        // Latches are updated even when input is blocked: typing or holding a key
-        // while leaving a menu must not fire a delayed action.
-        if(!ShortcutsAllowed || ActivePet==null)return;
+        if(keys.Journal==null || keys.Lantern==null || keys.Stay==null){shortcutStatus="not registered";return;}
+        string block=ShortcutBlock(fromTriggers);
+        if(block!=null)
+        {
+            // Do not overwrite the last gameplay diagnostic while entering /pet keys.
+            if(block!="text entry")shortcutStatus=block;
+            if(!Main.hasFocus){shortcutInputBlocked=true;return;}
+            // Latch ONLY the three configured actions while input is captured;
+            // never dispatch an action during text entry or rebinding.
+            var held=Keyboard.GetState();
+            journalDown=KeyboardDown(keys.Journal,Keys.O,held);
+            lanternDown=KeyboardDown(keys.Lantern,Keys.L,held);
+            stayDown=KeyboardDown(keys.Stay,Keys.K,held);
+            return;
+        }
+        KeyboardState state=Keyboard.GetState();
+        bool journalHeld=KeyboardDown(keys.Journal,Keys.O,state);
+        bool lightHeld=KeyboardDown(keys.Lantern,Keys.L,state);
+        bool stayHeld=KeyboardDown(keys.Stay,Keys.K,state);
+        bool journal=Edge(journalHeld,ref journalDown);
+        bool light=Edge(lightHeld,ref lanternDown);
+        bool stay=Edge(stayHeld,ref stayDown);
+        if(shortcutInputBlocked){shortcutInputBlocked=false;return;}
+        if(ActivePet==null){shortcutStatus="no active pet";return;}
+        shortcutStatus="ready";
+        if(fromTriggers)
+        {
+            journal|=!journalHeld && NativePress(keys.Journal);
+            light|=!lightHeld && NativePress(keys.Lantern);
+            stay|=!stayHeld && NativePress(keys.Stay);
+        }
         Dispatch(journal,light,stay);
     }
     private void Dispatch(bool journal,bool light,bool stay)
     {
-        // If a player assigns the same key to several cat actions, do only one.
-        if(journal)ToggleJournal();else if(light)ToggleLantern();else if(stay)ToggleStay();
+        if(journal){shortcutDispatches++;shortcutLastAction="journal";ToggleJournal();}
+        else if(light){shortcutDispatches++;shortcutLastAction="light";ToggleLantern();}
+        else if(stay){shortcutDispatches++;shortcutLastAction="stay";ToggleStay();}
+    }
+    internal string ShortcutDiagnostics()=>"[hotkeys 0.8.2] state="+shortcutStatus+"; UI="+shortcutUiPolls+"; triggers="+shortcutTriggerPolls+"; actions="+shortcutDispatches+"; last="+shortcutLastAction;
+    internal static bool RestoreShortcutDefaults()
+    {
+        var profile=PlayerInput.CurrentProfile;
+        if(profile==null)return false;
+        var controls=ModContent.GetInstance<FamiliarControls>();
+        foreach(var mode in new[]{InputMode.Keyboard,InputMode.KeyboardUI})
+        {
+            if(!profile.InputModes.TryGetValue(mode,out var config))continue;
+            config.KeyStatus[controls.Mod.Name+"/FamiliarJournal"]=new List<string>{"O"};
+            config.KeyStatus[controls.Mod.Name+"/FamiliarLantern"]=new List<string>{"L"};
+            config.KeyStatus[controls.Mod.Name+"/FamiliarStay"]=new List<string>{"K"};
+        }
+        return true;
     }
     public override void ProcessTriggers(TriggersSet triggersSet)
     {
         bool left=triggersSet.MouseLeft,right=triggersSet.MouseRight;
         bool leftEdge=Edge(left,ref leftDown),rightEdge=Edge(right,ref rightDown);
-        PollKeyboard();
-        var keys=ModContent.GetInstance<FamiliarControls>();
-        bool pad=PlayerInput.UsingGamepad;
-        bool j=Edge(pad&&keys.Journal.Current,ref padJournalDown);
-        bool l=Edge(pad&&keys.Lantern.Current,ref padLanternDown);
-        bool k=Edge(pad&&keys.Stay.Current,ref padStayDown);
+        PollKeyboard(fromTriggers:true);
+        if(!left&&!right)workClickConsumed=false;
         if(!ShortcutsAllowed || ActivePet is not {} pet)return;
-        if(pad)Dispatch(j,l,k);
+        // Reserve the targeting click through release; do not swing the held item.
+        if(Work.HandleAim(this,left,right,leftEdge,rightEdge))workClickConsumed=true;
+        if(workClickConsumed || (Work.Aim!=FamiliarWorkKind.None && (left||right)))
+        {Player.controlUseItem=false;Player.controlUseTile=false;triggersSet.MouseLeft=false;triggersSet.MouseRight=false;Main.mouseRightRelease=false;return;}
         if (!Main.playerInventory && !Player.mouseInterface && Main.mouseItem.IsAir && pet.Hovered && Player.Distance(pet.Projectile.Center)<FamiliarSettings.InteractionRange)
         {
             if(left) {Player.controlUseItem=false;triggersSet.MouseLeft=false;}
@@ -173,7 +277,12 @@ public sealed class FamiliarPlayer : ModPlayer
     {
         if(JournalOpen){JournalOpen=false;return;}
         if(Player.chest != -1 || ActivePet==null)return;
-        JournalOpen=true;Main.playerInventory=true;Recipe.FindRecipes();
+        Work.Cancel();JournalOpen=true;Main.playerInventory=true;Recipe.FindRecipes();
+    }
+    internal bool OpenHelp(int page)
+    {
+        if(Player.chest!=-1 || ActivePet==null)return false;
+        Work.Cancel();JournalOpen=true;Main.playerInventory=true;HelpPageRequest=page;Recipe.FindRecipes();return true;
     }
     internal void ToggleLantern()=>SetMode(LightMode?FamiliarTask.Follow:FamiliarTask.Light);
     internal void ToggleStay()=>SetMode(StayMode?FamiliarTask.Follow:FamiliarTask.Wait);
@@ -194,39 +303,51 @@ public sealed class FamiliarPlayer : ModPlayer
     internal static string KeySummary()
     {
         var k=ModContent.GetInstance<FamiliarControls>();
-        string Display(ModKeybind bind)=>string.Join("/",bind.GetAssignedKeys());
-        return FamiliarText.Get("BoundKeys",Display(k.Journal),Display(k.Lantern),Display(k.Stay));
+        string Display(ModKeybind bind,Keys fallback)
+        {
+            var names=EffectiveKeys(bind,fallback,true);
+            bool missing=Assigned(bind,InputMode.Keyboard).Count==0 && Assigned(bind,InputMode.KeyboardUI).Count==0;
+            return (names.Count==0?"—":string.Join("/",names))+(missing?" (default)":"");
+        }
+        return FamiliarText.Get("BoundKeys",Display(k.Journal,Keys.O),Display(k.Lantern,Keys.L),Display(k.Stay,Keys.K));
     }
     internal static bool KeyConflict()
     {
         var k=ModContent.GetInstance<FamiliarControls>();
-        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var profile=PlayerInput.CurrentProfile;
-        if(profile!=null && profile.InputModes.TryGetValue(InputMode.Keyboard,out var config) &&
-            config.KeyStatus.TryGetValue("Inventory",out var inventoryKeys))
-            foreach(var key in inventoryKeys)seen.Add(key);
-        foreach(var binding in new[]{k.Journal,k.Lantern,k.Stay})
-            foreach(var key in binding.GetAssignedKeys())if(!seen.Add(key))return true;
+        foreach(var mode in new[]{InputMode.Keyboard,InputMode.KeyboardUI})
+        {
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(profile!=null && profile.InputModes.TryGetValue(mode,out var config) &&
+                config.KeyStatus.TryGetValue("Inventory",out var inventoryKeys))
+                foreach(var key in inventoryKeys)seen.Add(key);
+            foreach(var pair in new[]{(k.Journal,Keys.O),(k.Lantern,Keys.L),(k.Stay,Keys.K)})
+            {
+                var assigned=new HashSet<string>(EffectiveKeys(pair.Item1,pair.Item2,mode==InputMode.KeyboardUI),StringComparer.OrdinalIgnoreCase);
+                foreach(var key in assigned)if(!seen.Add(key))return true;
+            }
+        }
         return false;
     }
     internal string LightStyleLabel=>FamiliarText.Get("Light"+LightStyle);
-    internal string ModeLabel=>FamiliarText.Get(LightMode?"ModeLight":StayMode?"ModeWait":"ModeFollow")+(LightMode?" · "+LightStyleLabel:"");
+    internal string ModeLabel=>FamiliarText.Get(LightMode?"ModeLight":StayMode?"ModeWait":ActivePet?.Task==FamiliarTask.Collect?"ModeCollect":ActivePet?.Task==FamiliarTask.Deliver?"ModeDeliver":ActivePet?.Task==FamiliarTask.Work?"ModeWork":ActivePet?.Task==FamiliarTask.Rest?"ModeRest":"ModeFollow")+(LightMode?" · "+LightStyleLabel:"");
     internal void ChangeLightStyle(FamiliarLightStyle style){LightStyle=style;if(LightMode)SetMode(style==FamiliarLightStyle.Point?FamiliarTask.Follow:FamiliarTask.Light);}
     internal void SelectSkin(string id){SkinId=FamiliarSkins.Resolve(id).Id;}
     internal void PetBond()
     {
         ulong now = Main.GameUpdateCount;
         if (LastBond != 0 && now - LastBond < FamiliarSettings.BondCooldown) return;
-        Bond = Math.Min(1000,Bond+1); LastBond = now;
+        int before=Bond;Bond = Math.Min(1000,Bond+1); LastBond = now;
+        if(before<100 && Bond>=100 && ActivePet is {} pet){pet.Joy();pet.Say(FamiliarSpeech.Bonded);}
     }
     internal bool CanFeed => Main.netMode==NetmodeID.SinglePlayer && ActivePet!=null && FedTicks<=32400 && !Main.mouseItem.IsAir && !Main.mouseItem.favorited && Main.mouseItem.consumable && Main.mouseItem.type<ItemID.Sets.IsFood.Length && ItemID.Sets.IsFood[Main.mouseItem.type];
     internal void Feed()
     {
         if(!CanFeed)return;
-        var food=Main.mouseItem;
+        var food=Main.mouseItem;bool favorite=Care.Likes(food);
         if(!ItemLoader.ConsumeItem(food,Player))return;
         if(--food.stack<=0)food.TurnToAir();
-        FedTicks=36000;Bond=Math.Min(1000,Bond+5);ActivePet.Joy();ActivePet.Say(FamiliarSpeech.Fed);Recipe.FindRecipes();
+        FedTicks=36000;Bond=Math.Min(1000,Bond+(favorite?8:5));ActivePet.Joy();ActivePet.Say(favorite?FamiliarSpeech.FavoriteFed:FamiliarSpeech.Fed);Recipe.FindRecipes();
     }
     public override void PostUpdate()
     {
@@ -235,10 +356,11 @@ public sealed class FamiliarPlayer : ModPlayer
         var completed=Bosses.Tick(Player,ActivePet!=null);
         if(completed!=null)ReportBoss(completed);
         if(FedTicks>0)FedTicks--;
-        if (ActivePet == null || Player.dead)
+        var activePet=ActivePet;
+        if (activePet == null || Player.dead)
         {
             if(!Player.dead && Player.HasBuff(ModContent.BuffType<FamiliarBuff>()))return;
-            JournalOpen = LightMode = StayMode = SortingRequested = false; SortAnchor = null;
+            JournalOpen = LightMode = StayMode = SortingRequested = false; SortAnchor = null;Work.Cancel();
             if(Tests.Cancel()) Main.NewText(FamiliarText.Get("TestCancelled"),Color.Wheat);
             return;
         }
@@ -247,8 +369,9 @@ public sealed class FamiliarPlayer : ModPlayer
             Main.NewText(Tests.Latest.Summary,Color.Wheat); ActivePet.Say(FamiliarSpeech.TestComplete);
         }
         if (!Main.playerInventory || Player.chest != -1) JournalOpen = false;
-        if (Main.netMode != NetmodeID.SinglePlayer || !AutoCollect || Main.playerInventory || Player.chest != -1 ||
-            !Main.mouseItem.IsAir || ActivePet.Brain.BossActive || Main.GameUpdateCount % FamiliarSettings.TransferInterval != 0) return;
+        if (!AutoCollect || !FamiliarActivity.MayAuto(this,activePet) ||
+            (activePet.Task is FamiliarTask.Collect or FamiliarTask.Deposit or FamiliarTask.Deliver or FamiliarTask.Sort or FamiliarTask.Work) ||
+            Main.GameUpdateCount % (ulong)(FamiliarSettings.TransferInterval+(100-Care.Autonomy)) != 0) return;
         bool changed = false;
         // Never touch hotbar, coins, ammunition, favorite items or equipment.
         for (int i=10;i<Math.Min(50,Player.inventory.Length);i++)
@@ -278,6 +401,7 @@ public sealed class FamiliarPlayer : ModPlayer
     public override void UpdateDead()
     {
         if(Player.whoAmI!=Main.myPlayer)return;
+        Work.Cancel();Habits.Clear();
         var result=Bosses.Tick(Player,false);if(result!=null)ReportBoss(result);
         Tests.Cancel();
     }

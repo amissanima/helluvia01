@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
@@ -18,7 +19,7 @@ internal sealed class FamiliarSensor
     private Point? best;
     private bool bestChest,oldOre,oldChests;
     private float bestDistance;
-    private ulong nextScan;
+    private ulong nextScan,nextPolicyCheck;
     private FamiliarOrePolicy orePolicy;
     private FamiliarOreRules rules;
     private int revision=-1;
@@ -40,7 +41,7 @@ internal sealed class FamiliarSensor
         if(!WorldGen.InWorld(p.X,p.Y,5))return false;
         var t=Main.tile[p.X,p.Y];if(!t.HasTile)return false;
         if(!chest)return t.TileType<TileID.Sets.Ore.Length && TileID.Sets.Ore[t.TileType];
-        return TileID.Sets.BasicChest[t.TileType] && t.TileFrameX%36==0 && t.TileFrameY%38==0 && t.TileType!=ModContent.TileType<FamiliarChestTile>();
+        return t.TileType<TileID.Sets.BasicChest.Length && TileID.Sets.BasicChest[t.TileType] && t.TileFrameX%36==0 && t.TileFrameY%38==0 && t.TileType!=ModContent.TileType<FamiliarChestTile>();
     }
     public bool Tick(FamiliarPlayer data,out Point found,out bool chest)
     {
@@ -48,9 +49,10 @@ internal sealed class FamiliarSensor
         found=default;chest=false;
         rules=data.OreRules;
         ulong now=Main.GameUpdateCount;
-        if(oldOre!=oreEnabled || oldChests!=chestEnabled){index=0;nextScan=0;oldOre=oreEnabled;oldChests=chestEnabled;}
-        if(oreEnabled)
+        if(oldOre!=oreEnabled || oldChests!=chestEnabled){index=0;nextScan=0;oldOre=oreEnabled;oldChests=chestEnabled;nextPolicyCheck=0;}
+        if(oreEnabled && (now>=nextPolicyCheck || revision!=rules.Revision))
         {
+            nextPolicyCheck=now+30;
             var currentPolicy=FamiliarOrePolicy.For(owner);
             if(currentPolicy!=orePolicy || revision!=rules.Revision)
             {
@@ -65,7 +67,8 @@ internal sealed class FamiliarSensor
             origin=current;index=0;best=null;bestDistance=float.MaxValue;
             recent.RemoveAll(x=>now-x.tick>=MemoryTicks);
         }
-        for(int budget=0;budget<FamiliarSettings.SensorBudget && index<width*width;budget++,index++)
+        int limit=data.LightMode?FamiliarSettings.SensorBudget:Math.Max(24,FamiliarSettings.SensorBudget*data.Care.Autonomy/100);
+        for(int budget=0;budget<limit && index<width*width;budget++,index++)
         {
             int x=origin.X+index%width-radius,y=origin.Y+index/width-radius;
             var p=new Point(x,y);

@@ -15,7 +15,9 @@ internal sealed class FamiliarBrain
     public int CarryType {get;private set;}
     private Point destination;
     private int bagSlot=-1, age, cooldown;
+    private Item depositItem;
     private readonly FamiliarSensor sensor=new();
+    private readonly FamiliarLoot loot=new();
     private readonly FamiliarExploration exploration=new();
     internal string GuidanceLabel=>exploration.GuidanceLabel;
     internal void ResetLight()=>exploration.ClearLight();
@@ -28,7 +30,7 @@ internal sealed class FamiliarBrain
     private bool discoveryChest;
     public void CancelJob()
     {
-        Task=FamiliarTask.Follow;CarryType=0;bagSlot=-1;age=0;investigateTicks=0;cooldown=60;
+        loot.Cancel();Task=FamiliarTask.Follow;CarryType=0;bagSlot=-1;depositItem=null;age=0;investigateTicks=0;cooldown=60;
     }
     public void Step(FamiliarPet pet,FamiliarPlayer data)
     {
@@ -43,7 +45,22 @@ internal sealed class FamiliarBrain
             bossScan=29; BossActive=false;
             foreach(var npc in Main.ActiveNPCs) if((npc.boss || npc.type==NPCID.EaterofWorldsHead) && !npc.friendly && npc.Distance(owner.Center)<4000){BossActive=true;break;}
         }
-        bool workAllowed=Main.netMode==NetmodeID.SinglePlayer && !BossActive;
+        bool combat=BossActive||data.Bosses.Active;
+        bool workAllowed=FamiliarActivity.MayWork(data,combat);
+        if(combat || p.Distance(owner.Center)>FamiliarSettings.WorkRange+160)
+        {
+            if(!combat)data.StayMode=false;
+            data.SortingRequested=false;data.SortAnchor=null;data.Work.Cancel();
+            if(Task!=FamiliarTask.Follow)CancelJob();return;
+        }
+        // Paused game, menus or text entry must never cause a transfer. Cancel only
+        // pending jobs; cargo and supply slots remain owned by the player.
+        if(!FamiliarActivity.WorldInput || pet.MemeTicks>0)
+        {
+            data.SortingRequested=false;data.SortAnchor=null;data.Work.Cancel();
+            if(Task!=FamiliarTask.Follow)CancelJob();return;
+        }
+        data.Work.CheckAim(data);
         if(!BossActive && !Main.playerInventory && !data.JournalOpen)
         {
             exploration.Danger(pet,data,false);
@@ -53,6 +70,7 @@ internal sealed class FamiliarBrain
         }
         if(data.SortingRequested && data.SortAnchor.HasValue && workAllowed)
         {
+            data.Work.Cancel();
             if(Task!=FamiliarTask.Sort || destination!=data.SortAnchor.Value)
             {
                 destination=data.SortAnchor.Value; Set(FamiliarTask.Sort); age=0; CarryType=0;
@@ -60,24 +78,35 @@ internal sealed class FamiliarBrain
             int id=FamiliarStorage.At(destination);
             if(id<0 || owner.Distance(FamiliarStorage.Center(id))>FamiliarSettings.WorkRange || ++age>FamiliarSettings.TaskTimeout ||
                 owner.chest < -1 || (owner.chest>=0 && owner.chest!=id))
-            {data.SortingRequested=false;Set(FamiliarTask.Follow);pet.Say(FamiliarSpeech.Cancelled);return;}
+            {data.SortingRequested=false;data.SortAnchor=null;Set(FamiliarTask.Follow);pet.Say(FamiliarSpeech.Cancelled);return;}
             Target=FamiliarStorage.Center(id)-Vector2.UnitY*16;
             if(p.Distance(Target)<FamiliarSettings.WorkReach && Main.mouseItem.IsAir && !Main.editChest)
             {
                 if(FamiliarStorage.Sort(data,destination,out _,out _)){pet.Say(FamiliarSpeech.Sorted);pet.Joy();}
                 else pet.Say(FamiliarSpeech.Cancelled);
-                data.SortingRequested=false; Set(FamiliarTask.Follow);cooldown=60;
+                data.SortingRequested=false;data.SortAnchor=null; Set(FamiliarTask.Follow);cooldown=60;
             }
             return;
         }
-        if(data.SortingRequested&&!workAllowed){data.SortingRequested=false;pet.Say(FamiliarSpeech.Cancelled);}
-        if(BossActive || p.Distance(owner.Center)>FamiliarSettings.WorkRange+160)
-        {if(!BossActive)data.StayMode=false;Set(FamiliarTask.Follow);return;}
+        if(data.SortingRequested){data.SortingRequested=false;data.SortAnchor=null;pet.Say(FamiliarSpeech.Cancelled);}
+
+        // Explicit requests outrank automatic collection/deposit and exploration.
+        if(data.Work.Pending!=FamiliarWorkKind.None)
+        {
+            if(!workAllowed || !data.Work.Track(data,out var workTarget))
+            {data.Work.Fail(pet);Set(FamiliarTask.Follow);return;}
+            Set(FamiliarTask.Work);Target=workTarget;CarryType=data.Work.CarryType;
+            if(data.Work.Arrived(p,Target)){data.Work.Finish(data,pet);Set(FamiliarTask.Follow);cooldown=60;}
+            return;
+        }
+        if(Task==FamiliarTask.Work)Set(FamiliarTask.Follow);
+        // Do not change the world or pursue loot while the player is choosing a site.
+        if(data.Work.Aim!=FamiliarWorkKind.None){Set(FamiliarTask.Follow);return;}
         if(Task==FamiliarTask.Deposit)
         {
             int id=FamiliarStorage.At(destination);
-            if(!workAllowed || !data.AutoDeposit || Main.playerInventory || owner.chest!=-1 || data.LightMode || data.StayMode ||
-                id<0 || bagSlot<0 || data.Bag[bagSlot].IsAir || owner.Distance(FamiliarStorage.Center(id))>FamiliarSettings.WorkRange || ++age>FamiliarSettings.TaskTimeout)
+            if(!workAllowed || data.Care.Autonomy==0 || !data.AutoDeposit || Main.playerInventory || owner.chest!=-1 || data.LightMode || data.StayMode ||
+                id<0 || (uint)bagSlot>=(uint)data.Bag.Length || !ReferenceEquals(data.Bag[bagSlot],depositItem) || data.Bag[bagSlot].IsAir || data.Bag[bagSlot].favorited || owner.Distance(FamiliarStorage.Center(id))>FamiliarSettings.WorkRange || ++age>FamiliarSettings.TaskTimeout)
             {Set(FamiliarTask.Follow);cooldown=45;return;}
             Target=FamiliarStorage.Center(id)-Vector2.UnitY*16;
             if(p.Distance(Target)<FamiliarSettings.WorkReach)
@@ -101,8 +130,32 @@ internal sealed class FamiliarBrain
             if(owner.Distance(data.StayPoint)>FamiliarSettings.WorkRange)data.StayMode=false;
             else {Set(FamiliarTask.Wait);Target=data.StayPoint;return;}
         }
-        if(Main.GameUpdateCount<data.ManualPauseUntil){Set(FamiliarTask.Follow);return;}
-        if(workAllowed && cooldown==0 && data.AutoDeposit && !Main.playerInventory && owner.chest==-1 && Main.mouseItem.IsAir)
+        if(Main.GameUpdateCount<data.ManualPauseUntil || Main.playerInventory || owner.chest!=-1 || !Main.mouseItem.IsAir)
+        {Set(FamiliarTask.Follow);return;}
+        // Deliver in-transit cargo before starting another job; if full, let
+        // existing deposit work free bag space. The cargo remains saved.
+        bool lootWork=workAllowed && loot.Allowed(data);
+        if(Task==FamiliarTask.Collect)
+        {
+            if(!lootWork || !loot.Track(data,out var pickup))
+            {loot.Cancel();Set(FamiliarTask.Follow);return;}
+            Target=pickup;
+            if(p.Distance(Target)<FamiliarSettings.WorkReach)
+            {
+                if(loot.Take(data,pet)){Set(FamiliarTask.Deliver);CarryType=data.Care.Cargo.type;Target=owner.Center-new Vector2(0,12);}
+                else {loot.Cancel();Set(FamiliarTask.Follow);}
+            }
+            return;
+        }
+        if(lootWork && loot.CanDeliver(data))
+        {
+            Set(FamiliarTask.Deliver);CarryType=data.Care.Cargo.type;Target=owner.Center-new Vector2(0,12);
+            if(p.Distance(Target)<FamiliarSettings.WorkReach)
+            {if(loot.Deliver(data)>0)pet.Say(FamiliarSpeech.Delivered);Set(FamiliarTask.Follow);}
+            return;
+        }
+        if(Task==FamiliarTask.Deliver)Set(FamiliarTask.Follow);
+        if(workAllowed && data.Care.Autonomy>0 && cooldown==0 && data.AutoDeposit && !Main.playerInventory && owner.chest==-1 && Main.mouseItem.IsAir)
         {
             // A base is any cluster of explicitly crafted familiar chests within 60 tiles.
             // Never scan chests while the bag is empty.
@@ -112,10 +165,10 @@ internal sealed class FamiliarBrain
                 List<int> group=FamiliarStorage.Nearby(owner.Center);
                 for(int slot=0;slot<data.Bag.Length;slot++)
                 {
-                    if(data.Bag[slot].IsAir)continue;
+                    if(data.Bag[slot].IsAir || data.Bag[slot].favorited)continue;
                     int id=FamiliarStorage.ChooseDeposit(group,data.Bag[slot]);
                     if(id<0)continue;
-                    Set(FamiliarTask.Deposit); bagSlot=slot; destination=FamiliarStorage.Coordinates(id);
+                    Set(FamiliarTask.Deposit); bagSlot=slot;depositItem=data.Bag[slot]; destination=FamiliarStorage.Coordinates(id);
                     CarryType=data.Bag[slot].type; Target=FamiliarStorage.Center(id)-Vector2.UnitY*16;return;
                 }
                 if(group.Count>0)pet.Say(FamiliarSpeech.Full);
@@ -123,16 +176,21 @@ internal sealed class FamiliarBrain
             }
             else cooldown=45;
         }
+        if(lootWork && loot.Find(data,out var lootTarget)){Set(FamiliarTask.Collect);Target=lootTarget;return;}
+        if(workAllowed && data.Work.TryAuto(data) && data.Work.Track(data,out var autoTarget))
+        {Set(FamiliarTask.Work);Target=autoTarget;CarryType=data.Work.CarryType;return;}
         if(Task==FamiliarTask.Investigate && investigateTicks>0 && Discovery.HasValue && owner.Distance(Discovery.Value.ToVector2()*16)<400)
         {
             investigateTicks--; Target=Discovery.Value.ToVector2()*16+new Vector2(8,-16);return;
         }
+        if(data.Habits.TryRest(data,pet,out var rest))
+        {if(Task!=FamiliarTask.Rest)pet.Say(FamiliarSpeech.Rest);Set(FamiliarTask.Rest);Target=rest;return;}
         Set(FamiliarTask.Follow);
         Scan(data,pet,true);
     }
     private void Scan(FamiliarPlayer data,FamiliarPet pet,bool canInvestigate)
     {
-        if((!data.SearchOre && !data.SearchChests) || (!data.Player.ZoneDirtLayerHeight && !data.Player.ZoneRockLayerHeight && !data.Player.ZoneUnderworldHeight && !data.LightMode))return;
+        if((data.Care.Autonomy==0 && !data.LightMode) || (!data.SearchOre && !data.SearchChests) || (!data.Player.ZoneDirtLayerHeight && !data.Player.ZoneRockLayerHeight && !data.Player.ZoneUnderworldHeight && !data.LightMode))return;
         if(sensor.Tick(data,out var tile,out bool chest))
         {
             Discovery=tile;discoveryChest=chest;DiscoveryTicks=FamiliarExploration.GuideDuration;data.Discoveries.Add(tile,chest);pet.Say(chest?FamiliarSpeech.FoundChest:FamiliarSpeech.FoundOre);
@@ -143,6 +201,7 @@ internal sealed class FamiliarBrain
     private void Set(FamiliarTask task)
     {
         if(Task==task)return;
-        Task=task;age=0;CarryType=0;bagSlot=-1;
+        if(Task==FamiliarTask.Collect)loot.Cancel();
+        Task=task;age=0;CarryType=0;bagSlot=-1;depositItem=null;
     }
 }

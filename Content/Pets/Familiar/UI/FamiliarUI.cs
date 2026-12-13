@@ -108,6 +108,39 @@ internal sealed class FamiliarButton : UIElement
     public override void LeftClick(UIMouseEvent evt){base.LeftClick(evt);if(!enabled())return;action();SoundEngine.PlaySound(SoundID.MenuTick);}
     public override void Update(GameTime time){base.Update(time);if(IsMouseHovering)Main.LocalPlayer.mouseInterface=true;}
 }
+internal sealed class FamiliarNavTile : UIElement
+{
+    private readonly string title,hint;private readonly Action action;
+    public FamiliarNavTile(string title,string hint,Action action){this.title=title;this.hint=hint;this.action=action;}
+    protected override void DrawSelf(SpriteBatch sb)
+    {
+        var r=FamiliarUIArt.Bounds(this);
+        FamiliarUIArt.Panel(sb,r,IsMouseHovering?FamiliarUIArt.Lilac:new Color(246,224,205));
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get(title),new Rectangle(r.X+5,r.Y+2,r.Width-10,Math.Max(8,(int)(r.Height*.46f))),.86f);
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get(hint),new Rectangle(r.X+5,r.Y+(int)(r.Height*.55f),r.Width-10,Math.Max(6,(int)(r.Height*.35f))),.62f);
+    }
+    public override void LeftClick(UIMouseEvent evt){base.LeftClick(evt);action();SoundEngine.PlaySound(SoundID.MenuTick);}
+    public override void Update(GameTime time){base.Update(time);if(IsMouseHovering)Main.LocalPlayer.mouseInterface=true;}
+}
+internal sealed class FamiliarMirrorButton : UIElement
+{
+    private readonly Action action;
+    public FamiliarMirrorButton(Action action){this.action=action;}
+    protected override void DrawSelf(SpriteBatch sb)
+    {
+        var r=FamiliarUIArt.Bounds(this);FamiliarUIArt.Panel(sb,r,IsMouseHovering?FamiliarUIArt.Lilac:new Color(246,224,205));
+        float k=Math.Min(1,r.Height/42f);int x=r.X+(int)(8*k),y=r.Y+(int)(5*k);
+        Color frame=new(153,111,85),glass=new(185,211,211),shine=new(244,251,245);
+        void P(int a,int b,int w,int h,Color c)=>FamiliarUIArt.Rect(sb,new Rectangle(x+(int)(a*k),y+(int)(b*k),Math.Max(1,(int)(w*k)),Math.Max(1,(int)(h*k))),c);
+        P(7,0,12,2,frame);P(4,2,18,3,frame);P(2,5,22,17,frame);P(4,22,18,3,frame);P(7,25,12,2,frame);
+        P(6,5,14,17,glass);P(4,8,2,11,glass);P(20,8,2,11,glass);P(8,7,3,9,shine);P(11,7,3,3,shine);
+        P(11,27,4,5,frame);P(5,32,16,2,frame);
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get("SkinsTitle"),new Rectangle(r.X+(int)(40*k),r.Y+2,r.Width-(int)(47*k),Math.Max(8,(int)(19*k))),.88f);
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get("NavWardrobe"),new Rectangle(r.X+(int)(40*k),r.Y+(int)(24*k),r.Width-(int)(47*k),Math.Max(6,(int)(14*k))),.65f);
+    }
+    public override void LeftClick(UIMouseEvent evt){base.LeftClick(evt);action();SoundEngine.PlaySound(SoundID.MenuTick);}
+    public override void Update(GameTime time){base.Update(time);if(IsMouseHovering)Main.LocalPlayer.mouseInterface=true;}
+}
 internal sealed class FamiliarLabel : UIElement
 {
     private readonly Func<string> value;private readonly float scale;private readonly bool centered;
@@ -120,9 +153,9 @@ internal sealed class FamiliarLabel : UIElement
 }
 internal sealed class FamiliarSlot : UIElement
 {
-    private readonly int index;private readonly bool filter;
-    private Item[] Items=>filter?FamiliarUIArt.Data.Filters:FamiliarUIArt.Data.Bag;
-    public FamiliarSlot(int index,bool filter){this.index=index;this.filter=filter;}
+    private readonly int index;private readonly bool filter,supply;
+    private Item[] Items=>supply?FamiliarUIArt.Data.Work.Supplies:filter?FamiliarUIArt.Data.Filters:FamiliarUIArt.Data.Bag;
+    public FamiliarSlot(int index,bool filter,bool supply=false){this.index=index;this.filter=filter;this.supply=supply;}
     private bool Editable=>Main.netMode==NetmodeID.SinglePlayer && FamiliarUIArt.Data.ActivePet!=null && FamiliarUIArt.Data.JournalOpen && Main.LocalPlayer.chest==-1;
     protected override void DrawSelf(SpriteBatch sb)
     {
@@ -132,9 +165,9 @@ internal sealed class FamiliarSlot : UIElement
         {if(filter)FamiliarUIArt.Center(sb,"+",r,1f,FamiliarUIArt.Rose);return;}
         Main.instance.LoadItem(item.type);var tex=TextureAssets.Item[item.type].Value;
         var frame=Main.itemAnimations[item.type]?.GetFrame(tex)??tex.Bounds;
-        float scale=Math.Min(29f/frame.Width,29f/frame.Height);
+        float iconSize=Math.Min(29f,Math.Min(r.Width,r.Height)-6);float scale=Math.Min(iconSize/frame.Width,iconSize/frame.Height);
         sb.Draw(tex,r.Center.ToVector2(),frame,Color.White,0,new Vector2(frame.Width,frame.Height)/2,scale,SpriteEffects.None,0);
-        if(!filter&&item.stack>1)FamiliarUIArt.Text(sb,item.stack.ToString(),new Vector2(r.X+3,r.Bottom-16),.65f);
+        if(!filter&&item.stack>1)FamiliarUIArt.FitLeft(sb,item.stack.ToString(),new Rectangle(r.X+2,r.Bottom-14,r.Width-4,12),.65f);
         if(IsMouseHovering){Main.HoverItem=item.Clone();Main.hoverItemName=item.Name;}
     }
     public override void Update(GameTime time){base.Update(time);if(IsMouseHovering)Main.LocalPlayer.mouseInterface=true;}
@@ -154,6 +187,8 @@ internal sealed class FamiliarSlot : UIElement
         else
         {
             if(!mouse.IsAir && mouse.favorited)return;
+            if(supply && !FamiliarWork.Accept(index,mouse)){Main.NewText(FamiliarText.Get("WorkWrongSupply"),Color.Salmon);return;}
+            if(supply)FamiliarUIArt.Data.ActivePet?.CancelJob();
             if(mouse.IsAir || items[index].IsAir)
             {Main.mouseItem=items[index];items[index]=mouse;}
             else if(FamiliarInventory.Compatible(items[index],mouse))
@@ -169,6 +204,7 @@ internal sealed class FamiliarSlot : UIElement
         if(filter){Items[index]=new Item();SoundEngine.PlaySound(SoundID.MenuTick);return;}
         // Bag split-to-cursor. No vanilla chest/inventory context or hidden shift-click path.
         var item=Items[index];var mouse=Main.mouseItem;if(item.IsAir)return;
+        if(supply)FamiliarUIArt.Data.ActivePet?.CancelJob();
         if(mouse.IsAir)
         {
             Main.mouseItem=ItemLoader.TransferWithLimit(item,1);
@@ -193,8 +229,9 @@ internal sealed class FamiliarPortrait : UIElement
         if(!ModContent.HasAsset(path))path=FamiliarSkins.Munchkin.UI("helluvia01","SkinCard_Selected");
         var tex=ModContent.Request<Texture2D>(path).Value;
         sb.Draw(tex,r,Color.White);
-        FamiliarUIArt.Text(sb,FamiliarText.Get(skin.NameKey),new Vector2(r.X+104,r.Y+20),.55f);
-        FamiliarUIArt.Text(sb,FamiliarText.Get(select!=null?"SkinChange":"SkinActive"),new Vector2(r.X+104,r.Y+80),.60f);
+        int left=(int)(r.Width*.58f);
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get(skin.NameKey),new Rectangle(r.X+left,r.Y+(int)(r.Height*.16f),r.Width-left-3,(int)(r.Height*.2f)),.55f);
+        FamiliarUIArt.FitLeft(sb,FamiliarText.Get(select!=null?"SkinChange":"SkinActive"),new Rectangle(r.X+left,r.Y+(int)(r.Height*.65f),r.Width-left-3,(int)(r.Height*.2f)),.60f);
     }
 }
 // A dedicated drag handle: pressing item slots or buttons never moves the journal.
@@ -211,7 +248,7 @@ internal sealed class FamiliarDragHandle : UIElement
         if(IsMouseHovering)FamiliarUIArt.Rect(sb,r,new Color(246,224,205));
         // A small grip signals that the title is draggable, not a button.
         for(int y=0;y<3;y++)for(int x=0;x<2;x++)
-            FamiliarUIArt.Rect(sb,new Rectangle(r.X+3+x*4,r.Y+8+y*4,2,2),FamiliarUIArt.Rose);
+            FamiliarUIArt.Rect(sb,new Rectangle(r.X+3+x*4,r.Y+Math.Max(2,(r.Height-10)/2)+y*3,2,2),FamiliarUIArt.Rose);
         FamiliarUIArt.FitLeft(sb,title(),new Rectangle(r.X+16,r.Y,r.Width-17,r.Height),.96f);
     }
     public override void LeftMouseDown(UIMouseEvent evt){base.LeftMouseDown(evt);begin(evt.MousePosition);}
@@ -221,11 +258,12 @@ internal sealed class FamiliarDragHandle : UIElement
 internal sealed class JournalState : UIState
 {
     private const int W=382,H=408;
-    private enum Page { Companion, Settings, Analytics, Discoveries, Explore, OreRules, Sources, Bosses, TestDetails, Skins }
-    private int bossIndex,skinIndex,orePage,detailPage;
+    private enum Page { Companion, Settings, Analytics, Discoveries, Explore, OreRules, Sources, Bosses, TestDetails, Skins, Commands, FAQ, FAQTopic, Loot, Care, Presets, Work, Bag, Research, Help, Garden, Habits, Accessories }
+    private int bossIndex,skinIndex,orePage,detailPage,commandPage,faqIndex;
     private Page page,requested;
     private FamiliarPanel panel;
     private bool dragging;
+    private float layoutScale=1f;
     private Vector2 offset;
     public override void OnInitialize()
     {
@@ -239,7 +277,12 @@ internal sealed class JournalState : UIState
         // Apply the normalized position before children update. GetDimensions is
         // expressed in UI coordinates, as is the mouse position during UI update.
         var area=GetDimensions();var data=FamiliarUIArt.Data;
-        float maxX=Math.Max(0,area.Width-W-4),maxY=Math.Max(0,area.Height-H-4);
+        float fit=Math.Clamp(Math.Min((area.Width-8)/W,(area.Height-8)/H),.55f,1f);
+        if(Math.Abs(fit-layoutScale)>.005f)
+        {
+            layoutScale=fit;dragging=false;panel.Width.Set(W*fit,0);panel.Height.Set(H*fit,0);BuildPage();panel.Recalculate();
+        }
+        float maxX=Math.Max(0,area.Width-W*layoutScale-4),maxY=Math.Max(0,area.Height-H*layoutScale-4);
         if(dragging)
         {
             if(!Main.mouseLeft)dragging=false;
@@ -254,17 +297,25 @@ internal sealed class JournalState : UIState
         float x=2+data.JournalX*maxX,y=2+data.JournalY*maxY;
         if(Math.Abs(panel.Left.Pixels-x)>.1f || Math.Abs(panel.Top.Pixels-y)>.1f)
         {panel.Left.Set(x,0);panel.Top.Set(y,0);panel.Recalculate();}
+        if(data.HelpPageRequest!=0){requested=data.HelpPageRequest switch {1=>Page.Commands,3=>Page.Work,_=>Page.FAQ};data.HelpPageRequest=0;}
         if(page!=requested){page=requested;BuildPage();panel.Recalculate();}
         base.Update(time);
     }
     private void BuildPage()
     {
         panel.RemoveAllChildren();
-        Add(new FamiliarDragHandle(()=>FamiliarText.Get(page switch {Page.Companion=>"Journal",Page.Settings=>"SettingsTitle",Page.Analytics=>"AnalyticsTitle",Page.Discoveries=>"DiscoveriesTitle",Page.Explore=>"ExploreSettings",Page.OreRules=>"OreRulesTitle",Page.Sources=>"SourcesTitle",Page.Bosses=>"BossHistoryTitle",Page.TestDetails=>"TestDetailsTitle",_=>"SkinsTitle"}),
-            mouse=>{dragging=true;offset=mouse-panel.GetDimensions().Position();},()=>dragging=false),12,11,322,28);
+        Add(new FamiliarDragHandle(()=>FamiliarText.Get(page switch {Page.Companion=>"JournalHome",Page.Bag=>"BagTitle",Page.Research=>"ResearchTitle",Page.Help=>"HelpTitle",Page.Garden=>"GardenTitle",Page.Habits=>"HabitsTitle",Page.Accessories=>"AccessoriesTitle",Page.Commands=>"CommandsTitle",Page.FAQ=>"FAQTitle",Page.FAQTopic=>"FAQTitle",Page.Loot=>"LootTitle",Page.Care=>"CareTitle",Page.Presets=>"PresetsTitle",Page.Work=>"WorkTitle",Page.Settings=>"SettingsTitle",Page.Analytics=>"AnalyticsTitle",Page.Discoveries=>"DiscoveriesTitle",Page.Explore=>"ExploreSettings",Page.OreRules=>"OreRulesTitle",Page.Sources=>"SourcesTitle",Page.Bosses=>"BossHistoryTitle",Page.TestDetails=>"TestDetailsTitle",_=>"SkinsTitle"})+(page==Page.Companion?" · v0.9.5":""),
+            mouse=>{dragging=true;offset=mouse-panel.GetDimensions().Position();},()=>dragging=false),12,11,281,28);
+        Add(new FamiliarButton(()=>FamiliarText.Get("NavHome"),()=>requested=Page.Companion),298,11,38,26);
         Button("Close",()=>FamiliarUIArt.Data.JournalOpen=false,342,11,28,26);
         switch(page)
         {
+            case Page.Bag:BuildBag();break;
+            case Page.Research:BuildResearch();break;
+            case Page.Help:BuildHelp();break;
+            case Page.Garden:BuildGarden();break;
+            case Page.Habits:BuildHabits();break;
+            case Page.Accessories:BuildAccessories();break;
             case Page.Settings:BuildSettings();break;
             case Page.Analytics:BuildAnalytics();break;
             case Page.Discoveries:BuildDiscoveries();break;
@@ -274,50 +325,91 @@ internal sealed class JournalState : UIState
             case Page.Bosses:BuildBosses();break;
             case Page.TestDetails:BuildTestDetails();break;
             case Page.Skins:BuildSkins();break;
+            case Page.Commands:BuildCommands();break;
+            case Page.FAQ:BuildFAQ();break;
+            case Page.FAQTopic:BuildFAQTopic();break;
+            case Page.Loot:BuildLoot();break;
+            case Page.Care:BuildCare();break;
+            case Page.Presets:BuildPresets();break;
+            case Page.Work:BuildWork();break;
             default:BuildCompanion();break;
         }
     }
     private void BuildCompanion()
     {
-        Add(new FamiliarPortrait(()=>{skinIndex=FamiliarSkins.Index(FamiliarSkins.Resolve(FamiliarUIArt.Data.SkinId));requested=Page.Skins;}),14,44,180,116);
-        Label(()=>FamiliarText.Get("Bond",FamiliarUIArt.Data.Bond),204,45,164,22,.75f);
-        Label(()=>FamiliarText.Get("Dps",(int)FamiliarUIArt.Data.Combat.Dps),204,68,164,22,.75f);
-        Label(()=>FamiliarText.Get("Peak",(int)FamiliarUIArt.Data.Combat.Peak),204,90,164,22,.75f);
-        Button("ResetDps",()=>FamiliarUIArt.Data.ResetCombat(),204,114,164,25);
-        Add(new FamiliarButton(()=>FamiliarText.Get(FamiliarUIArt.Data.FedTicks>32400?"Fed":"Feed"),()=>FamiliarUIArt.Data.Feed(),()=>FamiliarUIArt.Data.CanFeed),204,144,164,26);
-        Label(()=>FamiliarText.Get("Bag")+" · "+FamiliarUIArt.Data.ModeLabel,14,176,354,18);
-        for(int i=0;i<FamiliarSettings.BagSize;i++)Add(new FamiliarSlot(i,false),14+(i%8)*44,196+(i/8)*42,40,40);
-        Label(()=>FamiliarText.Get("Filters"),14,286,354,18);
-        for(int i=0;i<FamiliarSettings.FilterSize;i++)Add(new FamiliarSlot(i,true),14+i*44,306,40,40);
-        Label(()=>FamiliarText.Get(Main.netMode==NetmodeID.SinglePlayer?"FilterHint":"Multiplayer"),14,350,354,18,.65f);
-        Button("SettingsTitle",()=>requested=Page.Settings,14,372,113,25);
-        Button("AnalyticsTitle",()=>requested=Page.Analytics,133,372,113,25);
-        Button("DiscoveriesTitle",()=>requested=Page.Discoveries,252,372,116,25);
+        Add(new FamiliarPortrait(),14,44,180,116);
+        Label(()=>FamiliarText.Get("PetName",FamiliarUIArt.Data.Care.DisplayName),204,45,164,23,.88f);
+        Label(()=>FamiliarText.Get("CareMood",FamiliarUIArt.Data.Care.Mood(FamiliarUIArt.Data)),204,70,164,20,.75f);
+        Label(()=>FamiliarText.Get("Bond",FamiliarUIArt.Data.Bond),204,93,164,20,.75f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("Feed"),()=>FamiliarUIArt.Data.Feed(),()=>FamiliarUIArt.Data.CanFeed),204,119,164,28);
+        Label(()=>FamiliarUIArt.Data.ModeLabel,14,165,354,24,.84f);
+        Add(new FamiliarMirrorButton(()=>{skinIndex=FamiliarSkins.Index(FamiliarSkins.Resolve(FamiliarUIArt.Data.SkinId));requested=Page.Skins;}),14,195,174,42);
+        Tile("CareTitle","NavCare",Page.Care,194,195);
+        Tile("BagTitle","NavBag",Page.Bag,14,243);
+        Tile("ResearchTitle","NavResearch",Page.Research,194,243);
+        Tile("AnalyticsTitle","NavCombat",Page.Analytics,14,291);
+        Tile("WorkTitleShort","NavWork",Page.Work,194,291);
+        Button("SettingsTitle",()=>requested=Page.Settings,14,345,174,33);
+        Button("HelpTitle",()=>requested=Page.Help,194,345,174,33);
     }
+    private void Tile(string title,string hint,Page target,int x,int y)
+    {Add(new FamiliarNavTile(title,hint,()=>requested=target),x,y,174,42);}
+    private void BuildBag()
+    {
+        var data=FamiliarUIArt.Data;
+        Label(()=>FamiliarText.Get("Bag"),14,48,354,22,.86f);
+        for(int i=0;i<FamiliarSettings.BagSize;i++)Add(new FamiliarSlot(i,false),14+(i%8)*44,76+(i/8)*42,40,40);
+        Label(()=>FamiliarText.Get("Filters"),14,169,354,22,.86f);
+        for(int i=0;i<FamiliarSettings.FilterSize;i++)Add(new FamiliarSlot(i,true),14+i*44,197,40,40);
+        Add(new FamiliarLongText(()=>FamiliarText.Get(Main.netMode==NetmodeID.SinglePlayer?"FilterHint":"Multiplayer"),.77f),14,244,354,31);
+        Func<bool> sp=()=>Main.netMode==NetmodeID.SinglePlayer;
+        Toggle("AutoCollect",()=>data.AutoCollect,v=>data.AutoCollect=v,14,281,174,sp);
+        Toggle("AutoDeposit",()=>data.AutoDeposit,v=>{data.AutoDeposit=v;data.ActivePet?.CancelJob();},194,281,174,sp);
+        Button("LootTitle",()=>requested=Page.Loot,14,320,354,32);
+        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+    }
+    private void BuildResearch()
+    {
+        var data=FamiliarUIArt.Data;
+        Label(()=>data.ModeLabel,14,48,354,26,.88f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("LanternMode")+": "+FamiliarText.Get(data.LightMode?"On":"Off"),data.ToggleLantern),14,82,174,32);
+        Add(new FamiliarButton(()=>FamiliarText.Get("StayMode")+": "+FamiliarText.Get(data.StayMode?"On":"Off"),data.ToggleStay),194,82,174,32);
+        Button("Recall",()=>data.SetMode(FamiliarTask.Follow),14,121,354,30);
+        Tile("DiscoveriesTitle","NavFinds",Page.Discoveries,14,165);
+        Tile("ExploreSettings","NavLight",Page.Explore,194,165);
+        Tile("OreRulesTitle","NavOre",Page.OreRules,14,213);
+        Toggle("SearchOre",()=>data.SearchOre,v=>data.SearchOre=v,194,213,174);
+        Toggle("SearchChests",()=>data.SearchChests,v=>data.SearchChests=v,194,245,174);
+        Toggle("Markers",()=>data.ShowMarkers,v=>data.ShowMarkers=v,14,279,174);
+        Stepper("Brightness",()=>data.LanternBrightness,v=>data.LanternBrightness=v,315);
+        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+    }
+    private void BuildHelp()
+    {
+        Tile("FAQTitle","NavFaq",Page.FAQ,14,54);
+        Tile("CommandsTitle","NavCommands",Page.Commands,194,54);
+        Add(new FamiliarLongText(()=>FamiliarPlayer.KeySummary(),.88f),14,116,354,68);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("NavHelpText"),.85f),14,196,354,126);
+        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+    }
+
     private void BuildSettings()
     {
         var data=FamiliarUIArt.Data;
-        Button("ExploreSettings",()=>requested=Page.Explore,14,44,354,22);
-        Func<bool> sp=()=>Main.netMode==NetmodeID.SinglePlayer;
-        Toggle("AutoCollect",()=>data.AutoCollect,v=>data.AutoCollect=v,14,70,174,sp);
-        Toggle("AutoDeposit",()=>data.AutoDeposit,v=>data.AutoDeposit=v,194,70,174,sp);
-        Toggle("SearchOre",()=>data.SearchOre,v=>data.SearchOre=v,14,100,174);
-        Toggle("SearchChests",()=>data.SearchChests,v=>data.SearchChests=v,194,100,174);
-        Toggle("Markers",()=>data.ShowMarkers,v=>data.ShowMarkers=v,14,130,174);
-        Toggle("Celebrations",()=>data.Celebrations,v=>data.Celebrations=v,194,130,174);
-        Toggle("Quiet",()=>data.Quiet,v=>data.Quiet=v,14,160,174);
-        Toggle("Meme",()=>data.MemeEnabled,v=>data.MemeEnabled=v,194,160,174);
-        Toggle("CombatDialogue",()=>data.CombatDialogue,v=>data.CombatDialogue=v,14,190,174);
-        Toggle("AmbientDialogue",()=>data.AmbientDialogue,v=>data.AmbientDialogue=v,194,190,174);
-        Stepper("TalkFrequency",()=>data.TalkFrequency,v=>data.TalkFrequency=v,227);
-        Stepper("Brightness",()=>data.LanternBrightness,v=>data.LanternBrightness=v,259);
-        Label(()=>FamiliarPlayer.KeySummary(),14,292,354,18,.72f);
-        Add(new FamiliarButton(()=>FamiliarText.Get("LanternMode")+": "+FamiliarText.Get(data.LightMode?"On":"Off"),data.ToggleLantern),14,315,113,26);
-        Add(new FamiliarButton(()=>FamiliarText.Get("StayMode")+": "+FamiliarText.Get(data.StayMode?"On":"Off"),data.ToggleStay),133,315,113,26);
-        Button("Recall",()=>data.SetMode(FamiliarTask.Follow),252,315,116,26);
-        Label(()=>FamiliarText.Get(FamiliarPlayer.KeyConflict()?"KeyConflict":Main.netMode==NetmodeID.SinglePlayer?"SettingsSaved":"SettingsSP"),14,350,354,18,.65f);
+        Label(()=>FamiliarText.Get("NavBehavior"),14,46,354,23,.9f);
+        Toggle("Quiet",()=>data.Quiet,v=>data.Quiet=v,14,79,174);
+        Toggle("Meme",()=>data.MemeEnabled,v=>data.MemeEnabled=v,194,79,174);
+        Toggle("CombatDialogue",()=>data.CombatDialogue,v=>data.CombatDialogue=v,14,113,174);
+        Toggle("AmbientDialogue",()=>data.AmbientDialogue,v=>data.AmbientDialogue=v,194,113,174);
+        Toggle("Celebrations",()=>data.Celebrations,v=>data.Celebrations=v,14,147,354);
+        Stepper("TalkFrequency",()=>data.TalkFrequency,v=>data.TalkFrequency=v,183);
+        Stepper("Autonomy",()=>data.Care.Autonomy,v=>{data.Care.Autonomy=v;data.ActivePet?.CancelJob();},215);
+        Button("PresetsTitle",()=>requested=Page.Presets,14,254,354,30);
+        Button("ResetJournalPosition",()=>{data.JournalX=.5f;data.JournalY=.5f;},14,292,354,28);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("NavSettingsText"),.77f),14,325,354,35);
         Button("Back",()=>requested=Page.Companion,14,372,354,25);
     }
+
     private void BuildDiscoveries()
     {
         var discoveries=FamiliarUIArt.Data.Discoveries;
@@ -335,7 +427,7 @@ internal sealed class JournalState : UIState
         }
         Button("ClearDiscoveries",discoveries.Clear,14,338,174,26);
         Button("OreRulesTitle",()=>requested=Page.OreRules,194,338,174,26);
-        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+        Button("Back",()=>requested=Page.Research,14,372,354,25);
     }
     private void Stepper(string key,Func<int> get,Action<int> set,int y)
     {
@@ -347,7 +439,7 @@ internal sealed class JournalState : UIState
     private void BuildAnalytics()
     {
         var tests=FamiliarUIArt.Data.Tests;
-        Label(()=>FamiliarText.Get("TestStatus",tests.Active?tests.Remaining:0),14,46,354,23);
+        Label(()=>FamiliarText.Get("Dps",(int)FamiliarUIArt.Data.Combat.Dps)+" · "+FamiliarText.Get("Peak",(int)FamiliarUIArt.Data.Combat.Peak)+" · "+FamiliarText.Get("TestStatus",tests.Active?tests.Remaining:0),14,46,354,23,.76f);
         foreach(int duration in new[]{10,30,60})
         {
             int x=14+(duration==10?0:duration==30?1:2)*118;
@@ -428,7 +520,7 @@ internal sealed class JournalState : UIState
         Toggle("DangerWarnings",()=>data.DangerWarnings,v=>data.DangerWarnings=v,194,205,174);
         Button("OreRulesTitle",()=>requested=Page.OreRules,14,243,354,28);
         Add(new FamiliarLongText(()=>FamiliarText.Get("OreRulesHint"),.78f),14,280,354,54);
-        Button("Back",()=>requested=Page.Settings,14,372,354,25);
+        Button("Back",()=>requested=Page.Research,14,372,354,25);
     }
     private void BuildOreRules()
     {
@@ -451,15 +543,177 @@ internal sealed class JournalState : UIState
     {
         var data=FamiliarUIArt.Data;
         FamiliarSkin Current()=>FamiliarSkins.At(skinIndex);
-        Add(new FamiliarSkinPreview(Current),14,46,354,211);
-        Label(()=>FamiliarText.Get(Current().NameKey),14,260,354,23,1f);
-        Add(new FamiliarButton(()=>"←",()=>skinIndex=Math.Max(0,skinIndex-1),()=>skinIndex>0),14,290,60,26);
-        Label(()=>FamiliarText.Get("SkinPage",skinIndex+1,FamiliarSkins.Ordered.Length),80,290,222,26);
-        Add(new FamiliarButton(()=>"→",()=>skinIndex=Math.Min(FamiliarSkins.Ordered.Length-1,skinIndex+1),()=>skinIndex+1<FamiliarSkins.Ordered.Length),308,290,60,26);
-        Add(new FamiliarButton(()=>FamiliarText.Get(data.SkinId==Current().Id?"SkinActive":"SkinEquip"),()=>data.SelectSkin(Current().Id),()=>data.SkinId!=Current().Id),14,325,354,28);
+        Add(new FamiliarSkinPreview(Current),14,46,354,174);
+        Label(()=>FamiliarText.Get(Current().NameKey),14,223,354,23,1f);
+        Add(new FamiliarButton(()=>"←",()=>skinIndex=Math.Max(0,skinIndex-1),()=>skinIndex>0),14,251,60,26);
+        Label(()=>FamiliarText.Get("SkinPage",skinIndex+1,FamiliarSkins.Ordered.Length),80,251,222,26);
+        Add(new FamiliarButton(()=>"→",()=>skinIndex=Math.Min(FamiliarSkins.Ordered.Length-1,skinIndex+1),()=>skinIndex+1<FamiliarSkins.Ordered.Length),308,251,60,26);
+        Add(new FamiliarButton(()=>FamiliarText.Get(data.SkinId==Current().Id?"SkinActive":"SkinEquip"),()=>data.SelectSkin(Current().Id),()=>data.SkinId!=Current().Id),14,285,354,28);
+        Button("AccessoriesTitle",()=>requested=Page.Accessories,14,322,354,32);
         Button("Back",()=>requested=Page.Companion,14,372,354,25);
     }
-    private void Add(UIElement e,int x,int y,int w,int h){e.Left.Set(x,0);e.Top.Set(y,0);e.Width.Set(w,0);e.Height.Set(h,0);panel.Append(e);}
+    private void BuildCommands()
+    {
+        const int rows=4;
+        int pages=(FamiliarHelp.Commands.Length+rows-1)/rows;
+        commandPage=Math.Clamp(commandPage,0,pages-1);
+        Label(()=>FamiliarText.Get("CommandPage",commandPage+1,pages),14,42,354,18,.78f);
+        for(int i=0;i<rows;i++)
+        {
+            int row=i;int Index()=>commandPage*rows+row;
+            Add(new FamiliarLongText(()=>Index()<FamiliarHelp.Commands.Length?FamiliarHelp.Commands[Index()].Syntax:"",.82f),14,63+i*69,354,29);
+            Add(new FamiliarLongText(()=>Index()<FamiliarHelp.Commands.Length?FamiliarText.Get("Cmd_"+FamiliarHelp.Commands[Index()].Key):"",.74f),14,93+i*69,354,36);
+        }
+        Add(new FamiliarButton(()=>"←",()=>commandPage--,()=>commandPage>0),14,351,60,24);
+        Button("FAQTitle",()=>requested=Page.FAQ,80,351,222,24);
+        Add(new FamiliarButton(()=>"→",()=>commandPage++,()=>commandPage+1<pages),308,351,60,24);
+        Button("Back",()=>requested=Page.Help,14,378,354,19);
+    }
+    private void BuildFAQ()
+    {
+        Label(()=>FamiliarText.Get("FAQChoose"),14,45,354,25,.86f);
+        for(int i=0;i<FamiliarHelp.Topics.Length;i++)
+        {
+            int index=i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("FAQ_"+FamiliarHelp.Topics[index]),()=>{faqIndex=index;requested=Page.FAQTopic;}),14+(i%2)*180,79+(i/2)*43,174,36);
+        }
+        Button("CommandsTitle",()=>requested=Page.Commands,14,350,354,23);
+        Button("Back",()=>requested=Page.Help,14,378,354,19);
+    }
+    private void BuildFAQTopic()
+    {
+        Label(()=>FamiliarText.Get("FAQ_"+FamiliarHelp.Topics[faqIndex]),14,47,354,30,.96f);
+        var text=new FamiliarPagedText(()=>FamiliarText.Get("FAQText_"+FamiliarHelp.Topics[faqIndex]),.86f);
+        Add(text,14,86,354,219);
+        Add(new FamiliarButton(()=>"←",()=>text.ChangePage(-1),()=>text.PageIndex>0),14,310,52,25);
+        Add(new FamiliarLabel(()=>FamiliarText.Get("CommandPage",text.PageIndex+1,text.PageCount),.78f,true),72,310,238,25);
+        Add(new FamiliarButton(()=>"→",()=>text.ChangePage(1),()=>text.PageIndex+1<text.PageCount),316,310,52,25);
+        Add(new FamiliarButton(()=>FamiliarText.Get("PreviousTopic"),()=>{faqIndex--;text.Reset();},()=>faqIndex>0),14,341,174,25);
+        Add(new FamiliarButton(()=>FamiliarText.Get("NextTopic"),()=>{faqIndex++;text.Reset();},()=>faqIndex+1<FamiliarHelp.Topics.Length),194,341,174,25);
+        Button("FAQTitle",()=>requested=Page.FAQ,14,372,354,25);
+    }
+    private void BuildLoot()
+    {
+        var data=FamiliarUIArt.Data;var care=data.Care;
+        Func<bool> sp=()=>Main.netMode==NetmodeID.SinglePlayer;
+        Label(()=>FamiliarText.Get("LootModeTitle"),14,45,354,24);
+        for(int i=0;i<6;i++)
+        {
+            var mode=(FamiliarLootMode)i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("Loot"+mode)+(care.LootMode==mode?" ✓":""),()=>{care.LootMode=mode;data.ActivePet?.CancelJob();},sp),14+(i%2)*180,76+(i/2)*34,174,29);
+        }
+        Toggle("DeliverToPlayer",()=>care.DeliverToPlayer,v=>care.DeliverToPlayer=v,14,183,354,sp);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("LootHint"),.79f),14,219,354,67);
+        Label(()=>FamiliarText.Get("Cargo",care.Cargo.IsAir?"—":care.Cargo.Name+" ×"+care.Cargo.stack),14,294,354,26,.84f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("ClaimCargo"),()=>{if(care.Cargo.IsAir||!Main.mouseItem.IsAir)return;Main.mouseItem=care.Cargo;care.Cargo=new Item();data.ActivePet?.CancelJob();Recipe.FindRecipes();},()=>sp()&&data.ActivePet!=null&&!care.Cargo.IsAir&&Main.mouseItem.IsAir&&data.JournalOpen),14,326,354,29);
+        Button("Back",()=>requested=Page.Bag,14,372,354,25);
+    }
+    private void BuildCare()
+    {
+        var data=FamiliarUIArt.Data;var care=data.Care;
+        Label(()=>FamiliarText.Get("PetName",care.DisplayName),14,45,354,24,.92f);
+        Label(()=>FamiliarText.Get("CareMood",care.Mood(data)),14,74,354,24);
+        Label(()=>FamiliarText.Get("Bond",data.Bond)+" · "+FamiliarText.Get("CareSatiety",(int)Math.Ceiling(data.FedTicks/360f)),14,101,354,22);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("NameHint"),.78f),14,128,354,31);
+        Label(()=>FamiliarText.Get("TemperamentTitle"),14,164,354,20);
+        for(int i=0;i<3;i++)
+        {
+            var kind=(FamiliarTemperament)i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("Temperament"+kind)+(care.Temperament==kind?" ✓":""),()=>care.Temperament=kind),14+i*118,190,112,26);
+        }
+        Label(()=>FamiliarText.Get("NavCareHint"),14,223,354,26,.72f);
+        Label(()=>FamiliarText.Get("FavoriteFood",care.Favorite.IsAir?FamiliarText.Get("DefaultFavorite"):care.Favorite.Name),14,257,354,20);
+        Add(new FamiliarButton(()=>FamiliarText.Get("SetFavorite"),()=>care.SetFavorite(Main.mouseItem),()=>Main.netMode==NetmodeID.SinglePlayer&&FamiliarCare.IsFood(Main.mouseItem)),14,283,174,27);
+        Button("ResetFavorite",()=>care.Favorite=new Item(),194,283,174,27);
+        Add(new FamiliarButton(()=>FamiliarText.Get("Feed"),data.Feed,()=>data.CanFeed),14,319,174,27);
+        Button("HabitsTitle",()=>requested=Page.Habits,194,319,174,27);
+        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+    }
+    private void BuildHabits()
+    {
+        var data=FamiliarUIArt.Data;
+        Toggle("HabitsEnabled",()=>data.Care.Habits,v=>{data.Care.Habits=v;data.ActivePet?.CancelJob();},14,47,354);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("HabitsHint"),.82f),14,83,354,86);
+        Label(()=>FamiliarText.Get("RestTitle"),14,179,354,24,.94f);
+        Label(()=>FamiliarText.Get(data.Habits.RestPoint.HasValue?"RestMarked":"RestNone"),14,210,354,24);
+        Button("RestSet",()=>{Main.NewText(FamiliarText.Get(data.Habits.Mark(data)?"RestMarked":"RestInvalid"),Color.Wheat);},14,242,174,30);
+        Button("RestClear",()=>{data.Habits.Clear();data.ActivePet?.CancelJob();},194,242,174,30);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("RestHint"),.8f),14,282,354,78);
+        Button("Back",()=>requested=Page.Care,14,372,354,25);
+    }
+    private void BuildAccessories()
+    {
+        var data=FamiliarUIArt.Data;var care=data.Care;
+        Add(new FamiliarAccessoryPreview(),14,44,354,154);
+        Label(()=>FamiliarText.Get("AccessoryTitle"),14,200,354,22,.95f);
+        for(int i=0;i<4;i++)
+        {
+            var kind=(FamiliarAccessory)i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("Accessory"+kind)+(care.Accessory==kind?" ✓":""),()=>care.Accessory=kind),14+(i%2)*180,225+(i/2)*31,174,27);
+        }
+        Label(()=>FamiliarText.Get("LanternTintTitle"),14,290,354,21);
+        for(int i=0;i<3;i++)
+        {
+            var tint=(FamiliarLanternTint)i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("LanternTint"+tint)+(care.LanternTint==tint?" ✓":""),()=>care.LanternTint=tint),14+i*118,315,112,28);
+        }
+        Button("Back",()=>requested=Page.Skins,14,372,354,25);
+    }
+    private void BuildPresets()
+    {
+        var data=FamiliarUIArt.Data;
+        for(int i=0;i<4;i++)
+        {
+            var preset=(FamiliarPreset)i;
+            Add(new FamiliarButton(()=>FamiliarText.Get("Preset"+preset),()=>{data.Care.Apply(data,preset);Main.NewText(FamiliarText.Get("PresetApplied",FamiliarText.Get("Preset"+preset)),Color.Wheat);}),14,45+i*60,354,26);
+            Add(new FamiliarLongText(()=>FamiliarText.Get("PresetHint"+preset),.76f),14,74+i*60,354,28);
+        }
+        Add(new FamiliarLongText(()=>FamiliarText.Get("PresetsHint"),.76f),14,290,354,56);
+        Button("Back",()=>requested=Page.Settings,14,372,354,25);
+    }
+    private void Add(UIElement e,int x,int y,int w,int h){e.Left.Set(x*layoutScale,0);e.Top.Set(y*layoutScale,0);e.Width.Set(w*layoutScale,0);e.Height.Set(h*layoutScale,0);panel.Append(e);}
+    private void BuildWork()
+    {
+        var data=FamiliarUIArt.Data;var work=data.Work;
+        Func<bool> sp=()=>Main.netMode==NetmodeID.SinglePlayer;
+        Func<int,bool> usable=i=>sp()&&data.ActivePet!=null&&!work.Supplies[i].IsAir&&Main.mouseItem.IsAir;
+        Label(()=>FamiliarText.Get(sp()?"WorkSupplies":"Multiplayer"),14,44,354,21,.78f);
+        Add(new FamiliarSlot(FamiliarWork.TorchSlot,false,true),14,73,40,40);
+        Label(()=>FamiliarText.Get("WorkTorchSlot"),62,72,148,19,.78f);
+        Label(()=>FamiliarText.Get("WorkTorchHint"),62,94,148,18,.64f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("WorkPlaceTorch"),()=>work.Arm(data,FamiliarWorkKind.Torch),()=>usable(0)),216,79,152,29);
+        Add(new FamiliarSlot(FamiliarWork.SeedSlot,false,true),14,130,40,40);
+        Label(()=>FamiliarText.Get("WorkSeedSlot"),62,129,148,19,.78f);
+        Label(()=>FamiliarText.Get("WorkSeedHint"),62,151,148,18,.64f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("WorkPlant"),()=>work.Arm(data,FamiliarWorkKind.Plant),()=>usable(1)),216,136,152,29);
+        Add(new FamiliarSlot(FamiliarWork.BuildingSlot,false,true),14,187,40,40);
+        Label(()=>FamiliarText.Get("WorkBuildingSlot"),62,186,148,19,.78f);
+        Label(()=>FamiliarText.Get("WorkBuildingHint"),62,208,148,18,.64f);
+        Add(new FamiliarButton(()=>FamiliarText.Get("WorkDeliver"),()=>work.RequestDelivery(data),()=>usable(2)),216,193,152,29);
+        Toggle("WorkAutoTorch",()=>work.AutoTorch,v=>{work.AutoTorch=v;if(!v)data.ActivePet?.CancelJob();},14,240,354,sp);
+        Button("GardenTitle",()=>requested=Page.Garden,14,275,354,28);
+        Label(()=>FamiliarText.Get("WorkGuideShort"),14,307,354,28,.76f);
+        Button("WorkCancel",()=>data.SetMode(FamiliarTask.Follow),14,341,174,25);
+        Button("FAQTitle",()=>{faqIndex=Array.IndexOf(FamiliarHelp.Topics,"Work");requested=Page.FAQTopic;},194,341,174,25);
+        Button("Back",()=>requested=Page.Companion,14,372,354,25);
+    }
+    private void BuildGarden()
+    {
+        var data=FamiliarUIArt.Data;var work=data.Work;
+        Func<bool> sp=()=>Main.netMode==NetmodeID.SinglePlayer;
+        Label(()=>FamiliarText.Get("GardenSection"),14,45,354,24,.9f);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("GardenHint"),.77f),14,73,354,62);
+        Add(new FamiliarButton(()=>FamiliarText.Get("GardenMark"),()=>work.Arm(data,FamiliarWorkKind.Garden),sp),14,140,174,28);
+        Add(new FamiliarButton(()=>FamiliarText.Get("GardenClear"),work.ClearGarden,()=>sp()&&work.GardenAnchor.HasValue),194,140,174,28);
+        Toggle("GardenAuto",()=>work.AutoGarden,v=>{work.AutoGarden=v;if(!v)data.ActivePet?.CancelJob();},14,174,354,()=>sp()&&work.GardenAnchor.HasValue);
+        Label(()=>work.GardenAnchor is {} a?FamiliarText.Get("GardenCoordinates",a.X,a.Y):FamiliarText.Get("GardenNoAnchor"),14,203,354,20,.75f);
+        Label(()=>FamiliarText.Get("FetchSection"),14,229,354,23,.9f);
+        Add(new FamiliarLongText(()=>FamiliarText.Get("FetchHint"),.76f),14,255,354,47);
+        Add(new FamiliarButton(()=>FamiliarText.Get("FetchSet"),()=>{if(!work.SetFetchSample(Main.mouseItem))Main.NewText(FamiliarText.Get("WorkWrongSupply"),Color.Salmon);},sp),14,306,174,26);
+        Add(new FamiliarButton(()=>FamiliarText.Get("FetchStart"),()=>work.RequestFetch(data),()=>sp()&&!work.FetchSample.IsAir&&Main.mouseItem.IsAir),194,306,174,26);
+        Label(()=>FamiliarText.Get("FetchSample",work.FetchSample.IsAir?"—":work.FetchSample.Name),14,338,354,23,.78f);
+        Button("Back",()=>requested=Page.Work,14,372,354,25);
+    }
     private void Label(Func<string> text,int x,int y,int w,int h,float scale=.8f)=>Add(new FamiliarLabel(text,scale),x,y,w,h);
     private void Button(string key,Action action,int x,int y,int w,int h)=>Add(new FamiliarButton(()=>FamiliarText.Get(key),action),x,y,w,h);
     private void Toggle(string key,Func<bool> get,Action<bool> set,int x,int y,int w,Func<bool> enabled=null)=>
@@ -485,6 +739,44 @@ internal sealed class FamiliarLongText : UIElement
         if(IsMouseHovering && lines.Count>limit)Main.hoverItemName=content;
     }
 }
+// A help topic may be longer than the journal. Keep the font readable and
+// let the user turn pages instead of silently cutting off the last lines.
+internal sealed class FamiliarPagedText : UIElement
+{
+    private readonly Func<string> value;private readonly float scale;
+    private readonly List<string> lines=new();private string previous;
+    private int width,height,rows=1,index;private float lineHeight;
+    public FamiliarPagedText(Func<string> value,float scale){this.value=value;this.scale=scale;IgnoresMouseInteraction=true;}
+    public void Reset(){previous=null;index=0;}
+    private void Refresh()
+    {
+        var bounds=FamiliarUIArt.Bounds(this);string content=value()??"";
+        if(content==previous&&width==bounds.Width&&height==bounds.Height)return;
+        previous=content;width=bounds.Width;height=bounds.Height;lines.Clear();
+        var font=FontAssets.MouseText.Value;lineHeight=Math.Max(1,font.MeasureString("Ag").Y*scale+3);
+        rows=Math.Max(1,(int)(height/lineHeight));
+        foreach(string paragraph in content.Replace("\r","").Split('\n'))
+        {
+            string line="";
+            foreach(string word in paragraph.Split(' ',StringSplitOptions.RemoveEmptyEntries))
+            {
+                string next=line.Length==0?word:line+" "+word;
+                if(line.Length>0&&font.MeasureString(next).X*scale>width-4){lines.Add(line);line=word;}else line=next;
+            }
+            lines.Add(line);
+        }
+        index=Math.Clamp(index,0,Math.Max(0,(lines.Count-1)/rows));
+    }
+    public int PageIndex {get{Refresh();return index;}}
+    public int PageCount {get{Refresh();return Math.Max(1,(lines.Count+rows-1)/rows);}}
+    public void ChangePage(int delta){index=Math.Clamp(PageIndex+delta,0,PageCount-1);}
+    protected override void DrawSelf(SpriteBatch sb)
+    {
+        Refresh();var r=FamiliarUIArt.Bounds(this);
+        for(int i=0;i<rows&&index*rows+i<lines.Count;i++)
+            FamiliarUIArt.FitLeft(sb,lines[index*rows+i],new Rectangle(r.X,r.Y+(int)(i*lineHeight),r.Width,(int)lineHeight),scale);
+    }
+}
 internal sealed class FamiliarSkinPreview : UIElement
 {
     private readonly Func<FamiliarSkin> get;
@@ -499,6 +791,23 @@ internal sealed class FamiliarSkinPreview : UIElement
         var frame=portrait?tex.Bounds:clip.Frame(0);
         float scale=Math.Min((r.Width-20f)/frame.Width,(r.Height-20f)/frame.Height);
         sb.Draw(tex,r.Center.ToVector2(),frame,Color.White,0,new Vector2(frame.Width,frame.Height)/2,scale,SpriteEffects.None,0);
+    }
+}
+internal sealed class FamiliarAccessoryPreview : UIElement
+{
+    protected override void DrawSelf(SpriteBatch sb)
+    {
+        var r=FamiliarUIArt.Bounds(this);FamiliarUIArt.Panel(sb,r,new Color(246,224,205));
+        var data=FamiliarUIArt.Data;var skin=FamiliarSkins.Resolve(data.SkinId);
+        var clip=skin.Profile.Clips[global::helluvia01.Content.Pets.Core.Pose.Idle];
+        var tex=ModContent.Request<Texture2D>(skin.Profile.Path("helluvia01",global::helluvia01.Content.Pets.Core.Pose.Idle)).Value;
+        var frame=clip.Frame(0);float scale=Math.Min((r.Width-20f)/frame.Width,(r.Height-12f)/frame.Height);
+        var origin=new Vector2(frame.Width,frame.Height)/2;var at=r.Center.ToVector2();
+        sb.Draw(tex,at,frame,Color.White,0,origin,scale,SpriteEffects.None,0);
+        var overlay=FamiliarCosmetics.Overlay(skin,clip.Name,data.Care.Accessory);
+        if(overlay!=null)sb.Draw(overlay,at,frame,Color.White,0,origin,scale,SpriteEffects.None,0);
+        var lantern=ModContent.Request<Texture2D>(skin.Prop("helluvia01","Lantern")).Value;
+        sb.Draw(lantern,new Vector2(r.Right-r.Width*.12f,r.Center.Y),null,FamiliarCosmetics.LanternSprite(data.Care.LanternTint),0,new Vector2(lantern.Width,lantern.Height)/2,Math.Min(1.8f,r.Height*.3f/Math.Max(lantern.Width,lantern.Height)),SpriteEffects.None,0);
     }
 }
 internal sealed class ChestState : UIState

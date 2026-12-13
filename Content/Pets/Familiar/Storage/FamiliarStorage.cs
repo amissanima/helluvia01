@@ -51,7 +51,7 @@ internal static class FamiliarStorage
             int rank=0;
             foreach(var entry in Main.chest[id].item)
             {
-                if(entry.IsAir) continue;
+                if(entry==null || entry.IsAir) continue;
                 if(FamiliarInventory.Compatible(entry,item)) {rank=3;break;}
                 if(entry.type==item.type) rank=Math.Max(rank,2);
                 else if(Category(entry)==Category(item)) rank=Math.Max(rank,1);
@@ -62,7 +62,7 @@ internal static class FamiliarStorage
     }
     public static int Deposit(FamiliarPlayer player,int bagSlot,Point destination)
     {
-        if(Main.netMode!=NetmodeID.SinglePlayer || !player.AutoDeposit || player.Player.chest!=-1 || Main.playerInventory || !Main.mouseItem.IsAir) return 0;
+        if(!FamiliarActivity.MayWork(player,player.ActivePet?.Brain.BossActive??true) || !player.AutoDeposit || player.Player.chest!=-1 || Main.playerInventory || !Main.mouseItem.IsAir) return 0;
         int id=At(destination);
         if(id<0 || (uint)bagSlot >= (uint)player.Bag.Length || Vector2.DistanceSquared(player.Player.Center,Center(id))>FamiliarSettings.WorkRange*FamiliarSettings.WorkRange) return 0;
         int count=FamiliarInventory.Transfer(ref player.Bag[bagSlot],Main.chest[id].item);
@@ -75,19 +75,25 @@ internal static class FamiliarStorage
     public static bool Sort(FamiliarPlayer player,Point anchor,out int chests,out int stacks)
     {
         chests=stacks=0;
-        if(Main.netMode!=NetmodeID.SinglePlayer || !Main.mouseItem.IsAir) return false;
+        if(!FamiliarActivity.MayWork(player,player.ActivePet?.Brain.BossActive??true) || !Main.mouseItem.IsAir) return false;
         int id=At(anchor);
         if(id<0 || (player.Player.chest>=0 && player.Player.chest!=id) || player.Player.chest < -1 ||
             Vector2.DistanceSquared(player.Player.Center,Center(id))>FamiliarSettings.WorkRange*FamiliarSettings.WorkRange) return false;
         var group=Nearby(Center(id));
         // spatial order, anchor first on equal coordinates; stable on repeat sorts
         group.Sort((a,b)=>{var x=Coordinates(a);var y=Coordinates(b);int cmp=x.Y.CompareTo(y.Y);return cmp!=0?cmp:x.X.CompareTo(y.X);});
-        var items=new List<Item>(); int capacity=0;
+        var items=new List<Item>(); var seen=new HashSet<Item>(System.Collections.Generic.ReferenceEqualityComparer.Instance); int capacity=0;
         foreach(int chest in group)
         {
             if(!IsSpecial(chest)) return false;
             var arr=Main.chest[chest].item; capacity+=arr.Length;
-            foreach(var item in arr) if(!item.IsAir) items.Add(item);
+            foreach(var item in arr)
+            {
+                if(item==null)return false;
+                if(item.IsAir)continue;
+                if(item.stack<=0||!seen.Add(item))return false;
+                items.Add(item);
+            }
         }
         // Sorting is deliberately lossless: no assumptions about modded stack metadata.
         // The transfer helper handles merging when the cat deposits its bag.

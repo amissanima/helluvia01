@@ -8,7 +8,7 @@ public sealed class FamiliarCommand : ModCommand
 {
     public override CommandType Type=>CommandType.Chat;
     public override string Command=>"pet";
-    public override string Usage=>"/pet dps | peak | stats | reset | journal | light | stay | follow | keys | test [seconds] | compare | cancel | weapon | sources | boss | history | build | testdetails [last/previous] | lightmode [cursor/player/point/dark] | skin";
+    public override string Usage=>FamiliarHelp.Usage;
     public override string Description=>"Familiar journal and current combat statistics";
     public override void Action(CommandCaller caller,string input,string[] args)
     {
@@ -18,6 +18,26 @@ public sealed class FamiliarCommand : ModCommand
         switch(key)
         {
             case "journal":data.ToggleJournal();break;
+            case "commands":if(!data.OpenHelp(1))caller.Reply(FamiliarText.Get("HelpCloseChest"),Color.Salmon);break;
+            case "help":if(!data.OpenHelp(2))caller.Reply(FamiliarText.Get("HelpCloseChest"),Color.Salmon);break;
+            case "name":
+                if(args.Length>1 && !data.Care.SetName(string.Join(" ",args,1,args.Length-1)))
+                {caller.Reply(FamiliarText.Get("NameInvalid"),Color.Salmon);break;}
+                caller.Reply(FamiliarText.Get("PetName",data.Care.DisplayName),Color.Wheat);break;
+            case "work":
+                string action=args.Length>1?args[1].ToLowerInvariant():"";
+                switch(action)
+                {
+                    case "torch":data.Work.Arm(data,FamiliarWorkKind.Torch);break;
+                    case "plant":data.Work.Arm(data,FamiliarWorkKind.Plant);break;
+                    case "garden":data.Work.Arm(data,FamiliarWorkKind.Garden);break;
+                    case "fetch":data.Work.RequestFetch(data);break;
+                    case "deliver":data.Work.RequestDelivery(data);break;
+                    case "cancel":data.ActivePet.CancelJob();caller.Reply(FamiliarText.Get("WorkCancelled"),Color.Wheat);break;
+                    case "":if(!data.OpenHelp(3))caller.Reply(FamiliarText.Get("HelpCloseChest"),Color.Salmon);break;
+                    default:caller.Reply("/pet work [torch/plant/garden/fetch/deliver/cancel]",Color.Wheat);break;
+                }
+                break;
             case "light":data.ToggleLantern();break;
             case "lightmode":
                 if(args.Length>1 && System.Enum.TryParse<FamiliarLightStyle>(args[1],true,out var style)&&System.Enum.IsDefined(typeof(FamiliarLightStyle),style))data.ChangeLightStyle(style);
@@ -60,7 +80,10 @@ public sealed class FamiliarCommand : ModCommand
             case "stay":data.ToggleStay();break;
             case "follow":data.SetMode(FamiliarTask.Follow);break;
             case "keys":
+                if(args.Length>1 && args[1].ToLowerInvariant()=="reset")
+                    caller.Reply(FamiliarPlayer.RestoreShortcutDefaults()?"Familiar: O / L / K":"Familiar: no input profile",Color.Wheat);
                 caller.Reply(FamiliarPlayer.KeySummary(),Color.Wheat);
+                caller.Reply(data.ShortcutDiagnostics(),Color.Wheat);
                 if(FamiliarPlayer.KeyConflict())caller.Reply(FamiliarText.Get("KeyConflict"),Color.Salmon);
                 break;
             case "dps":caller.Reply(FamiliarText.Get("Dps",(int)combat.Dps),Color.Wheat);break;

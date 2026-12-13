@@ -34,6 +34,7 @@ public sealed class FamiliarPet : BaseCompanionPet
     internal FamiliarTask Task {get;private set;}
     internal int CarryType {get;private set;}
     internal FamiliarBrain Brain=>brain;
+    internal int StretchTicks=>movement.StretchTicks;
     internal bool Hovered=>new Rectangle((int)Projectile.Bottom.X-28,(int)Projectile.Bottom.Y-40,56,44).Contains(Main.MouseWorld.ToPoint());
     public override void SetDefaults()
     {
@@ -61,7 +62,7 @@ public sealed class FamiliarPet : BaseCompanionPet
             // Keep the existing pet hotkey usable as an alternative to the mouse.
             if(owner.GetModPlayer<CompanionPlayer>().ConsumeScratch() && (Hovered || owner.Distance(p.Center)<FamiliarSettings.InteractionRange))PetClick();
             // Stop the gag when recalled from a distance, disabled or unsafe. The audio callback stops too.
-            if(MemeTicks>0 && (!data.MemeEnabled || brain.BossActive || p.Distance(owner.Center)>Profile.Follow.FlightDistance || p.lavaWet))
+            if(MemeTicks>0 && (!data.MemeEnabled || brain.BossActive || data.Bosses.Active || p.Distance(owner.Center)>Profile.Follow.FlightDistance || p.lavaWet))
             {MemeTicks=0;if(Speech==FamiliarSpeech.Meme)SpeechTicks=0;p.netUpdate=true;}
             bool spinInPlace=MemeTicks>0 && !p.wet && PetContext.Supported(p);
             if(spinInPlace)
@@ -72,6 +73,7 @@ public sealed class FamiliarPet : BaseCompanionPet
             }
             else
             {
+                data.Habits.Tick(this,data);
                 brain.Step(this,data);
                 if(Task!=brain.Task || CarryType!=brain.CarryType){Task=brain.Task;CarryType=brain.CarryType;p.netUpdate=true;}
                 movement.Step(this,owner,state,brain);
@@ -88,17 +90,18 @@ public sealed class FamiliarPet : BaseCompanionPet
             bool raining=Main.raining && owner.ZoneOverworldHeight && !brain.BossActive;
             if(raining && !wasRaining && rainCooldown==0){rainCooldown=3600;Say(FamiliarSpeech.Rain);}
             wasRaining=raining;
-            if(!brain.BossActive && movement.IdleTicks>600 && movement.IdleTicks<850 && attentionCooldown==0)
+            if(!brain.BossActive && movement.IdleTicks>data.Care.AttentionDelay && movement.IdleTicks<data.Care.IdleSleep && attentionCooldown==0)
             {attentionCooldown=1800;Say(FamiliarSpeech.NeedAttention);}
-            if(movement.IdleTicks==FamiliarSettings.IdleSleep)Say(FamiliarSpeech.Sleep);
+            if(movement.IdleTicks==data.Care.IdleSleep)Say(FamiliarSpeech.Sleep);
             if(Main.GameUpdateCount%30==0)p.netUpdate=true;
         }
         p.spriteDirection=state.Facing;
-        if(!Main.dedServ && MemeTicks==0 && Task==FamiliarTask.Light && (p.owner!=Main.myPlayer || data.LightMode))Lighting.AddLight(p.Center,new Vector3(.92f,.72f,.39f)*(LightStrength/100f));
+        if(!Main.dedServ && MemeTicks==0 && Task==FamiliarTask.Light && (p.owner!=Main.myPlayer || data.LightMode))Lighting.AddLight(p.Center,(p.owner==Main.myPlayer && data.Care.LanternTint!=FamiliarLanternTint.Amber?FamiliarCosmetics.Lantern(data.Care.LanternTint).ToVector3()*.92f:new Vector3(.92f,.72f,.39f))*(LightStrength/100f));
     }
     internal void CancelJob()
     {
         brain.CancelJob();Task=FamiliarTask.Follow;CarryType=0;
+        if(Projectile.owner==Main.myPlayer)Main.player[Projectile.owner].GetModPlayer<FamiliarPlayer>().Work.Cancel();
         Projectile.netUpdate=true;
     }
     internal void PetClick()
@@ -112,7 +115,8 @@ public sealed class FamiliarPet : BaseCompanionPet
         if(data.MemeEnabled && memeCooldown==0 && clicks.Count>=FamiliarSettings.ClickThreshold)
         {
             MemeTicks=FamiliarSettings.MemeDuration;memeCooldown=FamiliarSettings.MemeCooldown;
-            PetTicks=0;JoyTicks=0;AlertTicks=0;clicks.Clear();
+            PetTicks=0;JoyTicks=0;AlertTicks=0;clicks.Clear();data.Work.Cancel();
+            data.SortingRequested=false;data.SortAnchor=null;brain.CancelJob();Task=FamiliarTask.Follow;CarryType=0;
             Say(FamiliarSpeech.Meme,true);FamiliarMeme.Play(this);Projectile.netUpdate=true;return;
         }
         PetTicks=FamiliarSettings.PetDuration;data.PetBond();Say(FamiliarSpeech.Pet);

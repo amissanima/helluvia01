@@ -28,15 +28,15 @@ internal sealed class FamiliarDialogue
         if(speech==FamiliarSpeech.None)return false;
         if(speech==FamiliarSpeech.Meme)return force && data.MemeEnabled;
         if(data.Quiet || data.TalkFrequency==0)return false;
-        bool ambient=speech is FamiliarSpeech.Sleep or FamiliarSpeech.NeedAttention or FamiliarSpeech.Fishing or FamiliarSpeech.Rain;
+        bool ambient=speech is FamiliarSpeech.Sleep or FamiliarSpeech.NeedAttention or FamiliarSpeech.Fishing or FamiliarSpeech.Rain or FamiliarSpeech.Snow or FamiliarSpeech.Night or FamiliarSpeech.Water or FamiliarSpeech.Stretch or FamiliarSpeech.Butterfly or FamiliarSpeech.Rest;
         if(ambient && !data.AmbientDialogue)return false;
         if(boss && !data.CombatDialogue && speech!=FamiliarSpeech.Victory)return false;
         ulong now=Main.GameUpdateCount;int id=(int)speech;
         int priority=speech switch
         {
-            FamiliarSpeech.Hurt or FamiliarSpeech.Victory or FamiliarSpeech.Danger=>3,
-            FamiliarSpeech.Sorted or FamiliarSpeech.Deposited or FamiliarSpeech.Cancelled or FamiliarSpeech.Fed or FamiliarSpeech.TestComplete=>2,
-            FamiliarSpeech.Pet or FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest or FamiliarSpeech.Full or FamiliarSpeech.Recovered or FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind=>1,
+            FamiliarSpeech.Hurt or FamiliarSpeech.Victory or FamiliarSpeech.Danger or FamiliarSpeech.Lava=>3,
+            FamiliarSpeech.Sorted or FamiliarSpeech.Deposited or FamiliarSpeech.Cancelled or FamiliarSpeech.Fed or FamiliarSpeech.TestComplete or FamiliarSpeech.Delivered or FamiliarSpeech.FavoriteFed or FamiliarSpeech.Bonded or FamiliarSpeech.RareLoot or FamiliarSpeech.WorkDelivered=>2,
+            FamiliarSpeech.Pet or FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest or FamiliarSpeech.Full or FamiliarSpeech.Recovered or FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind or FamiliarSpeech.WorkTorch or FamiliarSpeech.WorkPlant=>1,
             _=>0
         };
         if(now<nextEvent[id])return false;
@@ -51,16 +51,17 @@ internal sealed class FamiliarDialogue
         for(int i=0;i<VariantCount;i++)if((available&(1<<i))!=0 && pick--==0){variant=(byte)i;break;}
         used[id]|=1<<variant;previous[id]=variant;
         float interval=60f/Math.Max(15,data.TalkFrequency);
+        if(ambient)interval*=data.Care.Temperament==FamiliarTemperament.Gentle?1.3f:data.Care.Temperament==FamiliarTemperament.Playful?.75f:1f;
         int eventTicks=speech switch
         {
             FamiliarSpeech.Pet=>240,
             FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest=>900,
             FamiliarSpeech.Full=>1200,
             FamiliarSpeech.Fishing=>1800,
-            FamiliarSpeech.NeedAttention or FamiliarSpeech.Sleep or FamiliarSpeech.Rain=>2400,
+            FamiliarSpeech.NeedAttention or FamiliarSpeech.Sleep or FamiliarSpeech.Rain or FamiliarSpeech.Snow or FamiliarSpeech.Night or FamiliarSpeech.Water or FamiliarSpeech.Stretch or FamiliarSpeech.Butterfly or FamiliarSpeech.Rest=>2400,
             FamiliarSpeech.Hurt or FamiliarSpeech.Recovered or FamiliarSpeech.Danger=>900,
             FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind=>360,
-            FamiliarSpeech.Deposited=>600,
+            FamiliarSpeech.Deposited or FamiliarSpeech.Delivered or FamiliarSpeech.GotLoot or FamiliarSpeech.WorkTorch or FamiliarSpeech.WorkPlant=>600,
             _=>240
         };
         nextEvent[id]=now+(ulong)Math.Max(90,eventTicks*interval);
