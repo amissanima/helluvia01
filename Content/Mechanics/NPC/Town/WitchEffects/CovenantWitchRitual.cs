@@ -1,248 +1,369 @@
 #nullable enable
 using System;
-using System.IO;
+using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.Audio;
 using Terraria.DataStructures;
+using Terraria.Graphics.CameraModifiers;
 using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.NPCs.Town;
 
-/// <summary>
-/// Vanilla town AI creates this once instead of a ShadowBeamFriendly. Damage is applied
-/// once by the server, with NPC-on-NPC strike hooks, not by an extra damaging projectile.
-/// </summary>
 public sealed class CovenantWitchRitual : ModProjectile
 {
-    private enum RitualKind : byte { Lightning = 1, Ray = 2, Polymorph = 3, Cancelled = 4 }
-    private int _age;
-    private int _targetType;
-    private long _targetStamp, _casterStamp;
-    private Vector2 _impact;
-    private bool _resolved, _playedImpact;
-    private int CasterIndex => (int)Projectile.ai[2] - 1;
-    private int TargetIndex => (int)Projectile.ai[0] - 1;
-    private RitualKind Kind => (RitualKind)(int)Projectile.ai[1];
-    private bool Authority => Main.netMode != NetmodeID.MultiplayerClient;
+    private const int TotalLifetimeTicks = 26;
+    private const int RadialClusterBranches = 10;
+
+    private bool _initialized;
+    private Vector2 _skyTopWorld;
+    private Vector2 _tileImpactWorld;
+    private float _boltSeed;
+    private readonly Vector2[] _radialClusterEnds = new Vector2[RadialClusterBranches];
 
     public override string Texture => "Terraria/Images/Projectile_" + ProjectileID.ShadowBeamFriendly;
+
     public override void SetDefaults()
     {
-        Projectile.width = Projectile.height = 2;
-        Projectile.friendly = false;
+        Projectile.width = 48;
+        Projectile.height = 48;
+        Projectile.friendly = true;
         Projectile.hostile = false;
+        Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.penetrate = -1;
-        Projectile.timeLeft = WitchOccultProfile.CastLifetime + 10;
-        Projectile.netImportant = true;
-        Projectile.npcProj = true;
-    }
-    public override bool ShouldUpdatePosition() => false;
-    public override bool? CanDamage() => false;
-
-    public override void OnSpawn(IEntitySource source)
-    {
-        _impact = Projectile.Center;
-        if (!Authority) return;
-        NPC? caster = (source as EntitySource_Parent)?.Entity as NPC;
-        // Defensive compatibility for a vanilla spawn source that doesn't expose Entity.
-        if (caster?.ModNPC is not CovenantWitchNPC)
-        {
-            float best = 50f * 50f;
-            caster = null;
-            for (int i = 0; i < Main.maxNPCs; i++)
-            {
-                NPC candidate = Main.npc[i];
-                if (!candidate.active || candidate.ModNPC is not CovenantWitchNPC) continue;
-                float d = Vector2.DistanceSquared(candidate.Center, Projectile.Center);
-                if (d < best) { best = d; caster = candidate; }
-            }
-        }
-        if (caster == null || !caster.active) { Cancel(); return; }
-        Projectile.ai[2] = caster.whoAmI + 1;
-        _casterStamp = caster.GetGlobalNPC<WitchTargetStamp>().Stamp;
-        NPC? target = PickTarget(caster, Projectile.velocity);
-        if (target == null) { Cancel(); return; }
-        Projectile.ai[0] = target.whoAmI + 1;
-        Projectile.ai[1] = Main.rand.NextBool() ? (float)RitualKind.Lightning : (float)RitualKind.Ray;
-        _targetType = target.type;
-        _targetStamp = target.GetGlobalNPC<WitchTargetStamp>().Stamp;
-        _impact = target.Center;
-        Projectile.netUpdate = true;
-    }
-
-    private static bool ValidEnemy(NPC enemy) => enemy.active && enemy.life > 0 && !enemy.friendly &&
-        !enemy.townNPC && enemy.damage > 0 && !enemy.dontTakeDamage && !enemy.immortal && enemy.CanBeChasedBy();
-
-    private static bool InRange(NPC caster, NPC enemy, float range) =>
-        Vector2.DistanceSquared(caster.Center, enemy.Center) < range * range &&
-        (enemy.noTileCollide || Collision.CanHit(caster.Center, 0, 0, enemy.Center, 0, 0));
-
-    private static NPC? PickTarget(NPC caster, Vector2 velocity)
-    {
-        Vector2 aim = velocity.SafeNormalize(new Vector2(caster.spriteDirection == 0 ? 1 : caster.spriteDirection, 0));
-        NPC? result = null;
-        float best = float.MaxValue;
-        for (int i = 0; i < Main.maxNPCs; i++)
-        {
-            NPC enemy = Main.npc[i];
-            if (!ValidEnemy(enemy) || !InRange(caster, enemy, WitchOccultProfile.TargetRange)) continue;
-            Vector2 delta = enemy.Center - caster.Center;
-            float alignment = Vector2.Dot(delta.SafeNormalize(aim), aim);
-            // Follows the direction already chosen by vanilla town attack AI.
-            if (alignment < 0.35f) continue;
-            float score = delta.Length() + (1f - alignment) * 420f;
-            if (score < best) { result = enemy; best = score; }
-        }
-        return result;
-    }
-
-    private static NPC? GetNpc(int index) => index >= 0 && index < Main.maxNPCs && Main.npc[index].active
-        ? Main.npc[index] : null;
-
-    private void Cancel()
-    {
-        Projectile.ai[1] = (float)RitualKind.Cancelled;
-        _resolved = true;
-        Projectile.netUpdate = true;
+        Projectile.timeLeft = TotalLifetimeTicks;
+        Projectile.usesLocalNPCImmunity = true;
+        Projectile.localNPCHitCooldown = TotalLifetimeTicks + 5;
     }
 
     public override void AI()
     {
-        if (Kind == RitualKind.Cancelled) { Projectile.Kill(); return; }
-        _age++;
-        NPC? target = GetNpc(TargetIndex);
-        if (!_resolved && target != null)
+        if (!_initialized)
         {
-            if (!Authority || (target.type == _targetType && target.GetGlobalNPC<WitchTargetStamp>().Stamp == _targetStamp))
-                _impact = target.Center;
+            _initialized = true;
+            InitializeFullScreenStrike();
         }
-        if (Authority && !_resolved && _age >= WitchOccultProfile.CastWindup) Resolve();
-        if (_resolved && !_playedImpact && !Main.dedServ && Kind != RitualKind.Cancelled)
+
+        Projectile.velocity = Vector2.Zero;
+        Projectile.Center = _tileImpactWorld;
+
+        Lighting.AddLight(_tileImpactWorld, new Vector3(1.45f, 0.14f, 0.30f) * (Projectile.timeLeft / (float)TotalLifetimeTicks));
+    }
+
+    private void InitializeFullScreenStrike()
+    {
+        _boltSeed = Main.rand.NextFloat(1f, 999f);
+
+        // 1. Определяем цель по направлению выстрела ведьмы
+        Vector2 aimDir = Projectile.velocity.SafeNormalize(Vector2.UnitX);
+        Vector2 approxTarget = Projectile.Center + aimDir * 240f;
+
+        NPC? bestTarget = null;
+        float bestScore = 760f * 760f;
+        for (int i = 0; i < Main.maxNPCs; i++)
         {
-            _playedImpact = true;
-            SoundEngine.PlaySound(Kind == RitualKind.Polymorph ? SoundID.Item8 : SoundID.Item122, _impact);
-            for (int i = 0; i < 10; i++)
+            NPC npc = Main.npc[i];
+            if (!npc.active || npc.friendly || npc.dontTakeDamage || npc.lifeMax <= 5)
+                continue;
+
+            float dSq = Vector2.DistanceSquared(Projectile.Center, npc.Center);
+            if (dSq < bestScore)
             {
-                Dust dust = Dust.NewDustPerfect(_impact, DustID.GemRuby, Main.rand.NextVector2Circular(2.4f, 2.4f),
-                    80, WitchOccultProfile.Rose, 0.8f);
-                dust.noGravity = true;
+                bestScore = dSq;
+                bestTarget = npc;
             }
         }
-        if (_age >= WitchOccultProfile.CastLifetime) Projectile.Kill();
-    }
 
-    // Conservative allow-list, rather than insta-killing boss limbs, event objectives,
-    // modded multipart encounters or progression-sensitive scripted enemies.
-    private static bool CanPolymorph(NPC target) => !target.boss && target.realLife < 0 &&
-        !target.SpawnedFromStatue && target.lifeMax <= 3000 && target.type is
-        NPCID.Zombie or NPCID.DemonEye or NPCID.BlueSlime or NPCID.CaveBat or NPCID.JungleBat or
-        NPCID.Skeleton or NPCID.Harpy or NPCID.Hellbat or NPCID.IceBat or NPCID.ArmoredSkeleton or
-        NPCID.PossessedArmor or NPCID.Wraith or NPCID.WanderingEye or NPCID.IceSlime or
-        NPCID.JungleSlime or NPCID.Hornet;
+        Vector2 targetPos = bestTarget != null ? bestTarget.Center : approxTarget;
+        float strikeX = targetPos.X;
 
-    private void Resolve()
-    {
-        if (!Authority || _resolved) return;
-        // Mark before invoking NPC hooks (reentrancy / repeat-packet guard).
-        _resolved = true;
-        NPC? caster = GetNpc(CasterIndex);
-        NPC? target = GetNpc(TargetIndex);
-        if (caster == null || caster.ModNPC is not CovenantWitchNPC ||
-            caster.GetGlobalNPC<WitchTargetStamp>().Stamp != _casterStamp ||
-            target == null || target.type != _targetType || target.GetGlobalNPC<WitchTargetStamp>().Stamp != _targetStamp ||
-            !ValidEnemy(target) || !InRange(caster, target, WitchOccultProfile.TargetRange + 48f))
-        { Cancel(); return; }
-        _impact = target.Center;
-        WitchOccultVisuals state = caster.GetGlobalNPC<WitchOccultVisuals>();
-        bool tryMorph = CanPolymorph(target) && state.PolymorphCooldown == 0 &&
-            Main.rand.NextFloat() < WitchOccultProfile.PolymorphChance;
-        if (tryMorph)
+        // 2. Верхняя точка гарантированно выше верхнего края экрана — молния идёт через весь экран
+        float topY = Math.Min(targetPos.Y - 1150f, Main.screenPosition.Y - 200f);
+        _skyTopWorld = new Vector2(strikeX, topY);
+
+        // 3. Ищем поверхность твёрдых тайлов под целью, в которую врежется молния
+        _tileImpactWorld = FindGroundTileImpact(strikeX, targetPos.Y - 24f, targetPos.Y + 1300f);
+        Projectile.Center = _tileImpactWorld;
+
+        // 4. Формируем веер точек во все стороны от тайлов для DrawUltraHDLightningCluster
+        for (int i = 0; i < RadialClusterBranches; i++)
         {
-            Vector2 bottom = target.Bottom;
-            // Normal engine death runs the original NPC's loot table, coin drops,
-            // PreKill/OnKill and death events BEFORE the replacement is spawned.
-            // Never call NPCLoot() manually; never transform the living target first.
-            target.StrikeInstantKill();
-            if (!target.active && target.life <= 0)
-            {
-                state.StartPolymorphCooldown();
-                Projectile.ai[1] = (float)RitualKind.Polymorph;
-                int critterType = Main.rand.NextBool() ? NPCID.Bunny : NPCID.Squirrel;
-                int id = NPC.NewNPC(Projectile.GetSource_FromAI(), (int)bottom.X, (int)bottom.Y, critterType);
-                if (id >= 0 && id < Main.maxNPCs && Main.netMode == NetmodeID.Server)
-                    NetMessage.SendData(MessageID.SyncNPC, number: id);
-            }
-            // If another mod vetoes the death, do NOT spawn a critter or apply a second hit.
+            float baseAngle = (MathHelper.TwoPi * i / RadialClusterBranches) + Main.rand.NextFloat(-0.22f, 0.22f);
+            float reach = Main.rand.NextFloat(185f, 360f);
+            _radialClusterEnds[i] = _tileImpactWorld + baseAngle.ToRotationVector2() * reach;
         }
-        else
-        {
-            int direction = target.Center.X >= caster.Center.X ? 1 : -1;
-            caster.StrikeOtherNPC(target, Math.Max(1, Projectile.damage), Projectile.knockBack,
-                direction, crit: false, randomizeDamage: true);
-        }
-        Projectile.netUpdate = true;
+
+        // 5. Наносим урон по всей вертикальной колонне и в широкой зоне удара по тайлам
+        if (Main.myPlayer == Projectile.owner)
+            DealBoltAndImpactDamage();
+
+        // 6. Звук, камера, шейдерный импульс и разлёт Needle-частиц
+        if (!Main.dedServ)
+            TriggerImpactEffects();
     }
 
-    public override void SendExtraAI(BinaryWriter writer)
+    private static Vector2 FindGroundTileImpact(float worldX, float startY, float maxY)
     {
-        writer.Write(_age);
-        writer.Write(_impact.X); writer.Write(_impact.Y);
-        writer.Write(_resolved);
+        int tileX = Math.Clamp((int)(worldX / 16f), 10, Main.maxTilesX - 10);
+        int startTileY = Math.Clamp((int)(startY / 16f), 10, Main.maxTilesY - 10);
+        int endTileY = Math.Clamp((int)(maxY / 16f), startTileY + 1, Main.maxTilesY - 10);
+
+        for (int ty = startTileY; ty <= endTileY; ty++)
+        {
+            if (WorldGen.SolidTileAllowBottomSlope(tileX, ty))
+                return new Vector2(worldX, ty * 16f);
+        }
+
+        return new Vector2(worldX, startY + 340f);
     }
-    public override void ReceiveExtraAI(BinaryReader reader)
+
+    private void DealBoltAndImpactDamage()
     {
-        int age = reader.ReadInt32();
-        _impact = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-        _resolved = reader.ReadBoolean();
-        _age = Math.Max(_age, age);
+        const float columnHalfWidth = 58f;
+        const float impactRadiusSq = 230f * 230f;
+
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            NPC npc = Main.npc[i];
+            if (!npc.active || npc.friendly || npc.dontTakeDamage)
+                continue;
+
+            bool hitByColumn = MathF.Abs(npc.Center.X - _tileImpactWorld.X) <= columnHalfWidth + npc.width * 0.5f
+                && npc.Center.Y >= _skyTopWorld.Y
+                && npc.Center.Y <= _tileImpactWorld.Y + 32f;
+
+            bool hitByBlast = Vector2.DistanceSquared(npc.Center, _tileImpactWorld) <= impactRadiusSq;
+
+            if (!hitByColumn && !hitByBlast)
+                continue;
+
+            int finalDmg = hitByBlast ? (int)(Projectile.damage * 1.35f) : Projectile.damage;
+            int dir = Math.Sign(npc.Center.X - _tileImpactWorld.X);
+            if (dir == 0)
+                dir = 1;
+
+            NPC.HitInfo info = npc.CalculateHitInfo(finalDmg, dir, crit: Main.rand.NextBool(4), knockBack: 7.5f, damageType: DamageClass.Magic);
+            npc.StrikeNPC(info);
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+                NetMessage.SendStrikeNPC(npc, info);
+        }
+    }
+
+    private void TriggerImpactEffects()
+    {
+        Color vividCrimson = new(245, 22, 58);
+        Color brightCore = new(255, 225, 232);
+
+        SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.35f, Volume = 1.0f }, _tileImpactWorld);
+        SoundEngine.PlaySound(SoundID.DD2_ExplosiveTrapExplode with { Pitch = -0.25f, Volume = 0.85f }, _tileImpactWorld);
+
+        // Разлёт Needle-частиц вдоль всего ствола молнии от верха экрана до тайлов
+        float visibleTopY = Math.Max(_skyTopWorld.Y, Main.screenPosition.Y - 40f);
+        const int columnSamples = 6;
+        for (int s = 0; s < columnSamples; s++)
+        {
+            float t = s / (float)(columnSamples - 1);
+            Vector2 samplePos = new(_tileImpactWorld.X, MathHelper.Lerp(visibleTopY, _tileImpactWorld.Y - 24f, t));
+
+            EffectDrawing.SpawnParallaxNeedleWave(
+                epicenterWorld: samplePos,
+                count: 11,
+                minSpeed: 8f,
+                maxSpeed: 24f,
+                glowColor: vividCrimson,
+                coreColor: brightCore,
+                drag: 0.88f,
+                minLife: 22,
+                maxLife: 38,
+                lengthScale: 1.35f
+            );
+
+            ParticleSystem.SpawnBurst(ParticlePresets.CrimsonNeedle, samplePos, 6, 4.5f, 13f);
+        }
+
+        // Мощнейший разлёт Needle и осколков от удара по тайлам
+        EffectDrawing.SpawnParallaxNeedleWave(
+            epicenterWorld: _tileImpactWorld,
+            count: 46,
+            minSpeed: 12f,
+            maxSpeed: 32f,
+            glowColor: vividCrimson,
+            coreColor: Color.White,
+            drag: 0.86f,
+            minLife: 26,
+            maxLife: 46,
+            lengthScale: 1.55f
+        );
+
+        ParticleSystem.SpawnBurst(ParticlePresets.CrimsonNeedle, _tileImpactWorld, 26, 7f, 20f);
+        EffectDrawing.SpawnHoleCollapseLasers(_tileImpactWorld, count: 14, minLengthPx: 140f, maxLengthPx: 330f, minLife: 16, maxLife: 26);
+
+        // Выбиваем пыль из тайлов в точке удара (без разрушения блоков)
+        int centerTileX = (int)(_tileImpactWorld.X / 16f);
+        int centerTileY = (int)(_tileImpactWorld.Y / 16f);
+        for (int dx = -4; dx <= 4; dx++)
+        {
+            WorldGen.KillTile(centerTileX + dx, centerTileY, fail: true, effectOnly: true, noItem: true);
+        }
+
+        for (int i = 0; i < 36; i++)
+        {
+            float angle = Main.rand.NextFloat(-MathHelper.Pi, 0f);
+            Vector2 vel = angle.ToRotationVector2() * Main.rand.NextFloat(5f, 16f);
+            int dustType = i % 2 == 0 ? DustID.CrimsonTorch : DustID.Blood;
+            Dust d = Dust.NewDustPerfect(_tileImpactWorld + new Vector2(Main.rand.NextFloat(-28f, 28f), -4f), dustType, vel, Scale: Main.rand.NextFloat(1.3f, 2.0f));
+            d.noGravity = i % 3 == 0;
+        }
+
+        if (Main.LocalPlayer is { active: true } lp && Vector2.DistanceSquared(lp.Center, _tileImpactWorld) < 1400f * 1400f)
+        {
+            Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+                _tileImpactWorld,
+                Main.rand.NextVector2CircularEdge(1f, 1f),
+                strength: 11f,
+                vibrationCyclesPerSecond: 22f,
+                frames: 18,
+                distanceFalloff: 1200f,
+                uniqueIdentity: "CovenantWitchLightning"
+            ));
+
+            ScreenPostProcessSystem.TriggerFisheye(_tileImpactWorld, strength: 0.45f, radius: 0.90f, decay: 0.14f);
+            ScreenPostProcessSystem.RequestSoftScreenFlash(
+                vividCrimson,
+                peakAlpha: 0.22f,
+                fadeInTicks: 1,
+                fadeOutTicks: 14,
+                worldCenter: _tileImpactWorld
+            );
+        }
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        if (Main.dedServ || Kind == RitualKind.Cancelled || Projectile.ai[0] <= 0f) return false;
+        if (!_initialized)
+            return false;
+
         SpriteBatch sb = Main.spriteBatch;
-        Vector2 aim = (_impact - Projectile.Center).SafeNormalize(Projectile.velocity.SafeNormalize(Vector2.UnitX));
-        Vector2 sealCenter = Projectile.Center + aim * 12f - Main.screenPosition;
-        float sealAlpha = MathHelper.SmoothStep(0f, 1f, MathHelper.Clamp(_age / 5f, 0f, 1f)) *
-            MathHelper.Clamp((27f - _age) / 12f, 0f, 1f);
-        EffectDrawing.DrawOccultPentagramSeal(sb, sealCenter, WitchOccultProfile.SealRadius,
-            aim.ToRotation(), _age * 0.035f, sealAlpha * 0.72f,
-            WitchOccultProfile.Ink, WitchOccultProfile.Crimson, WitchOccultProfile.Ivory,
-            flashProgress: 0f, profile: WitchOccultProfile.Seal);
-        if (!_resolved) return false;
-        float phase = MathHelper.Clamp((_age - WitchOccultProfile.CastWindup) /
-            (float)(WitchOccultProfile.CastLifetime - WitchOccultProfile.CastWindup), 0f, 1f);
-        float fade = MathF.Pow(1f - phase, 1.8f);
-        Vector2 end = _impact - Main.screenPosition;
-        if (Kind == RitualKind.Ray && EffectDrawing.VolumetricRaysShader != null)
+        float progress = 1f - (Projectile.timeLeft / (float)TotalLifetimeTicks);
+        float alpha = MathF.Pow(1f - progress, 0.75f);
+        float time = Main.GlobalTimeWrappedHourly;
+
+        Color abyssDark = new(12, 1, 5);
+        Color vividCrimson = new(245, 22, 58);
+        Color pureCore = new(255, 245, 248);
+
+        float columnHeight = Math.Max(200f, _tileImpactWorld.Y - _skyTopWorld.Y);
+
+        // 1. Вертикальный световой столб через весь экран
+        EffectDrawing.DrawGodRayPillar(
+            worldBasePos: _tileImpactWorld,
+            heightPx: columnHeight,
+            baseWidthPx: 110f * alpha,
+            directionAngle: -MathHelper.PiOver2,
+            spreadAngle: 0.08f,
+            rayDensity: 18f,
+            darkColor: abyssDark,
+            primaryColor: vividCrimson,
+            coreColor: pureCore,
+            intensity: 1.55f * alpha
+        );
+
+        // 2. Двойной шейдерный разряд (CrimsonLightning.fx — багровый + инверсный чёрный)
+        EffectDrawing.DrawCrimsonLightning(
+            startWorldPos: _skyTopWorld,
+            endWorldPos: _tileImpactWorld,
+            progress: progress,
+            seed: _boltSeed,
+            intensity: 2.85f * alpha,
+            blackMode: false
+        );
+        EffectDrawing.DrawCrimsonLightning(
+            startWorldPos: _skyTopWorld,
+            endWorldPos: _tileImpactWorld,
+            progress: progress,
+            seed: _boltSeed + 19.4f,
+            intensity: 2.15f * alpha,
+            blackMode: true
+        );
+
+        // 3. Многослойные HD-стволы молнии с ветвлением через весь экран
+        Vector2 topScreen = _skyTopWorld - Main.screenPosition;
+        Vector2 impactScreen = _tileImpactWorld - Main.screenPosition;
+        float tickSeed = _boltSeed + MathF.Floor(time * 30f) * 4.7f;
+
+        EffectDrawing.DrawUltraHDLightning(
+            sb, topScreen, impactScreen,
+            seed: tickSeed,
+            thicknessPx: 16f * alpha,
+            maxDisplacementPx: 68f,
+            opacity: alpha,
+            darkShadowColor: abyssDark,
+            primaryGlowColor: vividCrimson,
+            coreColor: pureCore,
+            spawnBranches: true
+        );
+
+        EffectDrawing.DrawUltraHDLightning(
+            sb, topScreen + new Vector2(-14f, 0f), impactScreen,
+            seed: tickSeed + 31.2f,
+            thicknessPx: 9.5f * alpha,
+            maxDisplacementPx: 84f,
+            opacity: alpha * 0.90f,
+            darkShadowColor: abyssDark,
+            primaryGlowColor: vividCrimson,
+            coreColor: pureCore,
+            spawnBranches: true
+        );
+
+        // 4. HD-кластеры молний во все стороны от точки удара по тайлам
+        for (int i = 0; i < RadialClusterBranches; i++)
         {
-            EffectDrawing.DrawGodRayPillar(_impact, WitchOccultProfile.LightningHeight + 50f,
-                WitchOccultProfile.RayWidth, directionAngle: -MathHelper.PiOver2,
-                spreadAngle: 0.17f, rayDensity: 10f,
-                darkColor: WitchOccultProfile.Ink, primaryColor: WitchOccultProfile.Crimson,
-                coreColor: WitchOccultProfile.Ivory, intensity: fade * 0.7f);
+            Vector2 branchEndScreen = _radialClusterEnds[i] - Main.screenPosition;
+            EffectDrawing.DrawUltraHDLightningCluster(
+                sb,
+                startScreenPos: impactScreen,
+                endScreenPos: branchEndScreen,
+                time: time + i * 0.37f,
+                opacity: alpha * 0.95f,
+                darkColor: abyssDark,
+                crimsonColor: vividCrimson,
+                coreColor: pureCore,
+                sagPx: 16f
+            );
         }
-        else if (Kind == RitualKind.Polymorph)
-        {
-            EffectDrawing.DrawOccultPentagramSeal(sb, end, 16f + phase * 14f, -MathHelper.PiOver2,
-                phase * 1.2f, fade * 0.8f, WitchOccultProfile.Ink, WitchOccultProfile.Rose,
-                WitchOccultProfile.Ivory, profile: WitchOccultProfile.Seal);
-            EffectDrawing.DrawUltraHDLightning(sb, end - new Vector2(0f, WitchOccultProfile.LightningHeight * 0.6f), end,
-                Projectile.identity * 0.37f, 1.9f, 12f, fade * 0.7f,
-                WitchOccultProfile.Ink, WitchOccultProfile.Rose, WitchOccultProfile.Ivory, false);
-        }
-        else
-        {
-            EffectDrawing.DrawUltraHDLightning(sb, end - new Vector2(0f, WitchOccultProfile.LightningHeight), end,
-                Projectile.identity * 0.37f + (int)(_age / 4) * 0.7f, 2.1f, 19f, fade * 0.9f,
-                WitchOccultProfile.Ink, WitchOccultProfile.Crimson, WitchOccultProfile.Ivory, true);
-        }
+
+        // 5. Вспышка и ударная волна на тайлах в эпицентре
+        float burstEase = 1f - MathF.Pow(1f - Math.Clamp(progress / 0.25f, 0f, 1f), 3f);
+        EffectDrawing.DrawSapphireRays(
+            sb,
+            screenPos: impactScreen,
+            diameterPx: MathHelper.Lerp(120f, 440f, burstEase),
+            rotation: time * 2.4f,
+            outerColor: abyssDark,
+            innerColor: vividCrimson,
+            coreColor: pureCore,
+            intensity: 1.45f * alpha,
+            rayDensity: 1.5f,
+            coreRadius: 0.16f
+        );
+
+        EffectDrawing.DrawSharpCrossFlare(
+            screenPos: impactScreen,
+            forwardRotation: 0f,
+            progress: progress,
+            maxLengthPx: 420f,
+            maxThicknessPx: 34f,
+            darkColor: abyssDark,
+            glowColor: vividCrimson,
+            coreColor: pureCore,
+            opacity: alpha,
+            crossRatio: 0.55f
+        );
+
         return false;
     }
 }

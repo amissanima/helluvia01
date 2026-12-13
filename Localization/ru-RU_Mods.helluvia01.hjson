@@ -486,3 +486,10 @@ NPCs: {
 		}
 	}
 }
+
+Biomes: {
+	TowerApproachBiome: {
+		// DisplayName: Tower Approach Biome
+		// TownNPCDialogueName: the Tower Approach Biome
+	}
+}

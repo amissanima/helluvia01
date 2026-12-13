@@ -10,7 +10,7 @@
 
 	<!-- References -->
 	<ItemGroup>
-		
+	  <Reference Include="lib\SubworldLibrary.dll" />
 	</ItemGroup>
 
 </Project>

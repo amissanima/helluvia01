@@ -1,17 +1,17 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
+using helluvia01.Content.Graphics;
+using helluvia01.Content.Items.Currency;
 using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Particles;
-using helluvia01.Content.Items.Currency;
 using helluvia01.Content.UI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.GameContent.Bestiary;
-using Terraria.GameContent.Personalities;
 using Terraria.ID;
-using Terraria.Localization;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.NPCs.Town;
@@ -28,25 +28,26 @@ public sealed class CovenantWitchNPC : ModNPC
 
     private DialogueTopic _topic = DialogueTopic.Greeting;
 
-    /// <summary>
-    /// Временный фоллбэк на Дриаду до добавления кастомного листа анимации CovenantWitchNPC.png
-    /// и иконки головы CovenantWitchNPC_Head.png.
-    /// </summary>
     public override string Texture => "helluvia01/Content/Assets/NPCs/CovenantWitchNPC";
     public override string HeadTexture => "helluvia01/Content/Assets/NPCs/CovenantWitchNPC_Head";
 
     public override void SetStaticDefaults()
     {
-        Main.npcFrameCount[Type] = 23;
-        NPCID.Sets.ExtraFramesCount[Type] = 9;
-        NPCID.Sets.AttackFrameCount[Type] = 4;
-        NPCID.Sets.NPCFramingGroup[Type] = NPCID.Sets.NPCFramingGroup[NPCID.Mechanic];
+        Main.npcFrameCount[Type] = TotalFrames;
+        NPCID.Sets.ExtraFramesCount[Type] = 4;
+        NPCID.Sets.AttackFrameCount[Type] = AttackFrameCount;
         NPCID.Sets.DangerDetectRange[Type] = 650;
         NPCID.Sets.AttackType[Type] = 0;
         NPCID.Sets.AttackTime[Type] = 60;
         NPCID.Sets.AttackAverageChance[Type] = 25;
         NPCID.Sets.HatOffsetY[Type] = 4;
-        // ... остальной код SetStaticDefaults без изменений
+
+        NPCID.Sets.NPCBestiaryDrawModifiers drawModifiers = new()
+        {
+            Velocity = 1f,
+            Direction = -1
+        };
+        NPCID.Sets.NPCBestiaryDrawOffset.Add(Type, drawModifiers);
     }
 
     public override void SetDefaults()
@@ -63,92 +64,163 @@ public sealed class CovenantWitchNPC : ModNPC
         NPC.DeathSound = SoundID.NPCDeath1;
         NPC.knockBackResist = 0.5f;
 
-        DrawOffsetY = 4f; // Compensates for the new two-pixel bottom padding.
-        AnimationType = NPCID.Mechanic;
+        DrawOffsetY = 4f;
     }
 
-    // BEGIN WITCH WALK V2
-    private const int WitchWalkFirst = 2;
-    private const int WitchWalkCount = 12;
-    private const float WitchWalkPixelsPerFrame = 5f;
-    private float _witchWalkPhase;
-    private bool _witchWasWalking;
-    private bool _witchFrameHookLogged;
-    private bool _witchCycleLogged;
-    private int _witchWalkTransitions;
-    private int _witchPreviousWalkFrame = -1;
-    private Vector2 _witchPreviousPosition;
-    private bool _witchHasPreviousPosition;
+    // =========================================================================
+    // КАСТОМНАЯ АНИМАЦИЯ (18 кадров: 0 idle, 1 jump, 2..9 walk, 10..13 social/sit, 14..17 attack)
+    // =========================================================================
+    private const int TotalFrames = 18;
+    private const int FrameIdle = 0;
+    private const int FrameJump = 1;
+    private const int WalkFirstFrame = 2;
+    private const int WalkFrameCount = 8;
+    private const float WalkPixelsPerFrame = 4.5f;
+    private const int IdleResetDelayTicks = 5;
+    private const int FrameSit = 11;
+    private const int AttackFirstFrame = 14;
+    private const int AttackFrameCount = 4;
+
+    private static readonly int[] TalkFrames = { 13, 10, 13, 12 };
+
+    private float _walkAccum;
+    private int _walkStep;
+    private int _idleGraceTicks;
+    private int _airborneTicks;
+    private int _socialAnimTicks;
+    private int _talkHoldTicks;
+    private Vector2 _prevPosition;
+    private bool _hasPrevPosition;
 
     public override void FindFrame(int frameHeight)
     {
         if (Main.dedServ || frameHeight <= 0)
             return;
 
-        // NPCLoader already calls VanillaFindFrame using AnimationType.
-        // Keep its social/attack/sitting frames; own only idle, jump and walk.
-        if (!_witchFrameHookLogged)
+        Vector2 delta = _hasPrevPosition ? NPC.position - _prevPosition : Vector2.Zero;
+        _prevPosition = NPC.position;
+        _hasPrevPosition = true;
+
+        bool normalMove = MathF.Abs(delta.X) <= 10f && MathF.Abs(delta.Y) <= 20f;
+        float vx = MathF.Abs(NPC.velocity.X);
+        if (normalMove)
+            vx = MathF.Max(vx, MathF.Abs(delta.X));
+
+        bool verticalAirMotion = !NPC.collideY && MathF.Abs(NPC.velocity.Y) > 3.2f;
+        if (verticalAirMotion && !NPC.IsABestiaryIconDummy)
+            _airborneTicks++;
+        else
+            _airborneTicks = 0;
+
+        bool grounded = _airborneTicks < 4;
+
+        int frame = FrameIdle;
+        int aiState = (int)NPC.ai[0];
+
+        // 1. Сидение на стуле / скамье
+        if (aiState == 5)
         {
-            _witchFrameHookLogged = true;
-            Mod.Logger.Info($"[WitchAnimV2] frameHeight={frameHeight}, frames={Main.npcFrameCount[Type]}, animationType={AnimationType}");
-        }
-
-        Vector2 delta = _witchHasPreviousPosition ? NPC.position - _witchPreviousPosition : Vector2.Zero;
-        _witchPreviousPosition = NPC.position;
-        _witchHasPreviousPosition = true;
-
-        // Ignore position discontinuities from town teleportation/network snaps.
-        bool smallDelta = System.MathF.Abs(delta.X) <= 8f && System.MathF.Abs(delta.Y) <= 8f;
-        float vx = System.MathF.Abs(NPC.velocity.X);
-        if (smallDelta)
-            vx = System.MathF.Max(vx, System.MathF.Abs(delta.X));
-
-        bool grounded = NPC.collideY || System.MathF.Abs(NPC.velocity.Y) <= 0.05f ||
-            (smallDelta && System.MathF.Abs(delta.Y) <= 0.15f && NPC.velocity.Y >= 0f && NPC.velocity.Y <= 0.45f);
-        bool locomotion = NPC.ai[0] == 0f || NPC.ai[0] == 1f || NPC.ai[0] == 8f;
-        int frame = System.Math.Clamp(NPC.frame.Y / frameHeight, 0, 22);
-
-        if (locomotion && grounded && vx > 0.08f)
-        {
-            if (!_witchWasWalking)
-                _witchWalkPhase = 0f;
-            else
-                _witchWalkPhase = (_witchWalkPhase + System.Math.Clamp(vx, 0.25f, 4f) / WitchWalkPixelsPerFrame) % WitchWalkCount;
-
-            frame = WitchWalkFirst + (int)_witchWalkPhase;
-            _witchWasWalking = true;
+            _walkAccum = 0f;
+            _walkStep = 0;
+            _talkHoldTicks = 0;
+            frame = FrameSit;
             if (NPC.direction != 0)
                 NPC.spriteDirection = NPC.direction;
-
-            if (frame != _witchPreviousWalkFrame)
-            {
-                _witchPreviousWalkFrame = frame;
-                _witchWalkTransitions++;
-                if (!_witchCycleLogged && _witchWalkTransitions >= WitchWalkCount)
-                {
-                    _witchCycleLogged = true;
-                    Mod.Logger.Info($"[WitchAnimV2] walk frames advanced { _witchWalkTransitions } times; frame={frame}, vx={vx:F2}, ai={NPC.ai[0]}");
-                }
-            }
         }
+        // 2. Атака (каст молнии)
+        else if (aiState is 14 or 15)
+        {
+            _walkAccum = 0f;
+            _walkStep = 0;
+            _talkHoldTicks = 0;
+            float attackTime = Math.Max(1f, NPCID.Sets.AttackTime[Type]);
+            float progress = Math.Clamp(NPC.localAI[3] / attackTime, 0f, 0.999f);
+            frame = AttackFirstFrame + (int)(progress * AttackFrameCount);
+
+            if (NPC.direction != 0)
+                NPC.spriteDirection = NPC.direction;
+        }
+        // 3. Ходьба по земле / спускам / ступеням
+        else if (grounded && vx > 0.14f)
+        {
+            _idleGraceTicks = 0;
+            _socialAnimTicks = 0;
+            _talkHoldTicks = 0;
+            _walkAccum += Math.Clamp(vx, 0.75f, 2.4f);
+
+            if (_walkAccum >= WalkPixelsPerFrame)
+            {
+                _walkAccum -= WalkPixelsPerFrame;
+                _walkStep = (_walkStep + 1) % WalkFrameCount;
+            }
+
+            frame = WalkFirstFrame + _walkStep;
+
+            int moveDir = MathF.Abs(NPC.velocity.X) > 0.05f
+                ? MathF.Sign(NPC.velocity.X)
+                : (normalMove && MathF.Abs(delta.X) > 0.05f ? MathF.Sign(delta.X) : NPC.direction);
+            if (moveDir != 0)
+                NPC.spriteDirection = moveDir;
+        }
+        // 4. Диалог с игроком или другим городским НПС
+        else if (grounded && (aiState is 3 or 4 || (!NPC.IsABestiaryIconDummy && Main.LocalPlayer is { active: true } lp && lp.talkNPC == NPC.whoAmI)))
+        {
+            _walkAccum = 0f;
+            _walkStep = 0;
+            _talkHoldTicks++;
+
+            if (_talkHoldTicks >= 4)
+            {
+                _socialAnimTicks++;
+                int talkIdx = (_socialAnimTicks / 16) % TalkFrames.Length;
+                frame = TalkFrames[talkIdx];
+            }
+            else
+            {
+                frame = FrameIdle;
+            }
+
+            if (NPC.direction != 0)
+                NPC.spriteDirection = NPC.direction;
+        }
+        // 5. Прыжок/падение или спокойная стойка
         else
         {
-            _witchWasWalking = false;
-            _witchWalkPhase = 0f;
-            _witchPreviousWalkFrame = -1;
-            if (locomotion)
+            _talkHoldTicks = 0;
+            if (!grounded)
             {
-                frame = grounded ? 0 : 1;
-                if (NPC.direction != 0)
-                    NPC.spriteDirection = NPC.direction;
+                frame = FrameJump;
             }
+            else if (_idleGraceTicks < IdleResetDelayTicks)
+            {
+                _idleGraceTicks++;
+                frame = WalkFirstFrame + _walkStep;
+            }
+            else
+            {
+                _walkAccum = 0f;
+                _walkStep = 0;
+                frame = FrameIdle;
+            }
+
+            if (NPC.direction != 0)
+                NPC.spriteDirection = NPC.direction;
         }
 
+        frame = Math.Clamp(frame, 0, TotalFrames - 1);
+
+        int texHeight = TextureAssets.Npc[Type].IsLoaded
+            ? TextureAssets.Npc[Type].Value.Height
+            : frameHeight * TotalFrames;
+
+        double exactStep = texHeight / (double)TotalFrames;
+        int yStart = (int)Math.Round(frame * exactStep);
+        int yEnd = (int)Math.Round((frame + 1) * exactStep);
+
         NPC.frame.X = 0;
-        NPC.frame.Y = frame * frameHeight;
-        NPC.frame.Height = frameHeight;
+        NPC.frame.Y = yStart;
+        NPC.frame.Height = Math.Max(1, yEnd - yStart);
     }
-    // END WITCH WALK V2
 
     public override void SetBestiary(BestiaryDatabase database, BestiaryEntry bestiaryEntry)
     {
@@ -163,7 +235,6 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override bool CanTownNPCSpawn(int numTownNPCs)
     {
-        // Приходит в город сразу после убийства первого босса (или если у игрока уже есть валюта Helluvia)
         if (NPC.downedBoss1 || NPC.downedSlimeKing)
             return true;
 
@@ -245,7 +316,6 @@ public sealed class CovenantWitchNPC : ModNPC
             "[c/EE1240:Diabolical] — ruinous pacts that demand your vision, sanity, or life.\n" +
             "[c/F2722A:Heretic] — forbidden fusions awakened when specific covenants are bound together.";
     }
-    
 
     private static string BuildAngelicTrialsDialogue()
     {
@@ -269,56 +339,6 @@ public sealed class CovenantWitchNPC : ModNPC
             "• [c/73E2FF:Concordat of the Pierced Horizon] — land an unbroken precision streak against a boss without taking a single scratch.";
     }
 
-    public override void FindFrame(int frameHeight)
-    {
-        // Если сидит на стуле
-        if (NPC.IsABestiaryIconDummy)
-        {
-            NPC.frameCounter = 0;
-            NPC.frame.Y = 0;
-            return;
-        }
-
-        // Атака (только когда Town NPC действительно в фазе атаки, а не при ходьбе)
-        if (NPC.ai[0] == 1f && NPC.ai[1] > 0f)
-        {
-            NPC.frameCounter += 0.25;
-            int attackFrame = 19 + ((int)NPC.frameCounter % 4);
-            NPC.frame.Y = attackFrame * frameHeight;
-            return;
-        }
-
-        // Разговор (когда открыто окно чата с этим NPC)
-        if (Main.LocalPlayer.talkNPC == NPC.whoAmI)
-        {
-            NPC.frameCounter += 0.12;
-            int talkFrame = ((int)NPC.frameCounter % 2) == 0 ? 14 : 15;
-            NPC.frame.Y = talkFrame * frameHeight;
-            return;
-        }
-
-        // В воздухе / прыжок / падение (кадр 1)
-        if (NPC.velocity.Y != 0f)
-        {
-            NPC.frameCounter = 0;
-            NPC.frame.Y = 1 * frameHeight;
-            return;
-        }
-
-        // Ходьба по горизонтали (кадры 2..13 — 12 кадров)
-        if (System.Math.Abs(NPC.velocity.X) > 0.15f)
-        {
-            NPC.frameCounter += System.Math.Abs(NPC.velocity.X) * 0.18f;
-            int walkFrame = 2 + ((int)NPC.frameCounter % 12);
-            NPC.frame.Y = walkFrame * frameHeight;
-            return;
-        }
-
-        // Покой / стойка (кадр 0)
-        NPC.frameCounter = 0;
-        NPC.frame.Y = 0;
-    }
-
     public override void TownNPCAttackStrength(ref int damage, ref float knockback)
     {
         damage = 124;
@@ -333,7 +353,7 @@ public sealed class CovenantWitchNPC : ModNPC
 
     public override void TownNPCAttackProj(ref int projType, ref int attackDelay)
     {
-        projType = ModContent.ProjectileType<global::helluvia01.Content.NPCs.Town.CovenantWitchRitual>();
+        projType = ModContent.ProjectileType<CovenantWitchRitual>();
         attackDelay = 4;
     }
 
@@ -344,23 +364,204 @@ public sealed class CovenantWitchNPC : ModNPC
         randomOffset = 0f;
     }
 
-    public override void PostDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+    public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        // Лёгкая оккультная пульсация у подола ведьмы
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Vector2 pos = NPC.Bottom - screenPos + new Vector2(0f, -6f);
-        float pulse = 0.85f + 0.15f * System.MathF.Sin(Main.GlobalTimeWrappedHourly * 3.4f);
+        Texture2D tex = TextureAssets.Npc[Type].Value;
+        float time = Main.GlobalTimeWrappedHourly;
 
+        SpriteEffects fx = NPC.spriteDirection == 1
+            ? SpriteEffects.FlipHorizontally
+            : SpriteEffects.None;
+
+        Vector2 origin = new(NPC.frame.Width * 0.5f, NPC.frame.Height - 2f);
+        Vector2 drawPos = NPC.Bottom - screenPos + new Vector2(0f, NPC.gfxOffY + DrawOffsetY);
+
+        Color abyssCrimson = new(195, 18, 48);
+        Color brightScarlet = new(255, 65, 95);
+
+        // 1. Внутренний слой пиксельного расщепления по контуру спрайта
+        float innerDissolve = 0.64f + 0.05f * MathF.Sin(time * 2.8f);
+        Vector2 innerDrift = new(MathF.Sin(time * 2.2f) * 1.2f, -1.4f);
+        EffectDrawing.DrawErosionDissolve(
+            texture: tex,
+            screenPos: drawPos + innerDrift,
+            sourceRect: NPC.frame,
+            baseTint: new Color(220, 40, 72, 175),
+            rotation: NPC.rotation,
+            origin: origin,
+            scale: new Vector2(NPC.scale * 1.08f, NPC.scale * 1.05f),
+            dissolveProgress: innerDissolve,
+            edgeColor: abyssCrimson,
+            coreColor: brightScarlet,
+            edgeWidth: 0.21f,
+            noiseScale: 42f,
+            seed: NPC.whoAmI * 7.13f + 1.5f,
+            effects: fx
+        );
+
+        // 2. Внешний слой отрывающихся пикселей распада
+        float outerDissolve = 0.76f + 0.04f * MathF.Cos(time * 3.3f);
+        Vector2 outerDrift = new(MathF.Cos(time * 1.9f) * 1.8f, -2.8f);
+        EffectDrawing.DrawErosionDissolve(
+            texture: tex,
+            screenPos: drawPos + outerDrift,
+            sourceRect: NPC.frame,
+            baseTint: new Color(245, 55, 85, 130),
+            rotation: NPC.rotation,
+            origin: origin,
+            scale: new Vector2(NPC.scale * 1.14f, NPC.scale * 1.09f),
+            dissolveProgress: outerDissolve,
+            edgeColor: abyssCrimson,
+            coreColor: brightScarlet,
+            edgeWidth: 0.24f,
+            noiseScale: 48f,
+            seed: NPC.whoAmI * 13.37f + 4.2f,
+            effects: fx
+        );
+
+        // 3. Основной спрайт ведьмы
         spriteBatch.Draw(
-            bloom,
-            pos,
-            null,
-            EffectDrawing.Emission(new Color(185, 20, 48), 0.24f),
-            0f,
-            bloom.Size() * 0.5f,
-            new Vector2((44f * pulse) / bloom.Width, (14f * pulse) / bloom.Height),
-            SpriteEffects.None,
+            tex,
+            drawPos,
+            NPC.frame,
+            NPC.GetAlpha(drawColor),
+            NPC.rotation,
+            origin,
+            NPC.scale,
+            fx,
             0f
         );
+
+        // 4. Деликатный GlowDarks поверх тёмных полей шляпы и платья
+        Effect? glowDarks = EffectDrawing.GlowDarksShader;
+        if (glowDarks != null && !glowDarks.IsDisposed)
+        {
+            glowDarks.Parameters["uResolution"]?.SetValue(new Vector2(tex.Width, tex.Height));
+            glowDarks.Parameters["uIntensity"]?.SetValue(0.24f);
+            glowDarks.Parameters["uThreshold"]?.SetValue(0.36f);
+            glowDarks.Parameters["uRadius"]?.SetValue(2.6f);
+            glowDarks.Parameters["uDarkTint"]?.SetValue(new Color(175, 18, 46).ToVector3());
+
+            spriteBatch.End();
+            spriteBatch.Begin(
+                SpriteSortMode.Immediate,
+                BlendState.Additive,
+                SamplerState.PointClamp,
+                DepthStencilState.None,
+                Main.Rasterizer,
+                glowDarks,
+                Main.GameViewMatrix.TransformationMatrix
+            );
+
+            spriteBatch.Draw(
+                tex,
+                drawPos,
+                NPC.frame,
+                Color.White * 0.38f,
+                NPC.rotation,
+                origin,
+                NPC.scale,
+                fx,
+                0f
+            );
+
+            spriteBatch.End();
+            spriteBatch.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                Main.DefaultSamplerState,
+                DepthStencilState.None,
+                Main.Rasterizer,
+                null,
+                Main.GameViewMatrix.TransformationMatrix
+            );
+        }
+
+        // 5. Периодические небольшие разряды HD-молний, пробегающие вокруг ведьмы
+        DrawAmbientWitchLightning(spriteBatch, drawPos + new Vector2(0f, -24f), time);
+
+        return false;
+    }
+
+    private void DrawAmbientWitchLightning(SpriteBatch sb, Vector2 bodyCenterScreen, float time)
+    {
+        const float cyclePeriod = 1.85f;
+        const float burstDuration = 0.34f;
+
+        float shiftedTime = time + NPC.whoAmI * 0.73f;
+        int cycleIndex = (int)MathF.Floor(shiftedTime / cyclePeriod);
+        float cycleTime = shiftedTime - cycleIndex * cyclePeriod;
+
+        if (cycleTime > burstDuration)
+            return;
+
+        float t = cycleTime / burstDuration;
+        float envelope = MathF.Sin(t * MathHelper.Pi);
+        if (envelope <= 0.03f)
+            return;
+
+        float baseAngle = (cycleIndex * 2.39996f) % MathHelper.TwoPi;
+        float startAngle = baseAngle + t * 1.15f;
+        float endAngle = startAngle + 1.05f;
+
+        Vector2 startPos = bodyCenterScreen + new Vector2(MathF.Cos(startAngle) * 15f, MathF.Sin(startAngle) * 23f);
+        Vector2 endPos = bodyCenterScreen + new Vector2(MathF.Cos(endAngle) * 15f, MathF.Sin(endAngle) * 23f);
+
+        float tickSeed = MathF.Floor(time * 24f) * 3.17f + NPC.whoAmI;
+        Color darkShadow = new(18, 2, 6);
+        Color crimsonGlow = new(235, 24, 56);
+        Color paleCore = new(255, 215, 225);
+
+        EffectDrawing.DrawUltraHDLightning(
+            sb: sb,
+            startScreenPos: startPos,
+            endScreenPos: endPos,
+            seed: tickSeed,
+            thicknessPx: 1.35f,
+            maxDisplacementPx: 5.5f,
+            opacity: 0.82f * envelope,
+            darkShadowColor: darkShadow,
+            primaryGlowColor: crimsonGlow,
+            coreColor: paleCore,
+            spawnBranches: false
+        );
+
+        if ((cycleIndex & 1) == 0)
+        {
+            float oppStart = baseAngle + MathHelper.Pi - t * 1.05f;
+            float oppEnd = oppStart + 0.95f;
+            Vector2 p1 = bodyCenterScreen + new Vector2(MathF.Cos(oppStart) * 14f, MathF.Sin(oppStart) * 21f);
+            Vector2 p2 = bodyCenterScreen + new Vector2(MathF.Cos(oppEnd) * 14f, MathF.Sin(oppEnd) * 21f);
+
+            EffectDrawing.DrawUltraHDLightning(
+                sb: sb,
+                startScreenPos: p1,
+                endScreenPos: p2,
+                seed: tickSeed + 19.4f,
+                thicknessPx: 1.15f,
+                maxDisplacementPx: 4.8f,
+                opacity: 0.68f * envelope,
+                darkShadowColor: darkShadow,
+                primaryGlowColor: crimsonGlow,
+                coreColor: paleCore,
+                spawnBranches: false
+            );
+        }
+    }
+
+    public override void PostDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+    {
+        if (Main.gamePaused || !Main.rand.NextBool(3))
+            return;
+
+        Vector2 motePos = NPC.Bottom + new Vector2(Main.rand.NextFloat(-15f, 15f), Main.rand.NextFloat(-38f, -4f));
+        Dust d = Dust.NewDustPerfect(
+            motePos,
+            DustID.CrimsonTorch,
+            new Vector2(Main.rand.NextFloat(-0.35f, 0.35f), Main.rand.NextFloat(-1.15f, -0.45f)),
+            Alpha: 85,
+            Scale: Main.rand.NextFloat(0.60f, 0.90f)
+        );
+        d.noGravity = true;
     }
 }
