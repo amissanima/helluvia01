@@ -412,6 +412,7 @@ Projectiles: {
 	FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
 	VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
 	GlassHeartShard.DisplayName: Glass Heart Shard
+	CovenantWitchRitual.DisplayName: Covenant Witch Ritual
 }
 
 MonsterAffixes: {
@@ -468,20 +469,20 @@ NPCs: {
 		DisplayName: Covenant Witch N P C
 
 		TownNPCMood: {
-			Content: I am content.
-			NoHome: I hate not having a home.
-			FarFromHome: I am too far from home.
-			LoveSpace: I love having so much space.
-			DislikeCrowded: I dislike how crowded I am.
-			HateCrowded: I hate how crowded I am.
-			LoveBiome: I love {BiomeName}.
-			LikeBiome: I like {BiomeName}.
-			DislikeBiome: I dislike {BiomeName}.
-			LoveNPC: I love {NPCName}.
-			LikeNPC: I like {NPCName}.
-			DislikeNPC: I dislike {NPCName}.
-			LikeNPC_Princess: I like {NPCName}.
-			Princess_LovesNPC: I like {NPCName}.
+			Content: Я довольный.
+			NoHome: Терпеть не могу, когда у меня нет дома.
+			FarFromHome: Я слишком далеко от дома.
+			LoveSpace: Я люблю, когда так много пространства.
+			DislikeCrowded: Мне не нравится то, как здесь людно.
+			HateCrowded: Я ненавижу то, как здесь людно.
+			LoveBiome: Я люблю {BiomeName}.
+			LikeBiome: Мне нравится {BiomeName}.
+			DislikeBiome: Мне не нравится {BiomeName}.
+			LoveNPC: Я люблю {NPCName}.
+			LikeNPC: Мне нравится {NPCName}.
+			DislikeNPC: Мне не нравится {NPCName}.
+			LikeNPC_Princess: Мне нравится {NPCName}.
+			Princess_LovesNPC: Мне нравится {NPCName}.
 		}
 	}
 }
