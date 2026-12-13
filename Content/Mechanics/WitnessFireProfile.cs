@@ -1,6 +1,6 @@
 namespace helluvia01.Content.Mechanics;
 
-public sealed class WitnessFireProfile : WeaponFireProfile
+public sealed record WitnessFireProfile : WeaponFireProfile
 {
     public int BaseDamage { get; init; } = 128;
     public float Knockback { get; init; } = 5f;

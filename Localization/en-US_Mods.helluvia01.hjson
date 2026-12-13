@@ -2,6 +2,21 @@
 # Please read https://github.com/tModLoader/tModLoader/wiki/Localization to learn more about localization and these files.
 
 Items: {
+	NocturnalSilk: {
+		DisplayName: Nocturnal Silk
+		Tooltip: ""
+	}
+
+	SealItem: {
+		DisplayName: Favorite Fish
+		Tooltip: Summons a seal pup. Press the pet companion key nearby to pet it (default P).
+	}
+
+	TheLastWitness: {
+		DisplayName: The Last Witness
+		Tooltip: Every sixth shot opens a defensive rift that hurts enemies. Right-click for the Painted World: gain damage and speed, lose armor and take increasing damage. Exit after 2 seconds. Deal 800 damage before exiting to reload and gain a shield.
+	}
+
 	Absolute: {
 		DisplayName: The Absolute
 		Tooltip: Hold left click for Severance, Rift and Revelation. Right click marks the descent of the Throne.
@@ -127,11 +142,30 @@ Items: {
 		DisplayName: St Lineas Epitaph
 		Tooltip: ""
 	}
+
+	GlassHeart: {
+		DisplayName: Glass Heart
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
 
 Configs: {
+	WitnessVisualSettings: {
+		DisplayName: Witness Visual Settings
+
+		Intensity: {
+			Label: Intensity
+			Tooltip: ""
+		}
+
+		Deform: {
+			Label: Deform
+			Tooltip: ""
+		}
+	}
+
 	ChallengeConfig: {
 		DisplayName: Challenge Settings
 
@@ -309,6 +343,7 @@ Configs: {
 }
 
 Keybinds: {
+	PetCompanion.DisplayName: Pet companion
 	ToggleSpelunkerVision.DisplayName: Toggle Spelunker Vision (Sacred Omen)
 	ToggleHunterVision.DisplayName: Toggle Hunter Vision (Sacred Omen)
 	"Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
@@ -317,6 +352,14 @@ Keybinds: {
 }
 
 Projectiles: {
+	SilkenCounterstrike.DisplayName: Silken Counterstrike
+	SealPet.DisplayName: Seal Pup
+	WitnessRift.DisplayName: Witness Rift
+	AbsoluteDeathBurst.DisplayName: Absolute Death Burst
+	WitnessGaze.DisplayName: Witness Gaze
+	WitnessHoldout.DisplayName: Witness Holdout
+	WitnessImpact.DisplayName: Witness Impact
+	WitnessRound.DisplayName: Witness Round
 	AbsoluteSwing.DisplayName: Severance
 	AbsoluteAfterstroke.DisplayName: Seraphic echo
 	AbsoluteShard.DisplayName: Radiant fragment
@@ -363,6 +406,7 @@ Projectiles: {
 	FalseProphetRetributionProj.DisplayName: False Prophet Retribution Proj
 	FourfoldDetonationProj.DisplayName: Fourfold Detonation Proj
 	VeinsplitterLashProjectile.DisplayName: Veinsplitter Lash Projectile
+	GlassHeartShard.DisplayName: Glass Heart Shard
 }
 
 MonsterAffixes: {
@@ -390,6 +434,11 @@ MonsterAffixes: {
 }
 
 Buffs: {
+	SealBuff: {
+		DisplayName: Seal Pup
+		Description: A seal pup follows you
+	}
+
 	FalseProphetGraceBuff: {
 		DisplayName: False Prophet Grace Buff
 		Description: Mods.helluvia01.Buffs.FalseProphetGraceBuff.Description
@@ -397,3 +446,14 @@ Buffs: {
 }
 
 DamageClasses.OccultDamageClass.DisplayName: occult damage
+
+Witness: {
+	RealityStatus: Reality · rounds: {0}
+	PaintedStatus: Painted World · {0} s
+}
+
+SilkAbility: {
+	Description: Narrowly avoid a hostile projectile while holding a weapon to release a silver needle.
+	Title: Within a Wing's Reach
+	Interval: Counterstrike interval: {0} s.
+}
