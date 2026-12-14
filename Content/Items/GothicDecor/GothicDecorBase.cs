@@ -1,8 +1,11 @@
 using System;
+using helluvia01.Content.Mechanics.Tower.Runtime;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.Enums;
+using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.ObjectData;
@@ -19,6 +22,27 @@ namespace helluvia01.Content.Items.GothicDecor
         protected virtual Vector3 LightColor => Vector3.Zero;
         protected virtual int LightRow => Rows / 2;
         public override string Texture => "helluvia01/Content/Items/GothicDecor/Tiles/" + Name;
+
+        // У чётных объектов Origin стоит в левой из двух центральных клеток.
+        // В пролётах башни центр рисунка должен лежать ровно на оси этой клетки.
+        public override bool PreDraw(int i, int j, SpriteBatch spriteBatch)
+        {
+            if (Columns % 2 != 0 || !TowerRunSystem.IsRunActive ||
+                TowerRunSystem.ActiveFloorLayout is not { UsesBayGrid: true })
+                return true;
+
+            Tile tile = Main.tile[i, j];
+            DrawCenteredSlice(i, j, spriteBatch, TextureAssets.Tile[Type].Value,
+                new Rectangle(tile.TileFrameX, tile.TileFrameY, 16, 16));
+            return false;
+        }
+
+        protected static void DrawCenteredSlice(int i, int j, SpriteBatch spriteBatch, Texture2D texture, Rectangle src)
+        {
+            Vector2 offset = Main.drawToScreen ? Vector2.Zero : new Vector2(Main.offScreenRange);
+            Vector2 position = new Vector2(i * 16 - 8, j * 16) - Main.screenPosition + offset;
+            spriteBatch.Draw(texture, position, src, Lighting.GetColor(i, j));
+        }
 
         public override void SetStaticDefaults()
         {

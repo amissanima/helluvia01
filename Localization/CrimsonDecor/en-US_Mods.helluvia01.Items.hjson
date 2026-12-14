@@ -1,82 +1,99 @@
-{
-  "CrimsonDecorCandelabrumThreeItem": {
-    "DisplayName": "Crimson Three-Candle Candelabrum",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorCandelabrumFiveItem": {
-    "DisplayName": "Crimson Five-Candle Candelabrum",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorSconceLeftItem": {
-    "DisplayName": "Crimson Left-Facing Sconce",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorSconceRightItem": {
-    "DisplayName": "Crimson Right-Facing Sconce",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorChandelierItem": {
-    "DisplayName": "Crimson Cathedral Chandelier",
-    "Tooltip": "Hang from a ceiling. Decorative; no collision."
-  },
-  "CrimsonDecorColumnSlenderItem": {
-    "DisplayName": "Crimson Spired Column",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorColumnOrnateItem": {
-    "DisplayName": "Crimson Ornate Pillar",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorArchItem": {
-    "DisplayName": "Crimson Cathedral Arch",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorLancetWindowItem": {
-    "DisplayName": "Crimson Lancet Window",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorRoseWindowItem": {
-    "DisplayName": "Crimson Rose Window",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorBannerSigilItem": {
-    "DisplayName": "Crimson Sigil Banner",
-    "Tooltip": "Hang from a ceiling. Decorative; no collision."
-  },
-  "CrimsonDecorBannerEclipseItem": {
-    "DisplayName": "Crimson Eclipse Banner",
-    "Tooltip": "Hang from a ceiling. Decorative; no collision."
-  },
-  "CrimsonDecorFrescoAngelItem": {
-    "DisplayName": "Crimson Mourning Angel Fresco",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorFrescoSerpentItem": {
-    "DisplayName": "Crimson Serpent Fresco",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  },
-  "CrimsonDecorGargoyleItem": {
-    "DisplayName": "Crimson Gargoyle Statue",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorAltarItem": {
-    "DisplayName": "Crimson Ritual Altar",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorLecternItem": {
-    "DisplayName": "Crimson Grimoire Lectern",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorThroneItem": {
-    "DisplayName": "Crimson Spired Throne",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorBalustradeItem": {
-    "DisplayName": "Crimson Tracery Balustrade",
-    "Tooltip": "Place on a floor. Decorative; no collision."
-  },
-  "CrimsonDecorSealItem": {
-    "DisplayName": "Crimson Occult Seal",
-    "Tooltip": "Place on a background wall. Decorative; no collision."
-  }
+CrimsonDecorCandelabrumThreeItem: {
+	DisplayName: Crimson Three-Candle Candelabrum
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorCandelabrumFiveItem: {
+	DisplayName: Crimson Five-Candle Candelabrum
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorSconceLeftItem: {
+	DisplayName: Crimson Left-Facing Sconce
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorSconceRightItem: {
+	DisplayName: Crimson Right-Facing Sconce
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorChandelierItem: {
+	DisplayName: Crimson Cathedral Chandelier
+	Tooltip: Hang from a ceiling. Decorative; no collision.
+}
+
+CrimsonDecorColumnSlenderItem: {
+	DisplayName: Crimson Spired Column
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorColumnOrnateItem: {
+	DisplayName: Crimson Ornate Pillar
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorArchItem: {
+	DisplayName: Crimson Cathedral Arch
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorLancetWindowItem: {
+	DisplayName: Crimson Lancet Window
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorRoseWindowItem: {
+	DisplayName: Crimson Rose Window
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorBannerSigilItem: {
+	DisplayName: Crimson Sigil Banner
+	Tooltip: Hang from a ceiling. Decorative; no collision.
+}
+
+CrimsonDecorBannerEclipseItem: {
+	DisplayName: Crimson Eclipse Banner
+	Tooltip: Hang from a ceiling. Decorative; no collision.
+}
+
+CrimsonDecorFrescoAngelItem: {
+	DisplayName: Crimson Mourning Angel Fresco
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorFrescoSerpentItem: {
+	DisplayName: Crimson Serpent Fresco
+	Tooltip: Place on a background wall. Decorative; no collision.
+}
+
+CrimsonDecorGargoyleItem: {
+	DisplayName: Crimson Gargoyle Statue
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorAltarItem: {
+	DisplayName: Crimson Ritual Altar
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorLecternItem: {
+	DisplayName: Crimson Grimoire Lectern
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorThroneItem: {
+	DisplayName: Crimson Spired Throne
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorBalustradeItem: {
+	DisplayName: Crimson Tracery Balustrade
+	Tooltip: Place on a floor. Decorative; no collision.
+}
+
+CrimsonDecorSealItem: {
+	DisplayName: Crimson Occult Seal
+	Tooltip: Place on a background wall. Decorative; no collision.
 }

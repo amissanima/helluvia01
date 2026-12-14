@@ -3,6 +3,7 @@ using helluvia01.Content.Mechanics.Tower.Profiles;
 using helluvia01.Content.Mechanics.Tower.Runtime;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.Mechanics.Tower.Debug;
@@ -16,6 +17,12 @@ public sealed class TowerDebugCommand : ModCommand
 
     public override void Action(CommandCaller caller, string input, string[] args)
     {
+        if (Main.netMode != NetmodeID.SinglePlayer)
+        {
+            caller.Reply("Tower debug commands are only available in single player.", Color.OrangeRed);
+            return;
+        }
+
         if (TowerRunSystem.TowerMonumentBounds.IsEmpty)
         {
             caller.Reply("No Crimson Spire found in this world. Generate a new world first.", Color.OrangeRed);
@@ -29,7 +36,7 @@ public sealed class TowerDebugCommand : ModCommand
             case "tp":
             case "find":
             {
-                TowerRunSystem.DebugTeleportToEntrance(caller.Player);
+                TowerTransitionController.DebugTeleportToEntrance(caller.Player);
                 Point ent = TowerRunSystem.OutsideEntranceTile;
                 caller.Reply($"Teleported to Crimson Spire entrance at ({ent.X}, {ent.Y}).", new Color(255, 205, 70));
                 break;
@@ -43,7 +50,7 @@ public sealed class TowerDebugCommand : ModCommand
                     return;
                 }
 
-                TowerRunSystem.DebugJumpToFloor(caller.Player, floor);
+                TowerTransitionController.GoToFloor(caller.Player, floor);
                 caller.Reply($"Entered Floor {floor}.", new Color(115, 235, 255));
                 break;
             }
@@ -56,7 +63,7 @@ public sealed class TowerDebugCommand : ModCommand
                     return;
                 }
 
-                TowerRunSystem.DebugForceClearFloor();
+                TowerDebugActions.ForceClearFloor();
                 caller.Reply($"Floor {TowerRunSystem.CurrentFloorIndex} force-cleared. Seal broken.", new Color(115, 235, 255));
                 break;
             }
@@ -70,14 +77,19 @@ public sealed class TowerDebugCommand : ModCommand
                 }
 
                 int seconds = (args.Length >= 2 && int.TryParse(args[1], out int parsed)) ? parsed : 5;
-                TowerRunSystem.DebugSetRemainingSeconds(seconds);
+                TowerDebugActions.SetRemainingSeconds(seconds);
                 caller.Reply($"Floor timer set to {seconds}s.", new Color(245, 45, 75));
                 break;
             }
 
             case "sanctum":
             {
-                TowerRunSystem.DebugGrantRandomSanctum();
+                if (!TowerRunSystem.IsRunActive)
+                {
+                    caller.Reply("No active Tower run.", Color.OrangeRed);
+                    return;
+                }
+                TowerInteractionSystem.GrantRandomSanctum(TowerRunSystem.Run);
                 caller.Reply($"Granted random Sanctum pair. Active modifiers: {TowerRunSystem.ActiveSanctumModifiers.Count}", new Color(255, 205, 70));
                 break;
             }

@@ -39,7 +39,8 @@ public static class TowerMasonryTransformer
         UnifiedRandom rng)
     {
         int excludedHubLeftX = layout.HasCustomHub ? layout.CustomHubBounds.Left - 8 : int.MaxValue;
-        ApplyGothicMasonry(layout.TileBounds, layout.WalkableFloorY, excludedHubLeftX, preset, rng);
+        ApplyGothicMasonry(layout.TileBounds, layout.WalkableFloorY, excludedHubLeftX, preset, rng,
+            useFloorGrid: !layout.UsesBayGrid);
         EnrichSolidMarginMonolith(layout, preset, rng);
     }
 
@@ -48,7 +49,8 @@ public static class TowerMasonryTransformer
         int walkableFloorY,
         int excludedHubLeftX,
         TowerInteriorProfile preset,
-        UnifiedRandom rng)
+        UnifiedRandom rng,
+        bool useFloorGrid = true)
     {
         TowerMasonryPalette palette = preset.Masonry;
         if (palette.CoreBrickTiles.Length == 0)
@@ -151,12 +153,46 @@ public static class TowerMasonryTransformer
                 t.TileType = (ushort)chosenTile;
                 t.TileFrameX = (short)((x & 1) * 18);
                 t.TileFrameY = (short)((y & 1) * 18);
-                if (t.WallType == 0)
+                if (!useFloorGrid || t.WallType == 0)
                     t.WallType = preset.BaseStoneWall;
             }
         }
 
-        EnrichBackgroundRelief(b, walkableFloorY, excludedHubLeftX, preset, rng);
+        // Повторная облицовка после постройки хаба не должна сбить разметку пролётов.
+        if (useFloorGrid)
+            EnrichBackgroundRelief(b, walkableFloorY, excludedHubLeftX, preset, rng);
+    }
+
+    // Орнамент привязан к тем же осям, что и колонны. Промежутки между ними
+    // оставляем под витражи, а горизонтальные пояса ограничиваем своей площадкой.
+    internal static void ApplyBayRelief(InteriorBay bay, TowerInteriorProfile preset, int columnOffset,
+        bool hasBalcony = true)
+    {
+        int border = columnOffset < TowerInteriorDecorator.HalfBayStep ? 1 : 2;
+        for (int x = bay.Left; x <= bay.Right; x++)
+        {
+            int distance = Math.Abs(x - bay.Axis);
+            int fromColumn = Math.Abs(distance - columnOffset);
+            if (hasBalcony)
+                fromColumn = Math.Min(fromColumn, Math.Abs(distance - 3 * TowerInteriorDecorator.HalfBayStep));
+
+            bool cornice = hasBalcony && bay.HasBalconyAt(x);
+            for (int y = bay.Top; y <= bay.Floor; y++)
+            {
+                if (y != bay.Platform && HasSolidOrSlopeAt(x, y))
+                    continue;
+
+                Tile tile = Main.tile[x, y];
+                if (cornice && Math.Abs(y - bay.Platform) <= 1)
+                    tile.WallType = preset.TrimFriezeWall;
+                else if (bay.Floor - y <= 3)
+                    tile.WallType = fromColumn == 0 ? preset.TrimFriezeWall : preset.PanelAccentWall;
+                else if (fromColumn == border)
+                    tile.WallType = preset.TraceryLatticeWall;
+                else
+                    tile.WallType = fromColumn < border ? preset.PanelAccentWall : preset.BaseStoneWall;
+            }
+        }
     }
 
     private static void EnrichBackgroundRelief(
