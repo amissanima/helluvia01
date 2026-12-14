@@ -782,11 +782,11 @@ public static void DrawFleshTentacle(
 }
 
 /// <summary>
-/// Поток кипящей алхимической кислоты (палитра Noita: обсидиан -> ядовитый изумруд -> салатовое ядро).
+/// Высококачественный вертикальный столп кислоты, бьющий ВВЕРХ от bottomWorld на lengthPx.
 /// </summary>
     public static void DrawAlchemicalAcidColumn(
         SpriteBatch sb,
-        Vector2 topWorld,
+        Vector2 bottomWorld,
         float lengthPx,
         float widthPx,
         float time,
@@ -796,52 +796,165 @@ public static void DrawFleshTentacle(
         if (lengthPx <= 4f || opacity <= 0.01f)
             return;
 
-        Vector2 topScreen = topWorld - Main.screenPosition;
-        Vector2 midScreen = topScreen + new Vector2(0f, lengthPx * 0.5f);
-
-        Texture2D ray = ElongatedNeedleRay;
+        Vector2 bottomScreen = bottomWorld - Main.screenPosition;
+        Texture2D quadTex = SoftBloomCircle; // Квадратная текстура с чистыми UV 0..1
         Texture2D bloom = SoftBloomCircle;
         Texture2D diamond = SoftSharpDiamond;
-        Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
-        Rectangle pixelRect = new(0, 0, 1, 1);
 
-        Color darkEdge = new(8, 22, 6);
-        Color deepAcid = new(34, 188, 38);
-        Color brightAcid = new(112, 255, 58);
-        Color boilingCore = new(226, 255, 165);
+        Color darkEdge = new(6, 30, 8);
+        Color acidGreen = new(44, 238, 48);
+        Color coreLime = new(226, 255, 168);
 
-        float wobble = 0.92f + 0.08f * MathF.Sin(time * 24f + seed);
-        float w = widthPx * wobble;
-
-        // 1. Обсидиановая подложка + плотный кислотный столб
-        sb.Draw(pixel, midScreen, pixelRect, Surface(darkEdge, 0.78f * opacity),
-            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 1.32f, lengthPx), SpriteEffects.None, 0f);
-        sb.Draw(pixel, midScreen, pixelRect, Emission(deepAcid, 0.85f * opacity),
-            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.95f, lengthPx), SpriteEffects.None, 0f);
-        sb.Draw(pixel, midScreen, pixelRect, Emission(brightAcid, 0.92f * opacity),
-            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.54f, lengthPx), SpriteEffects.None, 0f);
-        sb.Draw(pixel, midScreen, pixelRect, Emission(boilingCore, 0.96f * opacity),
-            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.22f, lengthPx), SpriteEffects.None, 0f);
-
-        // 2. Бегущие вниз «капли» и сгустки кислоты вдоль потока
-        int streakCount = Math.Max(4, (int)(lengthPx / 95f));
-        for (int i = 0; i < streakCount; i++)
+        Effect? shader = AcidBeamShader;
+        if (shader != null)
         {
-            float fallT = (time * 2.4f + i / (float)streakCount + seed * 0.13f) % 1f;
-            float xJitter = MathF.Sin(i * 4.7f + seed + time * 5f) * (w * 0.28f);
-            Vector2 pos = topScreen + new Vector2(xJitter, fallT * lengthPx);
-            float streakLen = 68f + (i % 3) * 26f;
+            shader.Parameters["uTime"]?.SetValue(time);
+            shader.Parameters["uSeed"]?.SetValue(seed);
+            shader.Parameters["uOpacity"]?.SetValue(opacity);
+            shader.Parameters["uScrollSpeed"]?.SetValue(5.8f);
+            shader.Parameters["uDarkColor"]?.SetValue(darkEdge.ToVector4());
+            shader.Parameters["uAcidColor"]?.SetValue(acidGreen.ToVector4());
+            shader.Parameters["uCoreColor"]?.SetValue(coreLime.ToVector4());
 
-            sb.Draw(diamond, pos, null, Emission(boilingCore, 0.85f * opacity * MathF.Sin(fallT * MathHelper.Pi)),
-                MathHelper.PiOver2, diamond.Size() * 0.5f,
-                new Vector2(streakLen / diamond.Width, (w * 0.42f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.End();
+            sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearWrap,
+                DepthStencilState.None, RasterizerState.CullNone, shader, Main.GameViewMatrix.TransformationMatrix);
+
+            // Origin внизу по центру — струя растёт строго вверх на lengthPx
+            Vector2 origin = new(quadTex.Width * 0.5f, quadTex.Height);
+            sb.Draw(quadTex, bottomScreen, null, Color.White, 0f, origin,
+                new Vector2((widthPx * 1.45f) / quadTex.Width, lengthPx / quadTex.Height), SpriteEffects.None, 0f);
+
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
+                DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
+        else
+        {
+            // Фолбэк до компиляции .xnb
+            Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            Rectangle pixelRect = new(0, 0, 1, 1);
+            Vector2 mid = bottomScreen - new Vector2(0f, lengthPx * 0.5f);
+            sb.Draw(pixel, mid, pixelRect, Surface(darkEdge, 0.80f * opacity), 0f, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 1.25f, lengthPx), SpriteEffects.None, 0f);
+            sb.Draw(pixel, mid, pixelRect, Emission(acidGreen, 0.90f * opacity), 0f, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.85f, lengthPx), SpriteEffects.None, 0f);
+            sb.Draw(pixel, mid, pixelRect, Emission(coreLime, 0.96f * opacity), 0f, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.30f, lengthPx), SpriteEffects.None, 0f);
         }
 
-        // 3. Кипящий выброс у горловины круга
-        sb.Draw(bloom, topScreen, null, Emission(brightAcid, 0.95f * opacity),
-            0f, bloom.Size() * 0.5f, (w * 2.5f) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(ray, topScreen, null, Emission(boilingCore, 0.88f * opacity),
-            MathHelper.PiOver2, new Vector2(0f, ray.Height * 0.5f),
-            new Vector2(lengthPx / ray.Width, (w * 0.65f) / ray.Height), SpriteEffects.None, 0f);
+        // Дополнительные быстрые струйки-блики, бегущие вверх поверх шейдера
+        int streakCount = Math.Max(6, (int)(lengthPx / 110f));
+        for (int i = 0; i < streakCount; i++)
+        {
+            float riseT = (time * 3.4f + i / (float)streakCount + seed * 0.17f) % 1f;
+            float xOff = MathF.Sin(i * 5.3f + seed + time * 7f) * (widthPx * 0.28f);
+            Vector2 pos = bottomScreen + new Vector2(xOff, -riseT * lengthPx);
+            float len = 75f + (i % 3) * 32f;
+
+            sb.Draw(diamond, pos, null, Emission(coreLime, 0.72f * opacity * MathF.Sin(riseT * MathHelper.Pi)),
+                -MathHelper.PiOver2, diamond.Size() * 0.5f,
+                new Vector2(len / diamond.Width, (widthPx * 0.32f) / diamond.Height), SpriteEffects.None, 0f);
+        }
+
+        // Кипящий фонтан-всплеск у самого сопла снизу
+        sb.Draw(bloom, bottomScreen, null, Emission(acidGreen, 0.95f * opacity),
+            0f, bloom.Size() * 0.5f, new Vector2((widthPx * 2.8f) / bloom.Width, (widthPx * 1.6f) / bloom.Height), SpriteEffects.None, 0f);
+        sb.Draw(bloom, bottomScreen, null, Emission(coreLime, 0.95f * opacity),
+            0f, bloom.Size() * 0.5f, new Vector2((widthPx * 1.4f) / bloom.Width, (widthPx * 0.9f) / bloom.Height), SpriteEffects.None, 0f);
     }
+    /// Рисует 2.5D алхимический круг-ускоритель, сжатый в перспективе вдоль оси выстрела aimRotation.
+/// Вызывай с isFrontRing = false ДО луча (основной портал) и isFrontRing = true ПОСЛЕ луча (переднее фокусирующее кольцо).
+/// </summary>
+public static void DrawPerspectiveAlchemicalCircle(
+    SpriteBatch sb,
+    Vector2 screenCenter,
+    float radiusPx,
+    float aimRotation,
+    float spinRotation,
+    float opacity,
+    Color darkColor,
+    Color primaryColor,
+    Color coreColor,
+    float foreshorten = 0.36f,
+    float flashProgress = 0f,
+    bool isFrontRing = false)
+{
+    if (Main.dedServ || opacity <= 0.01f || radiusPx <= 2f)
+        return;
+
+    Texture2D bloom = SoftBloomCircle;
+    Texture2D shock = SoftShockwaveRing;
+    Texture2D rays = SapphireRayBurst;
+    float time = Main.GlobalTimeWrappedHourly;
+
+    if (isFrontRing)
+    {
+        // Переднее фокусирующее кольцо, через которое вырывается цилиндр лазера
+        float frontR = radiusPx * 0.72f;
+        Vector2 ringScale = new((frontR * 2.15f * foreshorten) / shock.Width, (frontR * 2.15f) / shock.Height);
+
+        sb.Draw(shock, screenCenter, null, Emission(primaryColor, 0.85f * opacity),
+            aimRotation, shock.Size() * 0.5f, ringScale * 1.12f, SpriteEffects.None, 0f);
+        sb.Draw(shock, screenCenter, null, Emission(coreColor, 0.95f * opacity),
+            aimRotation, shock.Size() * 0.5f, ringScale * 0.92f, SpriteEffects.None, 0f);
+        return;
+    }
+
+    // 1. Глубокий фон и сжатые в перспективе RadialRays
+    sb.Draw(bloom, screenCenter, null, Surface(darkColor, 0.88f * opacity),
+        aimRotation, bloom.Size() * 0.5f,
+        new Vector2((radiusPx * 2.5f * foreshorten) / bloom.Width, (radiusPx * 2.5f) / bloom.Height),
+        SpriteEffects.None, 0f);
+
+    sb.Draw(rays, screenCenter, null, Emission(primaryColor, 0.78f * opacity),
+        aimRotation + MathF.Sin(time * 3f) * 0.06f, rays.Size() * 0.5f,
+        new Vector2((radiusPx * 2.9f * foreshorten) / rays.Width, (radiusPx * 2.9f) / rays.Height),
+        SpriteEffects.None, 0f);
+
+    // 2. Два контр-вращающихся 2.5D оккультных круга с пентаграммой (честная 3D-проекция вершин)
+    var outerProfile = new OccultSealProfile(
+        Foreshorten: foreshorten,
+        FlashIntensity: 1.35f,
+        FlashScaleMult: 2.6f,
+        RingThickness: 4.2f,
+        PentagramThickness: 3.4f
+    );
+    DrawOccultPentagramSeal(
+        sb, screenCenter, radiusPx, aimRotation, spinRotation,
+        opacity, darkColor, primaryColor, coreColor, flashProgress, outerProfile
+    );
+
+    var innerProfile = new OccultSealProfile(
+        Foreshorten: foreshorten,
+        FlashIntensity: 0f,
+        FlashScaleMult: 1f,
+        RingThickness: 2.4f,
+        PentagramThickness: 2.0f
+    );
+    DrawOccultPentagramSeal(
+        sb, screenCenter, radiusPx * 0.68f, aimRotation, -spinRotation * 1.45f,
+        opacity * 0.82f, darkColor, coreColor, Color.White, 0f, innerProfile
+    );
+
+    // 3. Орбитальные оккультные глифы на 2.5D-эллипсе
+    const int glyphCount = 8;
+    for (int i = 0; i < glyphCount; i++)
+    {
+        float a = spinRotation * 0.85f + i * (MathHelper.TwoPi / glyphCount);
+        Vector2 local = new(MathF.Cos(a) * radiusPx * 1.12f * foreshorten, MathF.Sin(a) * radiusPx * 1.12f);
+        Vector2 glyphPos = screenCenter + local.RotatedBy(aimRotation);
+
+        Texture2D? glyphTex = GetOccultGlyph(i);
+        if (glyphTex != null)
+        {
+            float depthAlpha = MathHelper.Lerp(0.45f, 1.0f, 0.5f + 0.5f * MathF.Cos(a));
+            sb.Draw(glyphTex, glyphPos, null, Emission(coreColor, 0.88f * opacity * depthAlpha),
+                aimRotation + a * 0.35f, glyphTex.Size() * 0.5f, 0.42f, SpriteEffects.None, 0f);
+        }
+    }
+
+    // 4. Свечение горловины портала
+    sb.Draw(shock, screenCenter, null, Emission(primaryColor, 0.90f * opacity),
+        aimRotation, shock.Size() * 0.5f,
+        new Vector2((radiusPx * 2.15f * foreshorten) / shock.Width, (radiusPx * 2.15f) / shock.Height),
+        SpriteEffects.None, 0f);
+}
 }

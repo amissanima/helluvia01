@@ -519,6 +519,7 @@ public static partial class EffectDrawing
     public static Effect? EdgeRaysShader => GetShader("helluvia01/Content/Effects/EdgeRays");
     public static Effect? MotionBlurShader => GetShader("helluvia01/Content/Effects/MotionBlur");
     public static Effect? VolumetricBlackFogShader => GetShader("helluvia01/Content/Effects/VolumetricBlackFog");
+    public static Effect? AcidBeamShader => GetShader("helluvia01/Content/Effects/AlchemicalAcidBeam");
 
     private static Effect? _seraphicRiftShader;
     public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
@@ -4216,6 +4217,21 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
     }
 
+    private static Asset<Effect>? _acidBeamShader;
+private static bool _acidBeamChecked;
+
+private static Effect? GetAcidBeamShader()
+{
+    if (!_acidBeamChecked)
+    {
+        _acidBeamChecked = true;
+        const string path = "helluvia01/Content/Assets/Effects/AlchemicalAcidBeam";
+        if (ModContent.HasAsset(path))
+            _acidBeamShader = ModContent.Request<Effect>(path, AssetRequestMode.ImmediateLoad);
+    }
+    return _acidBeamShader is { IsLoaded: true } ? _acidBeamShader.Value : null;
+}
+
     /// <summary>
     /// Рисует спрайт через CrimsonPulseBlur.fx: направленный motion blur + пульсирующее свечение красной крови внутри спрайта.
     /// </summary>
@@ -7562,4 +7578,242 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
 
         return true;
     }
+    private struct CrimsonStar
+{
+    public Vector2 NormalizedPos;
+    public float Scale;
+    public float Phase;
+    public float Speed;
+    public float Parallax;
+}
+
+private static readonly CrimsonStar[] _crimsonStars = new CrimsonStar[140];
+private static bool _crimsonStarsInitialized;
+
+private static void EnsureCrimsonStarsInitialized()
+{
+    if (_crimsonStarsInitialized)
+        return;
+
+    _crimsonStarsInitialized = true;
+    for (int i = 0; i < _crimsonStars.Length; i++)
+    {
+        _crimsonStars[i] = new CrimsonStar
+        {
+            NormalizedPos = new Vector2(Hash01(i * 13.7f + 1.1f), Hash01(i * 29.3f + 4.7f)),
+            Scale = 0.45f + Hash01(i * 7.1f + 9.2f) * 1.15f,
+            Phase = Hash01(i * 19.9f + 3.3f) * MathHelper.TwoPi,
+            Speed = 2.5f + Hash01(i * 41.3f + 8.8f) * 5.5f,
+            Parallax = 0.02f + Hash01(i * 53.7f + 2.4f) * 0.06f
+        };
+    }
+}
+
+/// <summary>
+/// Заливает фон чёрным небом затмения (вызывается внутри DrawBackgroundLayer, где SpriteBatch уже открыт).
+/// </summary>
+public static void DrawBlackEclipseBackdrop(SpriteBatch sb, float intensity)
+{
+    if (Main.dedServ || intensity <= 0.01f)
+        return;
+
+    Texture2D pixel = TextureAssets.MagicPixel.Value;
+    float blackAlpha = Math.Clamp(intensity * 1.15f, 0f, 1f);
+    sb.Draw(
+        pixel,
+        new Rectangle(0, 0, Main.screenWidth + 4, Main.screenHeight + 4),
+        new Rectangle(0, 0, 1, 1),
+        Color.Black * blackAlpha
+    );
+}
+
+/// <summary>
+/// Рисует параллаксное поле мерцающих багровых звёзд поверх неба (пропускает сплошные тайлы и стены).
+/// </summary>
+public static void DrawCrimsonStarfield(
+    SpriteBatch sb,
+    Matrix transform,
+    float intensity,
+    bool skipTilesAndWalls = true,
+    bool beginEndBatch = true)
+{
+    if (Main.dedServ)
+        return;
+
+    float starMasterAlpha = MathF.Pow(Math.Clamp(intensity, 0f, 1f), 1.3f);
+    if (starMasterAlpha <= 0.02f)
+        return;
+
+    EnsureCrimsonStarsInitialized();
+
+    Texture2D flare = SoftSharpDiamond;
+    Texture2D bloom = SoftBloomCircle;
+    float time = Main.GlobalTimeWrappedHourly;
+    Vector2 camPos = Main.screenPosition;
+
+    if (beginEndBatch)
+    {
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+            DepthStencilState.None, RasterizerState.CullNone, null, transform);
+    }
+
+    for (int i = 0; i < _crimsonStars.Length; i++)
+    {
+        ref readonly CrimsonStar star = ref _crimsonStars[i];
+
+        float sx = ((star.NormalizedPos.X * Main.screenWidth - camPos.X * star.Parallax) % Main.screenWidth + Main.screenWidth) % Main.screenWidth;
+        float sy = ((star.NormalizedPos.Y * Main.screenHeight - camPos.Y * star.Parallax) % Main.screenHeight + Main.screenHeight) % Main.screenHeight;
+
+        if (skipTilesAndWalls)
+        {
+            Vector2 worldPos = Main.screenPosition + new Vector2(sx, sy);
+            int tileX = (int)(worldPos.X / 16f);
+            int tileY = (int)(worldPos.Y / 16f);
+            if (WorldGen.InWorld(tileX, tileY, 5))
+            {
+                Tile t = Main.tile[tileX, tileY];
+                if ((t.HasUnactuatedTile && Main.tileSolid[t.TileType]) || t.WallType > 0)
+                    continue;
+            }
+        }
+
+        Vector2 pos = new(sx, sy);
+        float twinkle = 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin(time * star.Speed + star.Phase));
+        float alpha = starMasterAlpha * twinkle;
+        float size = 15f * star.Scale * (0.75f + 0.35f * twinkle);
+
+        Color crimsonStar = i % 4 == 0
+            ? new Color(255, 95, 115)
+            : new Color(215, 18, 42);
+
+        sb.Draw(bloom, pos, null, Emission(crimsonStar, 0.5f * alpha),
+            0f, bloom.Size() * 0.5f, (size * 1.7f) / bloom.Width, SpriteEffects.None, 0f);
+
+        sb.Draw(flare, pos, null, Emission(crimsonStar, 0.95f * alpha),
+            0f, flare.Size() * 0.5f, new Vector2(size / flare.Width, (size * 0.22f) / flare.Height), SpriteEffects.None, 0f);
+        sb.Draw(flare, pos, null, Emission(crimsonStar, 0.95f * alpha),
+            MathHelper.PiOver2, flare.Size() * 0.5f, new Vector2(size / flare.Width, (size * 0.22f) / flare.Height), SpriteEffects.None, 0f);
+
+        if (star.Scale > 1.05f)
+        {
+            sb.Draw(bloom, pos, null, Emission(new Color(255, 215, 225), 0.9f * alpha),
+                0f, bloom.Size() * 0.5f, (size * 0.3f) / bloom.Width, SpriteEffects.None, 0f);
+        }
+    }
+
+    if (beginEndBatch)
+        sb.End();
+}
+public static void DrawAlchemicalBeam(
+    SpriteBatch sb,
+    Vector2 startWorld,
+    float directionAngle,
+    float lengthPx,
+    float widthPx,
+    float time,
+    float seed,
+    Color darkColor,
+    Color primaryColor,
+    Color coreColor,
+    float opacity = 1f,
+    float scrollSpeed = 5.8f,
+    bool drawNozzleBloom = true)
+{
+    if (lengthPx <= 4f || opacity <= 0.01f)
+        return;
+
+    Vector2 startScreen = startWorld - Main.screenPosition;
+    Vector2 dir = directionAngle.ToRotationVector2();
+    Vector2 perp = new(-dir.Y, dir.X);
+    float quadRot = directionAngle + MathHelper.PiOver2;
+
+    Texture2D quadTex = SoftBloomCircle;
+    Texture2D bloom = SoftBloomCircle;
+    Texture2D diamond = SoftSharpDiamond;
+    Texture2D rays = SapphireRayBurst;
+    Texture2D shock = SoftShockwaveRing;
+
+    // 1. Фоновая мягкая подложка свечения (под цилиндром)
+    Vector2 camCenter = Main.screenPosition + new Vector2(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+    float projOnLine = Math.Clamp(Vector2.Dot(camCenter - startWorld, dir), 0f, lengthPx);
+    Vector2 visibleMidScreen = (startWorld + dir * projOnLine) - Main.screenPosition;
+
+    // Мягкий вытянутый glow-шлейф вдоль видимой части луча
+    sb.Draw(diamond, visibleMidScreen, null, Emission(primaryColor, 0.34f * opacity),
+        directionAngle, diamond.Size() * 0.5f,
+        new Vector2(Math.Min(lengthPx, 1600f) / diamond.Width, (widthPx * 3.8f) / diamond.Height),
+        SpriteEffects.None, 0f);
+
+    // 2. Основной fake-3D цилиндр с шейдером
+    Effect? shader = AcidBeamShader;
+    if (shader != null)
+    {
+        shader.Parameters["uTime"]?.SetValue(time);
+        shader.Parameters["uSeed"]?.SetValue(seed);
+        shader.Parameters["uOpacity"]?.SetValue(opacity);
+        shader.Parameters["uScrollSpeed"]?.SetValue(scrollSpeed);
+        shader.Parameters["uDarkColor"]?.SetValue(darkColor.ToVector4());
+        shader.Parameters["uAcidColor"]?.SetValue(primaryColor.ToVector4());
+        shader.Parameters["uCoreColor"]?.SetValue(coreColor.ToVector4());
+
+        sb.End();
+        sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearWrap,
+            DepthStencilState.None, RasterizerState.CullNone, shader, Main.GameViewMatrix.TransformationMatrix);
+
+        Vector2 origin = new(quadTex.Width * 0.5f, quadTex.Height);
+        // 3.1f даёт цилиндру 46% ширины (~1.42x widthPx) и 54% под плавный внешний glow без обрезки
+        sb.Draw(quadTex, startScreen, null, Color.White, quadRot, origin,
+            new Vector2((widthPx * 3.1f) / quadTex.Width, lengthPx / quadTex.Height), SpriteEffects.None, 0f);
+
+        sb.End();
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
+            DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+    }
+    else
+    {
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        Rectangle pixelRect = new(0, 0, 1, 1);
+        Vector2 mid = startScreen + dir * (lengthPx * 0.5f);
+        sb.Draw(pixel, mid, pixelRect, Surface(darkColor, 0.80f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 1.25f, lengthPx), SpriteEffects.None, 0f);
+        sb.Draw(pixel, mid, pixelRect, Emission(primaryColor, 0.90f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.85f, lengthPx), SpriteEffects.None, 0f);
+        sb.Draw(pixel, mid, pixelRect, Emission(coreColor, 0.96f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.30f, lengthPx), SpriteEffects.None, 0f);
+    }
+
+    // 3. Объёмные кольца давления + быстрые нити энергии, бегущие по цилиндру
+    int nodeCount = 3;
+    for (int n = 0; n < nodeCount; n++)
+    {
+        float cycle = (time * 1.85f + n / (float)nodeCount + seed * 0.13f) % 1f;
+        float along = Math.Clamp(projOnLine + (cycle - 0.5f) * 950f, 30f, lengthPx - 30f);
+        Vector2 nodeScreen = (startWorld + dir * along) - Main.screenPosition;
+        float nodeFade = MathF.Sin(cycle * MathHelper.Pi) * opacity;
+
+        // Сплющенное в 3D-перспективе кольцо, скользящее по поверхности трубы
+        sb.Draw(shock, nodeScreen, null, Emission(coreColor, 0.55f * nodeFade),
+            quadRot, shock.Size() * 0.5f,
+            new Vector2((widthPx * 1.55f) / shock.Width, (widthPx * 0.42f) / shock.Height),
+            SpriteEffects.None, 0f);
+
+        // Лёгкие RadialRays на бегущих энергетических узлах
+        sb.Draw(rays, nodeScreen, null, Emission(primaryColor, 0.42f * nodeFade),
+            time * 1.4f + n * 2.1f + seed, rays.Size() * 0.5f,
+            (widthPx * 2.6f) / rays.Width, SpriteEffects.None, 0f);
+    }
+
+    // 4. Сопло снизу (для кислоты): мягкий bloom + RadialRays
+    if (drawNozzleBloom)
+    {
+        float nozzlePulse = 0.90f + 0.10f * MathF.Sin(time * 18f + seed);
+        sb.Draw(rays, startScreen, null, Emission(primaryColor, 0.82f * opacity),
+            time * 1.6f + seed, rays.Size() * 0.5f, (widthPx * 3.8f * nozzlePulse) / rays.Width, SpriteEffects.None, 0f);
+        sb.Draw(rays, startScreen, null, Emission(coreColor, 0.65f * opacity),
+            -time * 2.2f + seed, rays.Size() * 0.5f, (widthPx * 2.2f * nozzlePulse) / rays.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, startScreen, null, Emission(primaryColor, 0.88f * opacity),
+            quadRot, bloom.Size() * 0.5f, new Vector2((widthPx * 2.8f) / bloom.Width, (widthPx * 1.5f) / bloom.Height), SpriteEffects.None, 0f);
+        sb.Draw(bloom, startScreen, null, Emission(coreColor, 0.92f * opacity),
+            quadRot, bloom.Size() * 0.5f, new Vector2((widthPx * 1.3f) / bloom.Width, (widthPx * 0.8f) / bloom.Height), SpriteEffects.None, 0f);
+    }
+}
+
+
 }

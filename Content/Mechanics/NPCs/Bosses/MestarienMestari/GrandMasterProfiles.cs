@@ -60,6 +60,12 @@ public sealed record GrandMasterOrbScaleProfile
         < 11 => 5, // 8..10 Axiom — широкий веер
         _    => 7  // 11+ Axiom — полный веер
     };
+    // На 0 Axiom — заметно медленнее (0.0085), на 4 Axiom — ровно старая скорость (0.013), дальше ускоряется
+    public float TentacleRingRotationSpeed => OrbCount switch
+    {
+        <= 4 => MathHelper.Lerp(0.0085f, 0.0130f, OrbCount / 4f),
+        _    => MathHelper.Lerp(0.0130f, 0.0215f, Math.Clamp((OrbCount - 4) / 8f, 0f, 1f))
+    };
 
     public static GrandMasterOrbScaleProfile FromOrbCount(int orbCount)
     {

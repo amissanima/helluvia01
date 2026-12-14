@@ -65,60 +65,50 @@ namespace helluvia01.Content.Graphics
 
         public void DrawBackgroundLayer(SpriteBatch sb)
         {
-            float eclipse = ScreenPostProcessSystem.DesaturateIntensity;
-            if (eclipse <= 0.01f)
-                return;
-
-            Texture2D pixel = TextureAssets.MagicPixel.Value;
-            float blackAlpha = Math.Clamp(eclipse * 1.15f, 0f, 1f);
-            sb.Draw(
-                pixel,
-                new Rectangle(0, 0, Main.screenWidth + 4, Main.screenHeight + 4),
-                Color.Black * blackAlpha
-            );
+            EffectDrawing.DrawBlackEclipseBackdrop(sb, ScreenPostProcessSystem.DesaturateIntensity);
         }
 
         public void DrawColoredOverWorld(
-            SpriteBatch sb,
-            Matrix targetTransform,
-            Matrix screenOffset,
-            int canvasWidth,
-            int canvasHeight)
+    SpriteBatch sb,
+    Matrix targetTransform,
+    Matrix screenOffset,
+    int canvasWidth,
+    int canvasHeight)
+    {
+        float eclipse = ScreenPostProcessSystem.DesaturateIntensity;
+        if (eclipse <= 0.03f)
+            return;
+
+        EffectDrawing.DrawCrimsonStarfield(sb, screenOffset, eclipse);
+        DrawColoredLonginusProjectiles(sb, targetTransform);
+
+        int impactTicks = ScreenPostProcessSystem.ImpactFrameTicks;
+        if (impactTicks > 0)
         {
-            float eclipse = ScreenPostProcessSystem.DesaturateIntensity;
-            if (eclipse <= 0.03f)
-                return;
+            Texture2D pixel = TextureAssets.MagicPixel.Value;
+            Rectangle fullScreen = new(0, 0, canvasWidth, canvasHeight);
+            Color invertTint = impactTicks >= 3 ? Color.White : new Color(255, 75, 95);
 
-            DrawColoredCrimsonStars(sb, screenOffset, eclipse);
-            DrawColoredLonginusProjectiles(sb, targetTransform);
+            sb.Begin(SpriteSortMode.Immediate, ScreenPostProcessSystem.InvertScreenBlend, SamplerState.PointClamp,
+                DepthStencilState.None, RasterizerState.CullNone);
+            sb.Draw(pixel, fullScreen, invertTint);
+            sb.End();
 
-            int impactTicks = ScreenPostProcessSystem.ImpactFrameTicks;
-            if (impactTicks > 0)
-            {
-                Texture2D pixel = TextureAssets.MagicPixel.Value;
-                Rectangle fullScreen = new(0, 0, canvasWidth, canvasHeight);
-                Color invertTint = impactTicks >= 3 ? Color.White : new Color(255, 75, 95);
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
 
-                sb.Begin(SpriteSortMode.Immediate, ScreenPostProcessSystem.InvertScreenBlend, SamplerState.PointClamp,
-                    DepthStencilState.None, RasterizerState.CullNone);
-                sb.Draw(pixel, fullScreen, invertTint);
-                sb.End();
+            Texture2D bloom = EffectDrawing.SoftBloomCircle;
+            Vector2 epiScreen = ScreenPostProcessSystem.ImpactEpicenter - Main.screenPosition;
+            sb.Draw(
+                bloom, epiScreen, null,
+                EffectDrawing.Surface(new Color(10, 0, 3), 0.96f),
+                0f, bloom.Size() * 0.5f, 340f / bloom.Width,
+                SpriteEffects.None, 0f
+            );
 
-                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
-                    DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
-
-                Texture2D bloom = EffectDrawing.SoftBloomCircle;
-                Vector2 epiScreen = ScreenPostProcessSystem.ImpactEpicenter - Main.screenPosition;
-                sb.Draw(
-                    bloom, epiScreen, null,
-                    EffectDrawing.Surface(new Color(10, 0, 3), 0.96f),
-                    0f, bloom.Size() * 0.5f, 340f / bloom.Width,
-                    SpriteEffects.None, 0f
-                );
-
-                sb.End();
-            }
+            sb.End();
         }
+    }
 
         private static void EnsureStarsInitialized()
         {
