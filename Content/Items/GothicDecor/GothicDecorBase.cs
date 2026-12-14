@@ -1,16 +1,16 @@
+using System;
 using Microsoft.Xna.Framework;
 using Terraria;
-using Terraria.ID;
-using Terraria.ModLoader;
 using Terraria.DataStructures;
 using Terraria.Enums;
+using Terraria.ID;
+using Terraria.ModLoader;
 using Terraria.ObjectData;
 
 namespace helluvia01.Content.Items.GothicDecor
 {
     public enum GothicAnchor { Floor, Ceiling, Wall }
 
-    // Shared placement logic. Each generated class has its own persistent content ID.
     public abstract class GothicDecorTile : ModTile
     {
         protected abstract int Columns { get; }
@@ -22,12 +22,17 @@ namespace helluvia01.Content.Items.GothicDecor
 
         public override void SetStaticDefaults()
         {
+            bool isWindow = Name.Contains("Window", StringComparison.Ordinal);
+            bool isCrimsonLamp = Name.Contains("Lighting", StringComparison.Ordinal)
+                                 || Name.Contains("Brazier", StringComparison.Ordinal)
+                                 || Name.Contains("Candle", StringComparison.Ordinal);
+
             Main.tileFrameImportant[Type] = true;
             Main.tileSolid[Type] = false;
             Main.tileNoAttach[Type] = true;
             Main.tileLavaDeath[Type] = false;
             Main.tileWaterDeath[Type] = false;
-            Main.tileLighted[Type] = LightColor != Vector3.Zero;
+            Main.tileLighted[Type] = LightColor != Vector3.Zero || isWindow || isCrimsonLamp;
             DustType = DustID.Obsidian;
             AddMapEntry(new Color(55, 43, 62));
 
@@ -42,40 +47,74 @@ namespace helluvia01.Content.Items.GothicDecor
             data.DrawYOffset = 0;
             data.StyleHorizontal = true;
             data.UsesCustomCanPlace = true;
+
+            // Снимаем все ограничения опоры для всех декоративных объектов GothicSet:
+            // можно ставить друг на друга, на платформы, в воздух и без задних стен
             data.AnchorBottom = AnchorData.Empty;
             data.AnchorTop = AnchorData.Empty;
             data.AnchorLeft = AnchorData.Empty;
             data.AnchorRight = AnchorData.Empty;
-            data.AnchorWall = Mount == GothicAnchor.Wall;
+            data.AnchorWall = false;
             data.LavaDeath = false;
             data.WaterDeath = false;
             data.LavaPlacement = LiquidPlacement.Allowed;
             data.WaterPlacement = LiquidPlacement.Allowed;
+
             int center = (Columns - 1) / 2;
-            switch (Mount)
+            data.Origin = Mount switch
             {
-                case GothicAnchor.Floor:
-                    data.Origin = new Point16(center, Rows - 1);
-                    data.AnchorBottom = new AnchorData(AnchorType.SolidTile | AnchorType.SolidWithTop | AnchorType.SolidSide, 1, center);
-                    break;
-                case GothicAnchor.Ceiling:
-                    data.Origin = new Point16(center, 0);
-                    data.AnchorTop = new AnchorData(AnchorType.SolidTile | AnchorType.SolidSide | AnchorType.SolidBottom, 1, center);
-                    break;
-                default:
-                    data.Origin = new Point16(center, (Rows - 1) / 2);
-                    break;
-            }
+                GothicAnchor.Floor => new Point16(center, Rows - 1),
+                GothicAnchor.Ceiling => new Point16(center, 0),
+                _ => new Point16(center, (Rows - 1) / 2)
+            };
+
             TileObjectData.addTile(Type);
-            // tModLoader automatically resolves the single matching placeable item for drops.
         }
 
         public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)
         {
             Tile tile = Main.tile[i, j];
-            if (tile.TileFrameX / 18 != (Columns - 1) / 2 || tile.TileFrameY / 18 != LightRow) return;
+            int frameX = tile.TileFrameX / 18;
+            int frameY = tile.TileFrameY / 18;
+
+            // Окна: мягкий красный свет в духе Crimson Torch по всей площади витража
+            if (Name.Contains("Window", StringComparison.Ordinal))
+            {
+                if (frameY >= 1 && frameY <= Math.Max(1, Rows - 2))
+                {
+                    r = 0.86f;
+                    g = 0.12f;
+                    b = 0.22f;
+                }
+                return;
+            }
+
+            // Фонари, жаровни и свечи: яркий багровый факельный свет от плафона/огня
+            if (Name.Contains("Lighting", StringComparison.Ordinal)
+                || Name.Contains("Brazier", StringComparison.Ordinal)
+                || Name.Contains("Candle", StringComparison.Ordinal))
+            {
+                int centerCol = (Columns - 1) / 2;
+                int bulbStartRow = Mount == GothicAnchor.Ceiling ? Math.Max(1, Rows - 3) : 0;
+                int bulbEndRow = Mount == GothicAnchor.Ceiling ? Rows - 1 : Math.Min(Rows - 1, LightRow + 1);
+
+                if (frameX == centerCol && frameY >= bulbStartRow && frameY <= bulbEndRow)
+                {
+                    float flicker = 0.94f + 0.06f * MathF.Sin(Main.GlobalTimeWrappedHourly * 11f + i * 1.7f + j * 2.3f);
+                    r = 1.05f * flicker;
+                    g = 0.16f * flicker;
+                    b = 0.26f * flicker;
+                }
+                return;
+            }
+
+            if (frameX != (Columns - 1) / 2 || frameY != LightRow)
+                return;
+
             Vector3 color = LightColor;
-            r = color.X; g = color.Y; b = color.Z;
+            r = color.X;
+            g = color.Y;
+            b = color.Z;
         }
     }
 

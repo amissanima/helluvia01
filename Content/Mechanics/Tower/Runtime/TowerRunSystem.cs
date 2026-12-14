@@ -308,6 +308,9 @@ public sealed class TowerRunSystem : ModSystem
             }
 
             CarveHubChamber(left, hubTop, right - left + 1, 26, brickWall, layout.ExitGateTile.X, layout);
+
+            TowerInteriorProfile hubInterior = TowerInteriorRegistry.GetOrDefault(profile.InteriorProfileId);
+            TowerMasonryTransformer.ApplyGothicMasonry(layout, hubInterior, Main.rand);
         }
 
         return layout;

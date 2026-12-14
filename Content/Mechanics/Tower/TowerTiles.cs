@@ -35,41 +35,10 @@ public sealed class TowerMonolithTile : ModTile
     public override bool CanExplode(int i, int j) => false;
 }
 
-/// Твёрдый камень с багровыми трещинами для нижнего яруса башни (<= 40 тайлов от земли).
-public sealed class TowerSolidCrackedTile : ModTile
-{
-    public override string Texture => "Terraria/Images/Tiles_" + TileID.CrimtaneBrick;
-
-    public override void SetStaticDefaults()
-    {
-        Main.tileSolid[Type] = true;
-        Main.tileMergeDirt[Type] = false;
-        Main.tileBlockLight[Type] = true;
-        Main.tileLighted[Type] = true;
-
-        MineResist = 999f;
-        MinPick = 9999;
-        DustType = DustID.CrimsonTorch;
-        HitSound = SoundID.Tink;
-
-        AddMapEntry(new Color(58, 12, 22));
-    }
-
-    public override bool CanKillTile(int i, int j, ref bool blockDamaged) => false;
-    public override bool CanExplode(int i, int j) => false;
-
-    public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)
-    {
-        r = 0.25f;
-        g = 0.03f;
-        b = 0.06f;
-    }
-}
-
 /// Проходимый (БЕЗ коллизии) готический камень для всей верхней части башни (> 40 тайлов от земли).
 public sealed class TowerSpireBrickTile : ModTile
 {
-    public override string Texture => "Terraria/Images/Tiles_" + TileID.ObsidianBrick;
+    public override string Texture => "helluvia01/Content/Items/GothicDecor/Tiles/GothicSet02TilesGothicBrickTile";
 
     public override void SetStaticDefaults()
     {
@@ -85,6 +54,14 @@ public sealed class TowerSpireBrickTile : ModTile
         AddMapEntry(new Color(32, 12, 20));
     }
 
+    public override bool TileFrame(int i, int j, ref bool resetFrame, ref bool noBreak)
+    {
+        Tile tile = Main.tile[i, j];
+        tile.TileFrameX = (short)((i & 1) * 18);
+        tile.TileFrameY = (short)((j & 1) * 18);
+        return false;
+    }
+
     public override bool CanKillTile(int i, int j, ref bool blockDamaged) => false;
     public override bool CanExplode(int i, int j) => false;
 }
@@ -92,7 +69,7 @@ public sealed class TowerSpireBrickTile : ModTile
 /// Проходимый (БЕЗ коллизии) камень с багровыми прожилками для верхних ярусов башни (> 40 тайлов от земли).
 public sealed class TowerSpireCrackedTile : ModTile
 {
-    public override string Texture => "Terraria/Images/Tiles_" + TileID.CrimtaneBrick;
+    public override string Texture => "helluvia01/Content/Items/GothicDecor/Tiles/GothicSet01TilesCrackedGlowTile";
 
     public override void SetStaticDefaults()
     {
@@ -108,14 +85,22 @@ public sealed class TowerSpireCrackedTile : ModTile
         AddMapEntry(new Color(64, 14, 24));
     }
 
+    public override bool TileFrame(int i, int j, ref bool resetFrame, ref bool noBreak)
+    {
+        Tile tile = Main.tile[i, j];
+        tile.TileFrameX = (short)((i & 1) * 18);
+        tile.TileFrameY = (short)((j & 1) * 18);
+        return false;
+    }
+
     public override bool CanKillTile(int i, int j, ref bool blockDamaged) => false;
     public override bool CanExplode(int i, int j) => false;
 
     public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)
     {
-        r = 0.32f;
-        g = 0.04f;
-        b = 0.08f;
+        r = 0.22f;
+        g = 0.06f;
+        b = 0.32f;
     }
 }
 
@@ -361,4 +346,33 @@ public sealed class TowerProtectionGlobalTile : GlobalTile
 
     public override bool CanPlace(int i, int j, int type) =>
         !TowerRunSystem.IsInsideTowerBounds(i, j);
+}
+public sealed class TowerSolidCrackedTile : ModTile
+{
+    public override string Texture => "Terraria/Images/Tiles_" + TileID.CrimtaneBrick;
+
+    public override void SetStaticDefaults()
+    {
+        Main.tileSolid[Type] = true;
+        Main.tileMergeDirt[Type] = false;
+        Main.tileBlockLight[Type] = true;
+        Main.tileLighted[Type] = true;
+
+        MineResist = 999f;
+        MinPick = 9999;
+        DustType = DustID.CrimsonTorch;
+        HitSound = SoundID.Tink;
+
+        AddMapEntry(new Color(58, 12, 22));
+    }
+
+    public override bool CanKillTile(int i, int j, ref bool blockDamaged) => false;
+    public override bool CanExplode(int i, int j) => false;
+
+    public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)
+    {
+        r = 0.25f;
+        g = 0.03f;
+        b = 0.06f;
+    }
 }

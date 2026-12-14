@@ -414,6 +414,7 @@ Projectiles: {
 	GlassHeartShard.DisplayName: Glass Heart Shard
 	CovenantWitchRitual.DisplayName: Covenant Witch Ritual
 	FamiliarPet.DisplayName: Familiar Pet
+	UnfetteredCraftEchoBolt.DisplayName: Unfettered Craft Echo Bolt
 }
 
 MonsterAffixes: {

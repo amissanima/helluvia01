@@ -10,6 +10,7 @@ using Terraria.ID;
 using Terraria.IO;
 using Terraria.ModLoader;
 using Terraria.WorldBuilding;
+using helluvia01.Content.Mechanics.Tower.Profiles;
 
 namespace helluvia01.Content.Mechanics.Tower.Generation;
 
@@ -54,6 +55,54 @@ public sealed class TowerGenerator : ModSystem
         int insertIdx = cleanupIdx >= 0 ? cleanupIdx : tasks.Count;
 
         tasks.Insert(insertIdx, new PassLegacy("helluvia01: Crimson Spire Cathedral", GenerateTowerPass, 20f));
+    }
+    public override void OnWorldLoad()
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        int portalType = ModContent.TileType<TowerEntrancePortalTile>();
+        int monolithType = ModContent.TileType<TowerMonolithTile>();
+        int oldGlassType = ModContent.TileType<TowerStainedGlassTile>();
+
+        int minX = 250;
+        int maxX = Main.maxTilesX - 250;
+        int minY = Math.Max(50, (int)Main.worldSurface - 140);
+        int maxY = Math.Min(Main.maxTilesY - 200, (int)Main.worldSurface + 60);
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (!t.HasTile || t.TileType != portalType || t.TileFrameX != 18 || t.TileFrameY != 54)
+                    continue;
+
+                int centerX = x;
+                int terraceY = y + 2;
+                int hallCeilingSolidY = terraceY - 24;
+                int galleryCeilingY = terraceY - 35;
+
+                bool hasOldMonolith = WorldGen.InWorld(centerX, terraceY + 1, 5)
+                                      && Main.tile[centerX, terraceY + 1].TileType == monolithType;
+                bool hasOldGlass = WorldGen.InWorld(centerX - 35, terraceY - 9, 5)
+                                   && Main.tile[centerX - 35, terraceY - 9].TileType == oldGlassType;
+
+                if (hasOldMonolith || hasOldGlass)
+                {
+                    TowerInteriorProfile preset = TowerInteriorRegistry.GetOrDefault("OpulentCathedral");
+                    TowerInteriorDecorator.DecorateOverworldLobby(
+                        centerX,
+                        terraceY,
+                        hallCeilingSolidY,
+                        galleryCeilingY,
+                        preset,
+                        WorldGen.genRand
+                    );
+                }
+                return;
+            }
+        }
     }
 
     private static void GenerateTowerPass(GenerationProgress progress, GameConfiguration configuration)
@@ -294,7 +343,7 @@ public sealed class TowerGenerator : ModSystem
             }
         }
 
-        // 4.3. Окантовка потолка зала (багровый карниз) + верхний балкон-трифорий (terraceY - 34 .. terraceY - 25)
+        // 4.3. Окантовка потолка зала + верхний балкон-трифорий (terraceY - 34 .. terraceY - 25)
         for (int x = centerX - hallHalfW; x <= centerX + hallHalfW; x++)
         {
             SetBlock(x, hallCeilingSolidY, pal.SolidCracked, pal.StoneWall);
@@ -308,6 +357,7 @@ public sealed class TowerGenerator : ModSystem
                 ClearToWall(x, y, pal.StoneWall);
             }
         }
+
         // Платформы-переходы между главным залом и верхним балконом у краёв зала (centerX ± 45)
         for (int side = -1; side <= 1; side += 2)
         {
@@ -319,60 +369,19 @@ public sealed class TowerGenerator : ModSystem
             }
         }
 
-        // 4.4. Декоративная background-архитектура: пилястры, витражные окна, фрески и окантовка
-        int[] columnCenters =
-        {
-            centerX - 42, centerX - 29, centerX - 16,
-            centerX + 16, centerX + 29, centerX + 42
-        };
-
-        for (int c = 0; c < columnCenters.Length; c++)
-        {
-            int cx = columnCenters[c];
-            // Проходимые готические столбы с багровой окантовкой от пола до потолка
-            for (int y = hallCeilingSolidY + 1; y <= terraceY - 1; y++)
-            {
-                bool isJoint = (terraceY - y) % 5 == 0;
-                SetBlock(cx, y, isJoint ? pal.PassableCracked : pal.PassableBrick, pal.StoneWall);
-                SetBlock(cx + 1, y, isJoint ? pal.PassableCracked : pal.PassableBrick, pal.StoneWall);
-            }
-
-            // Капители-кронштейны вверху колонны
-            SetBlock(cx - 1, hallCeilingSolidY + 1, pal.PassableCracked, pal.StoneWall);
-            SetBlock(cx + 2, hallCeilingSolidY + 1, pal.PassableCracked, pal.StoneWall);
-            WorldGen.SlopeTile(cx - 1, hallCeilingSolidY + 1, (int)SlopeType.SlopeUpLeft);
-            WorldGen.SlopeTile(cx + 2, hallCeilingSolidY + 1, (int)SlopeType.SlopeUpRight);
-
-            // База колонны у пола
-            SetBlock(cx - 1, terraceY - 1, pal.PassableCracked, pal.StoneWall);
-            SetBlock(cx + 2, terraceY - 1, pal.PassableCracked, pal.StoneWall);
-            WorldGen.SlopeTile(cx - 1, terraceY - 1, (int)SlopeType.SlopeDownLeft);
-            WorldGen.SlopeTile(cx + 2, terraceY - 1, (int)SlopeType.SlopeDownRight);
-        }
-
-        // Высокие стрельчатые витражи в пролётах (centerX ± 35 и centerX ± 22)
+        // 4.4. Фоновые ниши под витражи (без старых блокирующих тайлов, чтобы встали модовые окна и фрески)
         int[] windowCenters = { centerX - 35, centerX - 22, centerX + 22, centerX + 35 };
         for (int w = 0; w < windowCenters.Length; w++)
         {
             int wx = windowCenters[w];
-            CarveGothicLancetWindow(wx, bottomY: terraceY - 9, width: 5, height: 12, pal);
-
-            // Фрески / готические полотна под витражами (y = terraceY - 5)
-            WorldGen.PlaceObject(wx, terraceY - 5, TileID.Painting6X4, mute: true, style: 12);
-        }
-
-        // Окно-роза и витражные пилястры на верхнем балконе-трифории
-        int roseCenterY = galleryCeilingY + 5;
-        for (int dy = -2; dy <= 2; dy++)
-        {
-            for (int dx = -2; dx <= 2; dx++)
+            for (int wy = terraceY - 20; wy <= terraceY - 9; wy++)
             {
-                if (dx * dx + dy * dy <= 5)
-                    SetBlock(centerX + dx, roseCenterY + dy, pal.StainedGlass, pal.GlassWall);
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    ClearToWall(wx + dx, wy, pal.GlassWall);
+                }
             }
         }
-        CarveGothicLancetWindow(centerX - 22, bottomY: hallCeilingSolidY - 2, width: 5, height: 6, pal);
-        CarveGothicLancetWindow(centerX + 22, bottomY: hallCeilingSolidY - 2, width: 5, height: 6, pal);
 
         // 4.5. Центральный священный алтарь-подиум и портал-разлом в сердце собора
         for (int x = centerX - 6; x <= centerX + 6; x++)
@@ -395,51 +404,17 @@ public sealed class TowerGenerator : ModSystem
         WorldGen.PlaceObject(centerX, terraceY - 2, ModContent.TileType<TowerEntrancePortalTile>(), mute: true);
 
         // =========================================================================
-        // 5. ДЕКОР ИНТЕРЬЕРА: ЛЮСТРЫ, ФОНАРИ, КАНДЕЛЯБРЫ, ВАЗЫ, СТАТУИ И ЗНАМЁНА
+        // 5. ДЕКОР ИНТЕРЬЕРА И ОБЛИЦОВКА ИЗ ПАКОВ GOTHICSET01 + GOTHICSET02
         // =========================================================================
-        // Люстры (Obsidian Chandeliers, style 29) под сводами каждого пролёта
-        int[] chandelierXs = { centerX - 35, centerX - 22, centerX - 8, centerX + 8, centerX + 22, centerX + 35 };
-        for (int i = 0; i < chandelierXs.Length; i++)
-        {
-            WorldGen.PlaceObject(chandelierXs[i], hallCeilingSolidY + 1, TileID.Chandeliers, mute: true, style: 29);
-        }
-
-        // Подвесные фонари (Hanging Lanterns) и багровые знамёна (Banners) вдоль зала и балкона
-        int[] lanternXs = { centerX - 45, centerX - 13, centerX + 13, centerX + 45 };
-        for (int i = 0; i < lanternXs.Length; i++)
-        {
-            WorldGen.PlaceObject(lanternXs[i], hallCeilingSolidY + 1, TileID.HangingLanterns, mute: true, style: 1);
-            WorldGen.PlaceObject(lanternXs[i], galleryCeilingY + 1, TileID.HangingLanterns, mute: true, style: 1);
-        }
-
-        int[] bannerXs = { centerX - 39, centerX - 31, centerX - 26, centerX - 18, centerX - 11, centerX + 11, centerX + 18, centerX + 26, centerX + 31, centerX + 39 };
-        for (int i = 0; i < bannerXs.Length; i++)
-        {
-            WorldGen.PlaceObject(bannerXs[i], hallCeilingSolidY + 1, TileID.Banners, mute: true, style: 6);
-        }
-
-        // Статуи горгулий и рыцарей на постаментах у входов и вокруг центрального портала
-        int[] statueXs = { centerX - 46, centerX - 12, centerX + 11, centerX + 45 };
-        for (int i = 0; i < statueXs.Length; i++)
-        {
-            int style = (i == 1 || i == 2) ? 44 : 30; // Горгульи у портала, доспехи у входов
-            WorldGen.PlaceObject(statueXs[i], terraceY - 1, TileID.Statues, mute: true, style: style);
-        }
-
-        // Обсидиановые канделябры и напольные лампы рядом с колоннами и подиумом
-        WorldGen.PlaceObject(centerX - 5, terraceY - 2, TileID.Candelabras, mute: true, style: 23);
-        WorldGen.PlaceObject(centerX + 4, terraceY - 2, TileID.Candelabras, mute: true, style: 23);
-        WorldGen.PlaceObject(centerX - 31, terraceY - 1, TileID.Lamps, mute: true, style: 24);
-        WorldGen.PlaceObject(centerX + 32, terraceY - 1, TileID.Lamps, mute: true, style: 24);
-        WorldGen.PlaceObject(centerX - 18, terraceY - 1, TileID.Lamps, mute: true, style: 24);
-        WorldGen.PlaceObject(centerX + 19, terraceY - 1, TileID.Lamps, mute: true, style: 24);
-
-        // Тёмные готические вазы / урны (Obsidian Pots, style 13) вдоль стен зала
-        int[] vaseXs = { centerX - 38, centerX - 33, centerX - 25, centerX - 20, centerX + 19, centerX + 24, centerX + 32, centerX + 37 };
-        for (int i = 0; i < vaseXs.Length; i++)
-        {
-            WorldGen.PlaceObject(vaseXs[i], terraceY - 1, TileID.Pots, mute: true, style: 13);
-        }
+        TowerInteriorProfile preset = TowerInteriorRegistry.GetOrDefault("OpulentCathedral");
+        TowerInteriorDecorator.DecorateOverworldLobby(
+            centerX,
+            terraceY,
+            hallCeilingSolidY,
+            galleryCeilingY,
+            preset,
+            WorldGen.genRand
+        );
     }
 
     private static void BuildTier2UpperNaveAndButtresses(int centerX, int tier1TopY, int tier2TopY, SpirePalette pal)
