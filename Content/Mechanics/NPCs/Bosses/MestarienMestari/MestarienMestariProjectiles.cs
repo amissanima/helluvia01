@@ -21,6 +21,7 @@ namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
 /// </summary>
 public sealed class GrandMasterTransientVfx : ModProjectile
 {
+    
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
     public enum GrandMasterCastWord : byte
     {
@@ -43,6 +44,8 @@ public sealed class GrandMasterTransientVfx : ModProjectile
         7 => 38,
         8 => 42,
         9 => 22,
+        10 => 22, // Агрессивный контакт с BloodOrb + HDLightningCluster
+        11 => 28, // Большой ответный HDLightning
         _ => 22
     };
 
@@ -74,19 +77,25 @@ public sealed class GrandMasterTransientVfx : ModProjectile
     => Spawn(source, worldPos, Vector2.Zero, 2f, scale, 42);
 
     public static void SpawnArcaneCastBurst(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, float aimRotation, float scale = 1f, GrandMasterCastWord word = GrandMasterCastWord.Pierce)
-        => Spawn(source, worldPos, new Vector2(aimRotation, (float)word), 6f, scale, 26);
+        => Spawn(source, worldPos, new Vector2(aimRotation, (float)word), 6f, scale, 36);
 
     public static void SpawnBlackHoleSpawn(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, float scale = 1f)
-        => Spawn(source, worldPos, new Vector2(Main.rand.NextFloat(MathHelper.TwoPi), (float)GrandMasterCastWord.Void), 7f, scale, 28);
+        => Spawn(source, worldPos, new Vector2(Main.rand.NextFloat(MathHelper.TwoPi), (float)GrandMasterCastWord.Void), 7f, scale, 38);
 
     public static void SpawnRunicCastHalo(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, GrandMasterCastWord word, float radiusPx = 88f, float rotation = 0f)
-        => Spawn(source, worldPos, new Vector2(rotation, (float)word), 8f, radiusPx, 30);
+        => Spawn(source, worldPos, new Vector2(rotation, (float)word), 8f, radiusPx, 42);
 
     public static void SpawnHexDetonation(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, float radiusPx)
         => Spawn(source, worldPos, Vector2.Zero, 3f, radiusPx, 34);
 
     public static void SpawnFireballBlast(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, float radiusPx)
         => Spawn(source, worldPos, Vector2.Zero, 4f, radiusPx, 38);
+
+    public static void SpawnBloodOrbImpact(Terraria.DataStructures.IEntitySource source, Vector2 worldPos, float hitAngle, bool mirrored)
+        => Spawn(source, worldPos, new Vector2(hitAngle, mirrored ? 1f : 0f), 10f, 1f, 22);
+
+    public static void SpawnHeavyBloodLightning(Terraria.DataStructures.IEntitySource source, Vector2 startWorld, Vector2 endWorld, bool mirrored)
+        => Spawn(source, startWorld, endWorld, 11f, mirrored ? 1f : 0f, 28);
 
     private static void Spawn(Terraria.DataStructures.IEntitySource source, Vector2 pos, Vector2 vel, float mode, float param, int life)
     {
@@ -372,6 +381,7 @@ public sealed class GrandMasterTransientVfx : ModProjectile
                     sb.Draw(ring, wavePos, null, EffectDrawing.Emission(wCol, 0.98f * wFade),
                         backRot, ring.Size() * 0.5f, new Vector2(widthPx / ring.Width, heightPx / ring.Height), SpriteEffects.None, 0f);
                 }
+                
 
                 // Конус острых игл, выстреливающих строго назад
                 const int rayCount = 11;
@@ -395,6 +405,85 @@ public sealed class GrandMasterTransientVfx : ModProjectile
                 EffectDrawing.DrawSharpCrossFlare(screenPos, backRot, progress, 230f * s, 22f * s, obsidian, magma, core, fade, crossRatio: 0.85f);
                 break;
             }
+            case 10: // BloodOrbImpact — агрессивный контакт + радиальный HDLightningCluster
+            {
+                float hitRot = Projectile.velocity.X;
+                bool mirrored = Projectile.velocity.Y > 0.5f;
+                float time = Main.GlobalTimeWrappedHourly;
+                float flash = MathF.Pow(1f - progress, 2.2f);
+
+                Color primary = mirrored ? new Color(65, 215, 255) : new Color(245, 22, 58);
+                Color core = mirrored ? new Color(235, 252, 255) : new Color(255, 220, 226);
+
+                sb.Draw(bloom, screenPos, null, EffectDrawing.Surface(obsidian, 0.92f * fade),
+                    0f, bloom.Size() * 0.5f, (195f * (0.6f + 0.5f * easeOut)) / bloom.Width, SpriteEffects.None, 0f);
+                sb.Draw(bloom, screenPos, null, EffectDrawing.Emission(primary, 0.95f * flash),
+                    0f, bloom.Size() * 0.5f, (165f * (0.7f + 0.4f * easeOut)) / bloom.Width, SpriteEffects.None, 0f);
+
+                // Двойная ударная волна от контакта
+                sb.Draw(ring, screenPos, null, EffectDrawing.Surface(obsidian, 0.80f * fade),
+                    hitRot, ring.Size() * 0.5f, MathHelper.Lerp(26f, 215f, easeOut) / ring.Width, SpriteEffects.None, 0f);
+                sb.Draw(ring, screenPos, null, EffectDrawing.Emission(primary, 1.0f * fade),
+                    -hitRot, ring.Size() * 0.5f, MathHelper.Lerp(20f, 195f, easeOut) / ring.Width, SpriteEffects.None, 0f);
+                sb.Draw(ring, screenPos, null, EffectDrawing.Emission(core, 0.95f * flash),
+                    hitRot, ring.Size() * 0.5f, MathHelper.Lerp(12f, 125f, easeOut) / ring.Width, SpriteEffects.None, 0f);
+
+                EffectDrawing.DrawSharpCrossFlare(screenPos, hitRot, progress, 240f, 26f, obsidian, primary, core, fade, crossRatio: 0.72f);
+
+                // 6 кластеров HD-молний во все стороны от сферы
+                for (int k = 0; k < 6; k++)
+                {
+                    float ang = hitRot + k * (MathHelper.TwoPi / 6f) + MathF.Sin(Projectile.whoAmI + k * 2.3f) * 0.22f;
+                    float reach = MathHelper.Lerp(38f, 148f + (k % 2) * 34f, easeOut);
+                    Vector2 endScreen = screenPos + ang.ToRotationVector2() * reach;
+
+                    EffectDrawing.DrawUltraHDLightningCluster(
+                        sb: sb,
+                        startScreenPos: screenPos,
+                        endScreenPos: endScreen,
+                        time: time + k * 0.19f,
+                        opacity: fade,
+                        darkColor: obsidian,
+                        crimsonColor: primary,
+                        coreColor: core,
+                        sagPx: 0f
+                    );
+                }
+                break;
+            }
+            case 11: // HeavyBloodLightning — мощный ответный разряд HD-молнии
+            {
+                bool mirrored = Projectile.ai[1] > 0.5f;
+                float time = Main.GlobalTimeWrappedHourly;
+                Vector2 endWorld = Projectile.velocity;
+                Vector2 endScreen = endWorld - Main.screenPosition;
+                Color primary = mirrored ? new Color(85, 225, 255) : new Color(245, 22, 58);
+                Color core = mirrored ? new Color(235, 252, 255) : new Color(255, 232, 236);
+
+                // Основной толстый ствол + два параллельных HD-кластера
+                EffectDrawing.DrawCrimsonLightning(Projectile.Center, endWorld, progress, Projectile.whoAmI * 4.17f, 1.85f, false, core);
+                for (int c = 0; c < 2; c++)
+                {
+                    EffectDrawing.DrawUltraHDLightningCluster(
+                        sb: sb,
+                        startScreenPos: screenPos,
+                        endScreenPos: endScreen,
+                        time: time * 1.4f + c * 0.31f,
+                        opacity: fade * 1.05f,
+                        darkColor: obsidian,
+                        crimsonColor: primary,
+                        coreColor: core,
+                        sagPx: c == 0 ? 0f : 14f
+                    );
+                }
+
+                // Вспышка в точке удара
+                float flash = MathF.Pow(1f - progress, 1.8f);
+                sb.Draw(bloom, endScreen, null, EffectDrawing.Emission(primary, 0.95f * flash),
+                    0f, bloom.Size() * 0.5f, MathHelper.Lerp(70f, 220f, easeOut) / bloom.Width, SpriteEffects.None, 0f);
+                EffectDrawing.DrawSharpCrossFlare(endScreen, progress * 1.2f, progress, 260f, 30f, obsidian, primary, core, fade, crossRatio: 0.9f);
+                break;
+            }
         }
 
         return false;
@@ -408,16 +497,48 @@ public sealed class GrandMasterDeathOrb : ModProjectile
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
 
+    private const int MaxHits = 5;
+    private int _hitCooldown;
+    private float _hitFlash;
+
+    private int HitsTaken => (int)Projectile.ai[2];
+    private int HitsRemaining => Math.Max(0, MaxHits - HitsTaken);
+
     public override void SetDefaults()
     {
-        Projectile.width = 36;
-        Projectile.height = 36;
+        Projectile.width = 46;
+        Projectile.height = 46;
         Projectile.hostile = false;
         Projectile.friendly = false;
-        Projectile.penetrate = 1;
+        Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
+        Projectile.hide = true;
         Projectile.timeLeft = 18000;
+    }
+
+    public override void DrawBehind(
+        int index,
+        System.Collections.Generic.List<int> behindNPCsAndTiles,
+        System.Collections.Generic.List<int> behindNPCs,
+        System.Collections.Generic.List<int> behindProjectiles,
+        System.Collections.Generic.List<int> overPlayers,
+        System.Collections.Generic.List<int> overWiresUI)
+    {
+        behindNPCs.Add(index);
+    }
+
+    private static bool IsAoeProjectile(Projectile p)
+    {
+        // Крупные взрывы, ауры, волны, широкие кливы
+        if (Math.Max(p.width, p.height) > 96)
+            return true;
+
+        // Стоячие или почти неподвижные пробивающие зоны (облака, вспышки взрыва, поля урона)
+        if (p.penetrate == -1 && p.velocity.LengthSquared() < 4f)
+            return true;
+
+        return false;
     }
 
     public override void AI()
@@ -429,12 +550,21 @@ public sealed class GrandMasterDeathOrb : ModProjectile
             return;
         }
 
+        if (_hitCooldown > 0)
+            _hitCooldown--;
+        if (_hitFlash > 0f)
+            _hitFlash = Math.Max(0f, _hitFlash - 0.10f);
+
         int slot = (int)Projectile.ai[1];
         int total = Math.Max(1, boss.OrbProfile.DeathOrbCount);
-        float angle = boss.OrbitalAngle + slot * (MathHelper.TwoPi / total);
 
-        Projectile.Center = boss.NPC.Center + new Vector2(MathF.Cos(angle) * 145f, MathF.Sin(angle) * 115f);
-        Projectile.rotation += 0.06f;
+        // В 2.55 раза быстрее базовой орбиты
+        float angle = boss.OrbitalAngle * 2.55f + slot * (MathHelper.TwoPi / total);
+        Projectile.Center = boss.NPC.Center + new Vector2(MathF.Cos(angle) * 210f, MathF.Sin(angle) * 168f);
+        Projectile.rotation += 0.14f;
+
+        if (_hitCooldown > 0)
+            return;
 
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
@@ -442,15 +572,42 @@ public sealed class GrandMasterDeathOrb : ModProjectile
             if (!p.active || !p.friendly || p.hostile || p.damage <= 0 || !p.Hitbox.Intersects(Projectile.Hitbox))
                 continue;
 
+            if (IsAoeProjectile(p))
+                continue;
+
             if (p.usesLocalNPCImmunity && p.localNPCImmunity[ownerIndex] != 0)
                 continue;
 
             if (p.penetrate > 0)
+            {
                 p.penetrate--;
+                if (p.penetrate == 0)
+                    p.Kill();
+            }
 
-            boss.NotifyDeathOrbShattered(Projectile.Center);
-            Projectile.Kill();
-            return;
+            _hitCooldown = 8;
+            _hitFlash = 1f;
+            Projectile.ai[2] += 1f;
+            Projectile.netUpdate = true;
+
+            if (HitsTaken >= MaxHits)
+            {
+                boss.NotifyDeathOrbShattered(Projectile.Center);
+                Projectile.Kill();
+                return;
+            }
+
+            // Отдача и треск щита на 1..4 попадании
+            float dmgRatio = HitsTaken / (float)MaxHits;
+            if (!Main.dedServ)
+                SoundEngine.PlaySound(SoundID.Item27 with { Pitch = -0.15f + dmgRatio * 0.65f, Volume = 0.85f }, Projectile.Center);
+
+            EffectDrawing.SpawnParallaxNeedleWave(
+                Projectile.Center, 8, 5f, 12f,
+                new Color(162, 48, 238), new Color(255, 220, 110), lengthScale: 0.72f
+            );
+            MestarienMestari.PulseCamera(Projectile.Center, Vector2.UnitY, 3.5f, 9f, 6);
+            break;
         }
     }
 
@@ -458,6 +615,10 @@ public sealed class GrandMasterDeathOrb : ModProjectile
     {
         SpriteBatch sb = Main.spriteBatch;
         Vector2 pos = Projectile.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+
+        if (_hitFlash > 0.01f)
+            pos += Main.rand.NextVector2Circular(5f * _hitFlash, 5f * _hitFlash);
 
         int ownerIndex = (int)Projectile.ai[0];
         if (ownerIndex >= 0 && ownerIndex < Main.maxNPCs && Main.npc[ownerIndex].active)
@@ -466,7 +627,7 @@ public sealed class GrandMasterDeathOrb : ModProjectile
                 sb: sb,
                 startScreen: Main.npc[ownerIndex].Center - Main.screenPosition,
                 endScreen: pos,
-                time: Main.GlobalTimeWrappedHourly,
+                time: time,
                 opacity: 0.78f,
                 darkColor: new Color(10, 2, 16),
                 crimsonColor: new Color(155, 45, 225),
@@ -474,12 +635,53 @@ public sealed class GrandMasterDeathOrb : ModProjectile
             );
         }
 
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Texture2D hex = EffectDrawing.CursedHexSeal;
+        float dmgRatio = HitsTaken / (float)MaxHits;
+        float pulse = 0.5f + 0.5f * MathF.Sin(time * (6.4f + dmgRatio * 8f) + Projectile.ai[1] * 2.1f);
+        float sphereDiam = 58f + pulse * 4f + _hitFlash * 10f;
+        float charge = Math.Clamp(0.24f + dmgRatio * 0.45f + _hitFlash * 0.55f, 0f, 1f);
 
-        sb.Draw(bloom, pos, null, EffectDrawing.Surface(new Color(10, 2, 6), 0.85f), 0f, bloom.Size() * 0.5f, 0.72f, SpriteEffects.None, 0f);
-        sb.Draw(bloom, pos, null, EffectDrawing.Emission(new Color(155, 45, 225), 1.1f), 0f, bloom.Size() * 0.5f, 0.55f, SpriteEffects.None, 0f);
-        sb.Draw(hex, pos, null, EffectDrawing.Emission(new Color(255, 205, 70), 0.9f), Projectile.rotation, hex.Size() * 0.5f, 0.42f, SpriteEffects.None, 0f);
+        Color crustColor  = new(10, 2, 18);
+        Color violetColor = Color.Lerp(new Color(162, 48, 238), new Color(255, 110, 210), _hitFlash * 0.65f);
+        Color goldCore    = new(255, 212, 85);
+
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D shock = EffectDrawing.SoftShockwaveRing;
+        Texture2D hex   = EffectDrawing.CursedHexSeal;
+        Texture2D star  = EffectDrawing.SoftSharpDiamond;
+
+        sb.Draw(bloom, pos, null, EffectDrawing.Surface(crustColor, 0.90f),
+            0f, bloom.Size() * 0.5f, (sphereDiam * 1.42f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, pos, null, EffectDrawing.Emission(violetColor, 0.58f + pulse * 0.18f + _hitFlash * 0.45f),
+            0f, bloom.Size() * 0.5f, (sphereDiam * 1.60f) / bloom.Width, SpriteEffects.None, 0f);
+
+        EffectDrawing.DrawSolarPlanetSphere(
+            sb: sb,
+            worldCenter: Projectile.Center,
+            diameterPx: sphereDiam,
+            charge: charge,
+            seed: Projectile.whoAmI * 4.31f,
+            crustColor: crustColor,
+            magmaColor: violetColor,
+            coreColor: goldCore,
+            opacity: 1f
+        );
+
+        sb.Draw(shock, pos, null, EffectDrawing.Emission(goldCore, 0.72f + pulse * 0.22f),
+            -Projectile.rotation * 1.3f, shock.Size() * 0.5f, (sphereDiam * 1.18f) / shock.Width, SpriteEffects.None, 0f);
+        sb.Draw(hex, pos, null, EffectDrawing.Emission(goldCore, 0.92f),
+            Projectile.rotation, hex.Size() * 0.5f, (sphereDiam * 1.48f) / hex.Width, SpriteEffects.None, 0f);
+
+        // Индикатор оставшихся хитов (5 золотых узлов по периметру)
+        int left = HitsRemaining;
+        float pipRadius = sphereDiam * 0.78f;
+        for (int p = 0; p < left; p++)
+        {
+            float a = -Projectile.rotation * 1.6f + p * (MathHelper.TwoPi / MaxHits);
+            Vector2 pipPos = pos + a.ToRotationVector2() * pipRadius;
+            sb.Draw(star, pipPos, null, EffectDrawing.Emission(goldCore, 0.95f),
+                a, star.Size() * 0.5f, new Vector2(14f / star.Width, 8f / star.Height), SpriteEffects.None, 0f);
+        }
+
         return false;
     }
 }
@@ -493,19 +695,31 @@ public sealed class GrandMasterBloodOrb : ModProjectile
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
 
     private int _retaliationCooldown;
+    private int _retaliationCount;
 
     public override void SetDefaults()
     {
-        Projectile.width = 40;
-        Projectile.height = 40;
+        Projectile.width = 48;
+        Projectile.height = 48;
         Projectile.hostile = false;
         Projectile.friendly = false;
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
+        Projectile.hide = true;
         Projectile.timeLeft = 18000;
     }
-    
+
+    public override void DrawBehind(
+        int index,
+        System.Collections.Generic.List<int> behindNPCsAndTiles,
+        System.Collections.Generic.List<int> behindNPCs,
+        System.Collections.Generic.List<int> behindProjectiles,
+        System.Collections.Generic.List<int> overPlayers,
+        System.Collections.Generic.List<int> overWiresUI)
+    {
+        behindNPCs.Add(index);
+    }
 
     public override void AI()
     {
@@ -524,7 +738,7 @@ public sealed class GrandMasterBloodOrb : ModProjectile
         float angle = -boss.OrbitalAngle * 1.15f + slot * (MathHelper.TwoPi / total);
 
         Projectile.Center = boss.NPC.Center + new Vector2(MathF.Cos(angle) * 285f, MathF.Sin(angle) * 225f);
-        Projectile.rotation -= 0.05f;
+        Projectile.rotation -= 0.055f;
 
         if (_retaliationCooldown > 0)
             return;
@@ -540,44 +754,116 @@ public sealed class GrandMasterBloodOrb : ModProjectile
                 continue;
 
             _retaliationCooldown = 18;
+            _retaliationCount++;
+            float hitAngle = (p.Center - Projectile.Center).SafeNormalize(Vector2.UnitX).ToRotation();
+
             if (p.penetrate > 0)
+            {
                 p.penetrate--;
+                if (p.penetrate == 0)
+                    p.Kill();
+            }
 
-            if (boss.CovenantState.HasXaephsMirror)
+            bool mirrored = boss.CovenantState.HasXaephsMirror;
+            bool triggerHeavyLightning = _retaliationCount % 3 == 0;
+
+            // Агрессивный эффект контакта на каждый удар
+            Color contactGlow = mirrored ? new Color(85, 225, 255) : new Color(245, 22, 58);
+            Color contactCore = mirrored ? new Color(235, 252, 255) : new Color(255, 232, 236);
+            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 16, 8f, 20f, contactGlow, contactCore, lengthScale: 1.05f);
+            MestarienMestari.PulseCamera(Projectile.Center, hitAngle.ToRotationVector2(), triggerHeavyLightning ? 10f : 5.5f, 11f, triggerHeavyLightning ? 14 : 8);
+
+            if (!Main.dedServ)
             {
-                if (Main.netMode != NetmodeID.MultiplayerClient)
+                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = triggerHeavyLightning ? -0.25f : 0.15f, Volume = triggerHeavyLightning ? 1.05f : 0.85f }, Projectile.Center);
+                for (int d = 0; d < 14; d++)
                 {
-                    GrandMasterTransientVfx.SpawnLightningBeam(Projectile.GetSource_FromThis(), Projectile.Center, boss.NPC.Center, mirrored: true);
-                    boss.NPC.SimpleStrikeNPC((int)(p.damage * 1.35f), 0, crit: true, noPlayerInteraction: false);
+                    Vector2 vel = Main.rand.NextVector2Unit() * Main.rand.NextFloat(5f, 14f);
+                    Dust dust = Dust.NewDustPerfect(Projectile.Center, mirrored ? DustID.Electric : DustID.CrimsonTorch, vel, Alpha: 30, Scale: Main.rand.NextFloat(1.4f, 2.3f));
+                    dust.noGravity = true;
                 }
             }
-            else
+
+            if (Main.netMode != NetmodeID.MultiplayerClient)
             {
-                EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 10, 8f, 16f, new Color(245, 22, 58), new Color(255, 252, 250));
-                if (!Main.dedServ)
-                    SoundEngine.PlaySound(SoundID.Item122, Projectile.Center);
+                // Кластер HD-молний и шоквейв вокруг самой сферы
+                GrandMasterTransientVfx.SpawnBloodOrbImpact(Projectile.GetSource_FromThis(), Projectile.Center, hitAngle, mirrored);
 
-                if (Main.netMode != NetmodeID.MultiplayerClient)
+                if (mirrored)
                 {
-                    GrandMasterTransientVfx.SpawnLightningBeam(Projectile.GetSource_FromThis(), Projectile.Center, ownerPlayer.Center, mirrored: false);
-                    Vector2 aim = (ownerPlayer.Center - Projectile.Center).SafeNormalize(Vector2.UnitY) * 15f;
-                    Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, aim, ModContent.ProjectileType<GrandMasterArcaneNeedle>(), Projectile.damage, 0f, Main.myPlayer);
-                }
+                    if (triggerHeavyLightning)
+                        GrandMasterTransientVfx.SpawnHeavyBloodLightning(Projectile.GetSource_FromThis(), Projectile.Center, boss.NPC.Center, mirrored: true);
+                    else
+                        GrandMasterTransientVfx.SpawnLightningBeam(Projectile.GetSource_FromThis(), Projectile.Center, boss.NPC.Center, mirrored: true);
 
-                if (ownerPlayer.whoAmI == Main.myPlayer)
-                    ownerPlayer.GetModPlayer<BloodDebtPlayer>().AddStack(ownerPlayer);
+                    float mult = triggerHeavyLightning ? 1.85f : 1.35f;
+                    boss.NPC.SimpleStrikeNPC((int)(p.damage * mult), 0, crit: true, noPlayerInteraction: false);
+                }
+                else
+                {
+                    // Веер кроваво-красных ArcaneNeedle (ai0: 1f)
+                    Vector2 baseDir = (ownerPlayer.Center - Projectile.Center).SafeNormalize(Vector2.UnitY);
+                    int fanCount = boss.OrbProfile.BloodOrbRetaliationCount;
+                    float spread = fanCount switch
+                    {
+                        <= 1 => 0f,
+                        3    => 0.46f,
+                        5    => 0.68f,
+                        _    => 0.86f
+                    };
+                    int needleType = ModContent.ProjectileType<GrandMasterArcaneNeedle>();
+
+                    for (int k = 0; k < fanCount; k++)
+                    {
+                        float ang = fanCount == 1
+                            ? 0f
+                            : MathHelper.Lerp(-spread * 0.5f, spread * 0.5f, k / (float)(fanCount - 1));
+
+                        Projectile.NewProjectile(
+                            Projectile.GetSource_FromThis(),
+                            Projectile.Center,
+                            baseDir.RotatedBy(ang) * 14.5f,
+                            needleType,
+                            Projectile.damage,
+                            0f,
+                            Main.myPlayer,
+                            ai0: 1f // Кроваво-красный режим
+                        );
+                    }
+
+                    // Каждый 3-й хит — мощный ответный HDLightning прямо в игрока
+                    if (triggerHeavyLightning)
+                    {
+                        GrandMasterTransientVfx.SpawnHeavyBloodLightning(Projectile.GetSource_FromThis(), Projectile.Center, ownerPlayer.Center, mirrored: false);
+                        if (ownerPlayer.whoAmI == Main.myPlayer)
+                        {
+                            ownerPlayer.Hurt(
+                                Terraria.DataStructures.PlayerDeathReason.ByProjectile(ownerPlayer.whoAmI, Projectile.whoAmI),
+                                Projectile.damage * 2,
+                                Math.Sign(ownerPlayer.Center.X - Projectile.Center.X)
+                            );
+                        }
+                    }
+                }
             }
+
+            if (!mirrored && ownerPlayer.whoAmI == Main.myPlayer)
+                ownerPlayer.GetModPlayer<BloodDebtPlayer>().AddStack(ownerPlayer);
 
             break;
         }
-
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
         SpriteBatch sb = Main.spriteBatch;
         Vector2 pos = Projectile.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
         bool mirrored = false;
+
+        float hitFlash = _retaliationCooldown / 18f;
+        if (hitFlash > 0.01f)
+            pos += Main.rand.NextVector2Circular(4.5f * hitFlash, 4.5f * hitFlash);
 
         int ownerIndex = (int)Projectile.ai[0];
         if (ownerIndex >= 0 && ownerIndex < Main.maxNPCs && Main.npc[ownerIndex].active)
@@ -594,7 +880,7 @@ public sealed class GrandMasterBloodOrb : ModProjectile
                     linkTex: linkAsset.Value,
                     startScreen: bossScreen,
                     endScreen: pos,
-                    time: Main.GlobalTimeWrappedHourly,
+                    time: time,
                     sagPx: 16f,
                     scale: 0.72f,
                     crimsonGlowColor: mirrored ? new Color(115, 235, 255) : new Color(195, 18, 48),
@@ -603,17 +889,70 @@ public sealed class GrandMasterBloodOrb : ModProjectile
             }
             else
             {
-                EffectDrawing.DrawVoidSlackTether(sb, bossScreen, pos, Main.GlobalTimeWrappedHourly, 0.8f, new Color(10, 2, 6), new Color(195, 18, 48), 16f);
+                EffectDrawing.DrawVoidSlackTether(sb, bossScreen, pos, time, 0.8f, new Color(10, 2, 6), new Color(195, 18, 48), 16f);
             }
         }
 
-        Color coreColor = mirrored ? new Color(115, 235, 255) : new Color(245, 22, 58);
+        float pulse = 0.5f + 0.5f * MathF.Sin(time * 5.2f + Projectile.ai[1] * 1.7f);
+        float charge = Math.Clamp(0.18f + pulse * 0.14f + hitFlash * 0.75f, 0f, 1f);
+        float sphereDiam = MathHelper.Lerp(68f, 84f, hitFlash) + pulse * 4f;
+
+        Color crustColor = mirrored ? new Color(6, 12, 26) : new Color(16, 2, 6);
+        Color magmaColor = mirrored ? new Color(48, 190, 255) : new Color(225, 18, 46);
+        Color coreColor  = mirrored ? new Color(235, 252, 255) : new Color(255, 210, 218);
+
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
         Texture2D ring = EffectDrawing.DemonicRuneRing;
 
-        sb.Draw(bloom, pos, null, EffectDrawing.Surface(new Color(10, 2, 6), 0.90f), 0f, bloom.Size() * 0.5f, 0.80f, SpriteEffects.None, 0f);
-        sb.Draw(bloom, pos, null, EffectDrawing.Emission(coreColor, 1.25f), 0f, bloom.Size() * 0.5f, 0.62f, SpriteEffects.None, 0f);
-        sb.Draw(ring, pos, null, EffectDrawing.Emission(coreColor, 0.95f), Projectile.rotation, ring.Size() * 0.5f, 0.45f, SpriteEffects.None, 0f);
+        // 1. Тёмная подложка и корона
+        sb.Draw(bloom, pos, null, EffectDrawing.Surface(crustColor, 0.92f),
+            0f, bloom.Size() * 0.5f, (sphereDiam * 1.48f) / bloom.Width, SpriteEffects.None, 0f);
+
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: pos,
+            diameterPx: sphereDiam * (1.85f + hitFlash * 0.65f),
+            rotation: -time * 0.95f + Projectile.whoAmI,
+            outerColor: crustColor,
+            innerColor: magmaColor,
+            coreColor: coreColor,
+            intensity: 0.65f + hitFlash * 0.75f,
+            rayDensity: 1.15f,
+            coreRadius: 0.24f
+        );
+
+        // 2. Задняя полусфера фейк-3D молний (за шаром)
+        float cageTime = time * (1f + hitFlash * 1.4f);
+        EffectDrawing.DrawSphericalLightningCage(
+            sb, pos, sphereDiam * 0.56f, cageTime, Projectile.whoAmI * 2.3f,
+            frontHalf: false, crustColor, magmaColor, coreColor,
+            arcCount: 4, opacity: 0.85f + hitFlash * 0.25f, thicknessPx: 2.5f + hitFlash * 1.4f
+        );
+
+        // 3. Фейк-3D кровавая сфера
+        EffectDrawing.DrawSolarPlanetSphere(
+            sb: sb,
+            worldCenter: Projectile.Center,
+            diameterPx: sphereDiam,
+            charge: charge,
+            seed: Projectile.whoAmI * 3.17f,
+            crustColor: crustColor,
+            magmaColor: magmaColor,
+            coreColor: coreColor,
+            opacity: 1f
+        );
+
+        // 4. Передняя полусфера фейк-3D молний (поверх шара)
+        EffectDrawing.DrawSphericalLightningCage(
+            sb, pos, sphereDiam * 0.56f, cageTime, Projectile.whoAmI * 2.3f,
+            frontHalf: true, crustColor, magmaColor, coreColor,
+            arcCount: 4, opacity: 0.92f + hitFlash * 0.25f, thicknessPx: 2.7f + hitFlash * 1.5f
+        );
+
+        // 5. Руническое кольцо вокруг сферы
+        sb.Draw(ring, pos, null, EffectDrawing.Emission(magmaColor, 0.82f + hitFlash * 0.35f),
+            Projectile.rotation, ring.Size() * 0.5f, (sphereDiam * 1.68f) / ring.Width, SpriteEffects.None, 0f);
+
         return false;
     }
 }
@@ -833,6 +1172,10 @@ public sealed class ClosingHexCircleProjectile : ModProjectile
 /// </summary>
 public sealed class PhasingDuplicatingSphere : ModProjectile
 {
+    private const int OrbitTotalLife = 360; // 6 секунд
+    private bool IsPlayerOrbitMode => Projectile.ai[1] > 0.5f;
+    private int OrbitTargetIndex => (int)Projectile.ai[1] - 1;
+    private int OrbitSlot => (int)Projectile.ai[2];
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
 
     private const int TotalLife = 108;
@@ -852,9 +1195,14 @@ public sealed class PhasingDuplicatingSphere : ModProjectile
 
     public override void AI()
     {
-        float swellT = Math.Clamp((72f - Projectile.timeLeft) / 60f, 0f, 1f); // Последняя секунда перед взрывом
-        float chargeT = Projectile.timeLeft <= 38 ? 1f - Projectile.timeLeft / 38f : 0f;
+        if (IsPlayerOrbitMode)
+        {
+            RunPlayerOrbitAI();
+            return;
+        }
+        float swellT = Math.Clamp((72f - Projectile.timeLeft) / 60f, 0f, 1f);
         Projectile.rotation += 0.26f + swellT * 0.30f;
+        
 
         // Растущее искажение пространства под чёрной дырой по мере приближения взрыва
         if (!Main.dedServ)
@@ -963,11 +1311,14 @@ public sealed class PhasingDuplicatingSphere : ModProjectile
         SpriteBatch sb = Main.spriteBatch;
         Vector2 screenPos = Projectile.Center - Main.screenPosition;
         float time = Main.GlobalTimeWrappedHourly;
-        float lifeT = 1f - Projectile.timeLeft / (float)TotalLife;
+        float total = IsPlayerOrbitMode ? OrbitTotalLife : TotalLife;
+        float lifeT = 1f - Projectile.timeLeft / total;
         float spawnEase = MathHelper.SmoothStep(0f, 1f, Math.Clamp(lifeT / 0.16f, 0f, 1f));
-        float chargeT = Projectile.timeLeft <= 38 ? 1f - Projectile.timeLeft / 38f : 0f;
+        float chargeT = IsPlayerOrbitMode
+            ? Math.Clamp((((OrbitTotalLife - Projectile.timeLeft) % 120) - 90) / 30f, 0f, 1f)
+            : (Projectile.timeLeft <= 38 ? 1f - Projectile.timeLeft / 38f : 0f);
         float pulse = 1f + MathF.Sin(time * (14f + chargeT * 28f)) * (0.04f + chargeT * 0.08f);
-        float swellT = Math.Clamp((72f - Projectile.timeLeft) / 60f, 0f, 1f); // Последняя секунда перед взрывом на timeLeft == 12
+        float swellT = IsPlayerOrbitMode ? 0f : Math.Clamp((72f - Projectile.timeLeft) / 60f, 0f, 1f);
         float swellMult = MathHelper.Lerp(1f, 1.72f, swellT * swellT);
         float baseDiam = (132f + OrbCount * 3f) * spawnEase * pulse * swellMult;
 
@@ -1019,6 +1370,88 @@ public sealed class PhasingDuplicatingSphere : ModProjectile
         sb.Draw(bloom, screenPos, null, EffectDrawing.Surface(pitchBlack, 1.0f), 0f, bloom.Size() * 0.5f, (coreDiam * 0.72f) / bloom.Width, SpriteEffects.None, 0f);
 
         return false;
+    }
+    private void RunPlayerOrbitAI()
+    {
+        if (Projectile.localAI[0] == 0f)
+        {
+            Projectile.localAI[0] = 1f;
+            Projectile.timeLeft = OrbitTotalLife;
+        }
+
+        int targetIdx = OrbitTargetIndex;
+        if (targetIdx < 0 || targetIdx >= Main.maxPlayers || !Main.player[targetIdx].active || Main.player[targetIdx].dead)
+        {
+            Projectile.Kill();
+            return;
+        }
+
+        Player target = Main.player[targetIdx];
+        int age = OrbitTotalLife - Projectile.timeLeft;
+        float orbitRadius = MathHelper.Lerp(480f, 295f, Math.Clamp(age / 32f, 0f, 1f));
+        float angle = age * 0.036f + OrbitSlot * (MathHelper.TwoPi / 5f);
+        Vector2 desiredPos = target.Center + angle.ToRotationVector2() * orbitRadius;
+
+        Projectile.Center = Vector2.Lerp(Projectile.Center, desiredPos, age < 25 ? 0.14f : 0.24f);
+        Projectile.velocity = Vector2.Zero;
+        Projectile.rotation += 0.34f;
+
+        // Лёгкий локальный warp от орбитальной чёрной дыры
+        int shotCycle = age % 120; // Каждые 2 секунды (120 тиков)
+        bool aboutToFire = age >= 60 && shotCycle >= 92;
+
+        if (!Main.dedServ && aboutToFire)
+        {
+            float charge = (shotCycle - 92) / 28f;
+            ScreenPostProcessSystem.RequestFocusWarp(
+                worldCenter: Projectile.Center,
+                strength: 0.32f + charge * 0.48f,
+                powerScale: 0.22f,
+                maxRadius: 0.24f,
+                chroma: 0.004f,
+                rise: 0.45f,
+                fall: 0.12f
+            );
+        }
+
+        // Выстрел ArcaneNeedle каждые 2 секунды (на 120, 240 и 355 тике)
+        if (age == 120 || age == 240 || age == 355)
+        {
+            Vector2 aimDir = (target.Center - Projectile.Center).SafeNormalize(Vector2.UnitY);
+
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+            {
+                GrandMasterTransientVfx.SpawnArcaneCastBurst(
+                    Projectile.GetSource_FromThis(),
+                    Projectile.Center,
+                    aimDir.ToRotation(),
+                    scale: 0.78f,
+                    word: GrandMasterTransientVfx.GrandMasterCastWord.Void
+                );
+
+                Projectile.NewProjectile(
+                    Projectile.GetSource_FromThis(),
+                    Projectile.Center,
+                    aimDir * 12.2f,
+                    ModContent.ProjectileType<GrandMasterArcaneNeedle>(),
+                    Projectile.damage,
+                    0f,
+                    Main.myPlayer
+                );
+            }
+
+            if (!Main.dedServ)
+                SoundEngine.PlaySound(SoundID.Item105 with { Pitch = 0.25f, Volume = 0.65f }, Projectile.Center);
+        }
+
+        // Чистое схлопывание по истечении 6 секунд
+        if (Projectile.timeLeft == 1)
+        {
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+                GrandMasterTransientVfx.SpawnBlackHoleBurst(Projectile.GetSource_FromThis(), Projectile.Center, scale: 0.85f);
+
+            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 12, 6f, 14f, new Color(115, 235, 255), new Color(255, 252, 250), lengthScale: 0.78f);
+        }
     }
 }
 
@@ -1405,12 +1838,13 @@ public sealed class SunkenConclaveCloneProjectile : ModProjectile
 
         return false;
     }
+    
 }
 
 public sealed class GrandMasterArcaneNeedle : ModProjectile
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
-
+    private bool IsCrimsonRetaliation => Projectile.ai[0] > 0.5f;
     private bool _grazed;
 
     public override void SetStaticDefaults()
@@ -1470,19 +1904,21 @@ public sealed class GrandMasterArcaneNeedle : ModProjectile
         Vector2 dir = Projectile.velocity.SafeNormalize(Vector2.UnitX);
         Projectile.velocity = dir * currentSpeed;
         Projectile.rotation = dir.ToRotation();
-
+        Color waveGlow = IsCrimsonRetaliation ? new Color(245, 22, 58) : new Color(185, 72, 255);
+        Color waveCore = IsCrimsonRetaliation ? new Color(255, 224, 228) : new Color(245, 228, 255);
         if (!Main.dedServ)
         {
             // Короткий выброс игл в момент перехода в рывок
             if ((int)age == 15)
             {
+          
                 EffectDrawing.SpawnParallaxNeedleWave(
                     epicenterWorld: Projectile.Center,
                     count: 3,
                     minSpeed: 3.5f,
                     maxSpeed: 7.5f,
-                    glowColor: new Color(185, 72, 255),
-                    coreColor: new Color(245, 228, 255),
+                    glowColor: waveGlow,
+                    coreColor: waveCore,
                     drag: 0.86f,
                     minLife: 12,
                     maxLife: 19,
@@ -1497,8 +1933,8 @@ public sealed class GrandMasterArcaneNeedle : ModProjectile
                     count: 1,
                     minSpeed: 2.2f,
                     maxSpeed: 5.4f,
-                    glowColor: new Color(175, 58, 245),
-                    coreColor: new Color(245, 228, 255),
+                    glowColor: waveGlow,
+                    coreColor: waveCore,
                     drag: 0.85f,
                     minLife: 11,
                     maxLife: 18,
@@ -1534,10 +1970,11 @@ public sealed class GrandMasterArcaneNeedle : ModProjectile
 
         Vector2 diamondOrigin = diamond.Size() * 0.5f;
 
-        Color obsidian = new(10, 2, 16);
-        Color deepViolet = new(96, 20, 172);
-        Color brightViolet = new(188, 76, 255);
-        Color lavenderCore = new(246, 232, 255);
+        bool crimson = IsCrimsonRetaliation;
+        Color obsidian     = crimson ? new(14, 2, 6)     : new(10, 2, 16);
+        Color deepViolet   = crimson ? new(135, 10, 26)  : new(96, 20, 172);
+        Color brightViolet = crimson ? new(245, 22, 58)  : new(188, 76, 255);
+        Color lavenderCore = crimson ? new(255, 225, 228): new(246, 232, 255);
 
         float age = Projectile.localAI[0];
         float spawnT = Math.Clamp(age / 14f, 0f, 1f);
@@ -2249,7 +2686,7 @@ internal void DrawRingVisual(SpriteBatch sb, Matrix transformMatrix)
         }
         if (ringIdx < 3) // На 4-м кольце уже работают лучи смертельной границы DrawOuterVoidBoundary
         {
-            float ringSoftness = MathHelper.Lerp(0.46f, 0.24f, ringIdx / 2f);
+            float ringSoftness = MathHelper.Lerp(0.88f, 0.54f, ringIdx / 2f);
             EffectDrawing.DrawRingOutwardRays(
                 sb: sb,
                 worldCenter: Projectile.Center,
@@ -2417,6 +2854,731 @@ public sealed class GrandMasterBlindingOrb : ModProjectile
 
         // Вертикальная «зрачковая» искра в центре сферы
         sb.Draw(star, screenPos, null, EffectDrawing.Emission(pureWhite, 0.95f * fade), MathHelper.PiOver2, star.Size() * 0.5f, new Vector2((diam * 0.74f) / star.Width, (diam * 0.16f) / star.Height), SpriteEffects.None, 0f);
+        return false;
+    }
+}
+public sealed class GrandMasterTentacleRingProjectile : ModProjectile
+{
+    public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
+
+    public const int TotalDuration = 455;
+    private const int ShootOutEnd = 25;
+    private const int DragInEnd = 70;
+    private const int HoldEnd = 430;
+    private const float OffscreenRadius = 1180f;
+    private const float ArenaRadius = 560f;
+    private const float RingHalfThickness = 15f;
+
+    private int ArmCount => Projectile.ai[1] >= 6f ? 5 : 4;
+    private int Elapsed => TotalDuration - Projectile.timeLeft;
+
+    public override void SetStaticDefaults()
+    {
+        ProjectileID.Sets.DrawScreenCheckFluff[Type] = 2400;
+    }
+
+    public override void SetDefaults()
+    {
+        Projectile.width = 24;
+        Projectile.height = 24;
+        Projectile.hostile = true;
+        Projectile.friendly = false;
+        Projectile.penetrate = -1;
+        Projectile.tileCollide = false;
+        Projectile.ignoreWater = true;
+        Projectile.timeLeft = TotalDuration;
+    }
+
+    private float GetCurrentRadius()
+    {
+        int e = Elapsed;
+        if (e <= ShootOutEnd)
+            return OffscreenRadius;
+        if (e <= DragInEnd)
+        {
+            float t = (e - ShootOutEnd) / (float)(DragInEnd - ShootOutEnd);
+            return MathHelper.SmoothStep(OffscreenRadius, ArenaRadius, t);
+        }
+        if (e <= HoldEnd)
+            return ArenaRadius;
+
+        float outT = (e - HoldEnd) / (float)(TotalDuration - HoldEnd);
+        return MathHelper.Lerp(ArenaRadius, ArenaRadius + 160f, outT * outT);
+    }
+
+    private float GetTentacleReach()
+    {
+        int e = Elapsed;
+        if (e < ShootOutEnd)
+        {
+            float t = e / (float)ShootOutEnd;
+            return MathHelper.Lerp(48f, OffscreenRadius, 1f - MathF.Pow(1f - t, 3f));
+        }
+        if (e > HoldEnd)
+        {
+            float t = (e - HoldEnd) / (float)(TotalDuration - HoldEnd);
+            return MathHelper.Lerp(ArenaRadius, 30f, t * t);
+        }
+        return GetCurrentRadius();
+    }
+
+    public override void AI()
+    {
+        int ownerIdx = (int)Projectile.ai[0];
+        if (ownerIdx < 0 || ownerIdx >= Main.maxNPCs || !Main.npc[ownerIdx].active || Main.npc[ownerIdx].ModNPC is not MestarienMestari boss)
+        {
+            Projectile.Kill();
+            return;
+        }
+
+        Projectile.Center = boss.NPC.Center;
+        int e = Elapsed;
+
+        // Момент захвата кольца за экраном
+        if (e == ShootOutEnd)
+        {
+            MestarienMestari.PulseCamera(Projectile.Center, Vector2.UnitY, 10f, 11f, 14);
+            if (!Main.dedServ)
+                SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.35f, Volume = 0.95f }, Projectile.Center);
+        }
+
+        // Момент фиксации арены: принудительно запускаем 5 орбитальных чёрных дыр
+        if (e == DragInEnd)
+        {
+            MestarienMestari.PulseCamera(Projectile.Center, Vector2.UnitY, 13f, 12f, 18);
+            if (!Main.dedServ)
+            {
+                ScreenPostProcessSystem.RequestFocusWarp(Projectile.Center, strength: 0.78f, powerScale: 0.34f, maxRadius: 0.62f, chroma: 0.007f, rise: 0.85f, fall: 0.08f);
+                SoundEngine.PlaySound(SoundID.Roar with { Pitch = 0.25f, Volume = 0.8f }, Projectile.Center);
+            }
+
+            Player target = Main.player[boss.NPC.target];
+            if (target.active && !target.dead)
+                boss.ForceTriggerOrbitingBlackHoles(target);
+        }
+
+        // Мягкое затягивание игрока внутрь кольца, пока его выдвигают из-за экрана
+        float curRadius = GetCurrentRadius();
+        if (e >= ShootOutEnd && e < DragInEnd)
+        {
+            float safeLimit = curRadius - 42f;
+            for (int i = 0; i < Main.maxPlayers; i++)
+            {
+                Player p = Main.player[i];
+                if (!p.active || p.dead)
+                    continue;
+                Vector2 toP = p.Center - Projectile.Center;
+                float dist = toP.Length();
+                if (dist > safeLimit && dist < 2400f)
+                {
+                    Vector2 dir = toP / dist;
+                    p.Center = Vector2.Lerp(p.Center, Projectile.Center + dir * (safeLimit - 12f), 0.22f);
+                }
+            }
+        }
+
+        // Вращение щупалец вместе с кольцом (плавный разгон после DragInEnd)
+        if (e >= DragInEnd && e <= HoldEnd)
+        {
+            float ramp = Math.Clamp((e - DragInEnd) / 38f, 0f, 1f);
+            float dir = Projectile.ai[2] >= 0f ? 1f : -1f;
+            float speed = MathHelper.Lerp(0.013f, 0.0185f, Math.Clamp(Projectile.ai[1] / 12f, 0f, 1f));
+            Projectile.rotation += dir * speed * ramp;
+
+            // Хаотичные AlchemicalFireball из босса во время удержания
+            int fbInterval = Projectile.ai[1] >= 6f ? 62 : 76;
+            if ((e - DragInEnd) >= 30 && (e - DragInEnd) % fbInterval == 0)
+            {
+                Player target = Main.player[boss.NPC.target];
+                if (target.active && !target.dead)
+                    boss.FireChaoticArenaFireballs(target);
+            }
+        }
+    }
+
+    public override bool CanHitPlayer(Player target)
+    {
+        return Elapsed >= DragInEnd + 24 && Elapsed <= HoldEnd;
+    }
+
+    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+    {
+        float radius = GetCurrentRadius();
+        Vector2 pCenter = targetHitbox.Center.ToVector2();
+        float pRadius = Math.Min(targetHitbox.Width, targetHitbox.Height) * 0.42f;
+        float dist = Vector2.Distance(pCenter, Projectile.Center);
+
+        // 1. Урон от самого обода кольца
+        if (MathF.Abs(dist - radius) <= RingHalfThickness + pRadius)
+            return true;
+
+        // 2. Урон от вращающихся щупалец (проверка по дуге)
+        int arms = ArmCount;
+        float time = Main.GlobalTimeWrappedHourly;
+        const int steps = 8;
+        Span<Vector2> pts = stackalloc Vector2[steps];
+
+        for (int a = 0; a < arms; a++)
+        {
+            BuildArmCurve(a, arms, radius, time, pts);
+            for (int s = 0; s < steps - 1; s++)
+            {
+                float cp = 0f;
+                if (Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(), pts[s], pts[s + 1], 18f, ref cp))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void BuildArmCurve(int armIndex, int totalArms, float reach, float time, Span<Vector2> output)
+    {
+        float angle = Projectile.rotation + armIndex * (MathHelper.TwoPi / totalArms);
+        Vector2 dir = angle.ToRotationVector2();
+        Vector2 normal = new(-dir.Y, dir.X);
+        float swayAmp = Elapsed < DragInEnd ? 28f : 18f;
+
+        for (int i = 0; i < output.Length; i++)
+        {
+            float u = i / (float)(output.Length - 1);
+            float wave = MathF.Sin(u * MathHelper.TwoPi * 1.15f - time * 5.2f + armIndex * 1.9f) * swayAmp * MathF.Sin(u * MathHelper.Pi);
+            output[i] = Projectile.Center + dir * (reach * u) + normal * wave;
+        }
+    }
+
+    public override bool PreDraw(ref Color lightColor)
+    {
+        SpriteBatch sb = Main.spriteBatch;
+        float time = Main.GlobalTimeWrappedHourly;
+        int e = Elapsed;
+        float radius = GetCurrentRadius();
+        float reach = GetTentacleReach();
+        bool armed = e >= DragInEnd + 24 && e <= HoldEnd;
+        float fade = e > HoldEnd ? 1f - (e - HoldEnd) / (float)(TotalDuration - HoldEnd) : 1f;
+
+        Color dark = new(12, 2, 10);
+        Color primary = armed ? new Color(235, 20, 52) : new Color(165, 42, 195);
+        Color accent = armed ? new Color(255, 195, 95) : new Color(235, 185, 255);
+
+        // 1. Внешний HazardCircle (появляется, как только щупальца дотянулись и потянули его)
+        if (e >= ShootOutEnd)
+        {
+            float ringAlpha = Math.Clamp((e - ShootOutEnd) / 18f, 0f, 1f) * fade;
+            EffectDrawing.DrawRingOutwardRays(
+                sb, Projectile.Center, radius, RingHalfThickness, Projectile.rotation,
+                ringAlpha * (armed ? 0.85f : 0.48f), primary, accent, Main.GameViewMatrix.TransformationMatrix
+            );
+            EffectDrawing.DrawExactHazardRing(
+                sb, Projectile.Center, radius, RingHalfThickness, Projectile.rotation,
+                ringAlpha, armed, dark, primary, accent, Main.GameViewMatrix.TransformationMatrix
+            );
+        }
+
+        // 2. Детализированные щупальца из плоти, вцепившиеся в кольцо
+        int arms = ArmCount;
+        const int curvePts = 14;
+        Span<Vector2> curve = stackalloc Vector2[curvePts];
+
+        for (int a = 0; a < arms; a++)
+        {
+            BuildArmCurve(a, arms, reach, time, curve);
+            EffectDrawing.DrawFleshTentacle(
+                sb: sb,
+                worldPoints: curve,
+                baseWidthPx: 30f,
+                tipWidthPx: 14f,
+                time: time,
+                seed: Projectile.whoAmI * 1.7f + a * 3.1f,
+                opacity: fade,
+                drawLatchClaw: e >= ShootOutEnd && e <= HoldEnd
+            );
+        }
+
+        return false;
+    }
+}
+public sealed class GrandMasterRiftTentacleAttack : ModProjectile
+{
+    public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
+
+    private const int TotalLife = 108;
+    private const int TelegraphEnd = 34;
+    private const int TentacleCount = 3;
+    private const float MaxReach = 540f;
+
+    private int Elapsed => TotalLife - Projectile.timeLeft;
+
+    public override void SetStaticDefaults()
+    {
+        ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1400;
+    }
+
+    public override void SetDefaults()
+    {
+        Projectile.width = 32;
+        Projectile.height = 32;
+        Projectile.hostile = true;
+        Projectile.friendly = false;
+        Projectile.penetrate = -1;
+        Projectile.tileCollide = false;
+        Projectile.ignoreWater = true;
+        Projectile.timeLeft = TotalLife;
+    }
+
+    public override bool ShouldUpdatePosition() => false;
+
+    public override void AI()
+    {
+        int e = Elapsed;
+        int targetIdx = (int)Projectile.ai[0];
+        Player target = (targetIdx >= 0 && targetIdx < Main.maxPlayers) ? Main.player[targetIdx] : Main.player[0];
+
+        // На телеграфе чуть доворачиваем вектор удара к игроку и искажаем пространство
+        if (e < TelegraphEnd - 6 && target.active && !target.dead)
+        {
+            float desired = (target.Center - Projectile.Center).ToRotation();
+            Projectile.rotation = MathHelper.WrapAngle(Projectile.rotation + MathHelper.Clamp(MathHelper.WrapAngle(desired - Projectile.rotation), -0.045f, 0.045f));
+        }
+
+        if (!Main.dedServ && e <= TelegraphEnd + 16)
+        {
+            float t = MathF.Sin(Math.Clamp(e / (float)(TelegraphEnd + 16), 0f, 1f) * MathHelper.Pi);
+            ScreenPostProcessSystem.RequestFocusWarp(Projectile.Center, 0.55f * t, 0.28f, 0.30f, 0.006f, 0.5f, 0.1f);
+        }
+
+        // Звук и выброс игл в момент вылета каждого из 3 щупалец
+        for (int k = 0; k < TentacleCount; k++)
+        {
+            if (e == TelegraphEnd + k * 7)
+            {
+                if (!Main.dedServ)
+                    SoundEngine.PlaySound(SoundID.Item152 with { Pitch = -0.2f + k * 0.14f, Volume = 0.9f }, Projectile.Center);
+
+                EffectDrawing.SpawnParallaxNeedleWave(
+                    Projectile.Center, 10, 7f, 16f,
+                    new Color(225, 22, 52), new Color(255, 225, 232), lengthScale: 0.85f
+                );
+            }
+        }
+    }
+
+    private float GetArmProgress(int armIdx)
+    {
+        int local = Elapsed - (TelegraphEnd + armIdx * 7);
+        if (local <= 0 || local >= 46)
+            return 0f;
+
+        // Быстрый хлёсткий удар вперёд (14 тиков) и втягивание обратно (32 тика)
+        if (local < 14)
+        {
+            float t = local / 14f;
+            return 1f - MathF.Pow(1f - t, 3f);
+        }
+        float backT = (local - 14) / 32f;
+        return 1f - backT * backT;
+    }
+
+    private void BuildStrikeCurve(int armIdx, float progress, float time, Span<Vector2> pts)
+    {
+        float fan = (armIdx - 1) * 0.24f;
+        float aim = Projectile.rotation + fan;
+        Vector2 dir = aim.ToRotationVector2();
+        Vector2 normal = new(-dir.Y, dir.X);
+        float reach = MaxReach * progress;
+
+        for (int i = 0; i < pts.Length; i++)
+        {
+            float u = i / (float)(pts.Length - 1);
+            float whip = MathF.Sin(u * 5.5f - time * 14f + armIdx * 2.1f) * 34f * MathF.Sin(u * MathHelper.Pi) * progress;
+            pts[i] = Projectile.Center + dir * (reach * u) + normal * whip;
+        }
+    }
+
+    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+    {
+        float time = Main.GlobalTimeWrappedHourly;
+        const int segs = 10;
+        Span<Vector2> pts = stackalloc Vector2[segs];
+
+        for (int k = 0; k < TentacleCount; k++)
+        {
+            float p = GetArmProgress(k);
+            if (p < 0.18f)
+                continue;
+
+            BuildStrikeCurve(k, p, time, pts);
+            for (int s = 0; s < segs - 1; s++)
+            {
+                float cp = 0f;
+                if (Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(), pts[s], pts[s + 1], 22f, ref cp))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    public override bool PreDraw(ref Color lightColor)
+    {
+        SpriteBatch sb = Main.spriteBatch;
+        Vector2 screenCenter = Projectile.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        int e = Elapsed;
+
+        float open = e < 20
+            ? e / 20f
+            : (Projectile.timeLeft < 20 ? Projectile.timeLeft / 20f : 1f);
+        float riftAngle = Projectile.rotation + MathHelper.PiOver2;
+
+        Color obsidian = new(10, 2, 10);
+        Color crimson = new(228, 22, 54);
+        Color core = new(255, 228, 232);
+
+        // 1. Кинематографичное свечение, лучи и руническая дуга разлома
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D ring = EffectDrawing.SoftShockwaveRing;
+
+        sb.Draw(bloom, screenCenter, null, EffectDrawing.Surface(obsidian, 0.90f * open),
+            0f, bloom.Size() * 0.5f, (260f * open) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, screenCenter, null, EffectDrawing.Emission(crimson, 0.85f * open),
+            0f, bloom.Size() * 0.5f, (290f * open) / bloom.Width, SpriteEffects.None, 0f);
+
+        EffectDrawing.DrawSapphireRays(
+            sb, screenCenter, 340f * open, time * 1.1f + Projectile.whoAmI,
+            obsidian, crimson, core, 1.35f * open, rayDensity: 1.5f, coreRadius: 0.18f
+        );
+
+        EffectDrawing.DrawRunicArc(
+            sb, screenCenter, "REND ", MathHelper.Lerp(65f, 118f, open),
+            -time * 1.4f, 22f, 3.6f, obsidian, crimson, core, open * 0.92f
+        );
+
+        // Тонкий телеграф направления выпада до удара
+        if (e < TelegraphEnd)
+        {
+            float teleAlpha = MathF.Sin((e / (float)TelegraphEnd) * MathHelper.Pi);
+            Texture2D ray = EffectDrawing.ElongatedNeedleRay;
+            for (int k = -1; k <= 1; k++)
+            {
+                sb.Draw(ray, screenCenter, null, EffectDrawing.Emission(crimson, 0.45f * teleAlpha),
+                    Projectile.rotation + k * 0.24f, new Vector2(0f, ray.Height * 0.5f),
+                    new Vector2(MaxReach / ray.Width, 6f / ray.Height), SpriteEffects.None, 0f);
+            }
+        }
+
+        // 2. Пространственный разлом
+        EffectDrawing.DrawDimensionalTear(
+            worldCenter: Projectile.Center,
+            rotation: riftAngle,
+            lengthPx: 260f,
+            widthPx: 92f,
+            openProgress: open,
+            seed: Projectile.whoAmI * 2.13f,
+            abyssColor: obsidian,
+            nebulaColor: new Color(155, 16, 42),
+            rimColor: core,
+            intensity: 1.35f
+        );
+
+        // 3. Вылетающие из разлома щупальца из плоти
+        const int curvePts = 12;
+        Span<Vector2> curve = stackalloc Vector2[curvePts];
+        for (int k = 0; k < TentacleCount; k++)
+        {
+            float p = GetArmProgress(k);
+            if (p <= 0.02f)
+                continue;
+
+            BuildStrikeCurve(k, p, time, curve);
+            EffectDrawing.DrawFleshTentacle(
+                sb, curve, baseWidthPx: 28f, tipWidthPx: 11f,
+                time: time * 1.25f, seed: Projectile.whoAmI + k * 4.3f,
+                opacity: Math.Clamp(p * 2.5f, 0f, 1f), drawLatchClaw: true
+            );
+        }
+
+        // Вспышка ударной волны при открытии
+        if (e < 22)
+        {
+            float wT = e / 22f;
+            sb.Draw(ring, screenCenter, null, EffectDrawing.Emission(core, (1f - wT) * 0.95f),
+                riftAngle, ring.Size() * 0.5f, MathHelper.Lerp(30f, 240f, wT) / ring.Width, SpriteEffects.None, 0f);
+        }
+
+        return false;
+    }
+}
+public sealed class GrandMasterAcidCircleProjectile : ModProjectile
+{
+    public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
+
+    private const int TotalLife = 175;
+    private const int TelegraphTicks = 48;
+    private const int PourEndTick = 148;
+    private const float StreamMaxLength = 1150f;
+    private const float StreamWidth = 58f;
+
+    private int Elapsed => TotalLife - Projectile.timeLeft;
+
+    public override void SetStaticDefaults()
+    {
+        ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1600;
+    }
+
+    public override void SetDefaults()
+    {
+        Projectile.width = 64;
+        Projectile.height = 64;
+        Projectile.hostile = true;
+        Projectile.friendly = false;
+        Projectile.penetrate = -1;
+        Projectile.tileCollide = false;
+        Projectile.ignoreWater = true;
+        Projectile.timeLeft = TotalLife;
+    }
+
+    public override bool ShouldUpdatePosition() => false;
+
+    private float GetCurrentStreamLength()
+    {
+        int e = Elapsed;
+        if (e < TelegraphTicks)
+            return 0f;
+        if (e < TelegraphTicks + 14)
+        {
+            float t = (e - TelegraphTicks) / 14f;
+            return StreamMaxLength * (t * t);
+        }
+        return StreamMaxLength;
+    }
+
+    public override void AI()
+    {
+        Projectile.rotation += 0.055f;
+        int e = Elapsed;
+
+        if (!Main.dedServ)
+        {
+            // Предупреждающие капли на телеграфе
+            if (e < TelegraphTicks && e % 5 == 0)
+            {
+                Dust d = Dust.NewDustPerfect(
+                    Projectile.Center + new Vector2(Main.rand.NextFloat(-28f, 28f), 8f),
+                    DustID.CursedTorch,
+                    new Vector2(0f, Main.rand.NextFloat(7f, 13f)),
+                    Alpha: 40,
+                    Scale: Main.rand.NextFloat(1.3f, 2.0f)
+                );
+                d.noGravity = true;
+            }
+            else if (e == TelegraphTicks)
+            {
+                SoundEngine.PlaySound(SoundID.Item21 with { Pitch = -0.35f, Volume = 0.95f }, Projectile.Center);
+            }
+            else if (e > TelegraphTicks && e < PourEndTick && Main.rand.NextBool(2))
+            {
+                float yOff = Main.rand.NextFloat(0f, GetCurrentStreamLength());
+                Dust d = Dust.NewDustPerfect(
+                    Projectile.Center + new Vector2(Main.rand.NextFloat(-StreamWidth * 0.55f, StreamWidth * 0.55f), yOff),
+                    DustID.GreenTorch,
+                    new Vector2(Main.rand.NextFloat(-2.5f, 2.5f), Main.rand.NextFloat(6f, 14f)),
+                    Alpha: 30,
+                    Scale: Main.rand.NextFloat(1.4f, 2.3f)
+                );
+                d.noGravity = true;
+            }
+        }
+
+        Lighting.AddLight(Projectile.Center, new Vector3(0.32f, 1.15f, 0.22f));
+    }
+
+    public override bool CanHitPlayer(Player target) => Elapsed >= TelegraphTicks + 6 && Elapsed <= PourEndTick;
+
+    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+    {
+        float len = GetCurrentStreamLength();
+        if (len <= 10f)
+            return false;
+
+        Rectangle acidRect = new(
+            (int)(Projectile.Center.X - StreamWidth * 0.45f),
+            (int)Projectile.Center.Y,
+            (int)(StreamWidth * 0.90f),
+            (int)len
+        );
+        return acidRect.Intersects(targetHitbox);
+    }
+
+    public override void OnHitPlayer(Player target, Player.HurtInfo info)
+    {
+        target.AddBuff(BuffID.Venom, 180);
+        target.AddBuff(BuffID.Ichor, 180);
+    }
+
+    public override bool PreDraw(ref Color lightColor)
+    {
+        SpriteBatch sb = Main.spriteBatch;
+        Vector2 screenPos = Projectile.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        int e = Elapsed;
+
+        float appear = Math.Clamp(e / 16f, 0f, 1f);
+        float disappear = e > PourEndTick ? 1f - (e - PourEndTick) / (float)(TotalLife - PourEndTick) : 1f;
+        float alpha = appear * disappear;
+
+        Color darkEdge = new(8, 22, 6);
+        Color acidGreen = new(56, 245, 52);
+        Color limeCore = new(218, 255, 148);
+
+        // 1. Вертикальная линия-телеграф до начала пролива
+        if (e < TelegraphTicks)
+        {
+            float teleT = e / (float)TelegraphTicks;
+            Texture2D ray = EffectDrawing.ElongatedNeedleRay;
+            sb.Draw(ray, screenPos, null, EffectDrawing.Emission(acidGreen, 0.25f + 0.45f * teleT),
+                MathHelper.PiOver2, new Vector2(0f, ray.Height * 0.5f),
+                new Vector2(StreamMaxLength / ray.Width, MathHelper.Lerp(6f, 22f, teleT) / ray.Height), SpriteEffects.None, 0f);
+        }
+
+        // 2. Поток кипящей кислоты вниз
+        float len = GetCurrentStreamLength();
+        if (len > 4f)
+        {
+            EffectDrawing.DrawAlchemicalAcidColumn(
+                sb, Projectile.Center, len, StreamWidth * alpha, time, Projectile.whoAmI * 1.9f, alpha
+            );
+        }
+
+        // 3. Парящий алхимический круг-горловина (сжат в перспективе по Y для эффекта 3D-портала сверху)
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D ring = EffectDrawing.DemonicRuneRing;
+
+        sb.Draw(bloom, screenPos, null, EffectDrawing.Surface(darkEdge, 0.90f * alpha),
+            0f, bloom.Size() * 0.5f, new Vector2(185f / bloom.Width, 82f / bloom.Height), SpriteEffects.None, 0f);
+        sb.Draw(bloom, screenPos, null, EffectDrawing.Emission(acidGreen, 0.80f * alpha),
+            0f, bloom.Size() * 0.5f, new Vector2(170f / bloom.Width, 74f / bloom.Height), SpriteEffects.None, 0f);
+
+        EffectDrawing.DrawDemonicHexSeal(
+            sb, screenPos, radiusPx: 62f * appear, rotation: Projectile.rotation,
+            intensity: 0.92f * alpha, primaryColor: acidGreen, accentColor: limeCore,
+            blackOuterRing: false, includePentagram: false, transformMatrix: Main.GameViewMatrix.TransformationMatrix
+        );
+
+        sb.Draw(ring, screenPos, null, EffectDrawing.Emission(limeCore, 0.90f * alpha),
+            -Projectile.rotation * 1.5f, ring.Size() * 0.5f, (132f * appear) / ring.Width, SpriteEffects.None, 0f);
+
+        EffectDrawing.DrawRunicArc(
+            sb, screenPos, "DISSOLVE ", 78f * appear, time * 1.6f,
+            18f, 3.0f, darkEdge, acidGreen, limeCore, alpha * 0.90f
+        );
+
+        return false;
+    }
+}
+public sealed class GrandMasterPolymorphOrb : ModProjectile
+{
+    public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
+
+    public override void SetStaticDefaults()
+    {
+        ProjectileID.Sets.TrailCacheLength[Type] = 12;
+        ProjectileID.Sets.TrailingMode[Type] = 2;
+    }
+
+    public override void SetDefaults()
+    {
+        Projectile.width = 34;
+        Projectile.height = 34;
+        Projectile.hostile = true;
+        Projectile.friendly = false;
+        Projectile.penetrate = 1;
+        Projectile.tileCollide = false;
+        Projectile.ignoreWater = true;
+        Projectile.timeLeft = 240;
+    }
+
+    public override void AI()
+    {
+        Projectile.rotation += 0.12f;
+
+        int targetIdx = (int)Projectile.ai[0];
+        if (targetIdx >= 0 && targetIdx < Main.maxPlayers)
+        {
+            Player target = Main.player[targetIdx];
+            if (target.active && !target.dead)
+            {
+                float desired = (target.Center - Projectile.Center).ToRotation();
+                float current = Projectile.velocity.ToRotation();
+                float maxTurn = MathHelper.Lerp(0.032f, 0.048f, Math.Clamp(Projectile.ai[1] / 12f, 0f, 1f));
+                float next = current + MathHelper.Clamp(MathHelper.WrapAngle(desired - current), -maxTurn, maxTurn);
+                float speed = MathHelper.Lerp(Projectile.velocity.Length(), 9.2f, 0.05f);
+                Projectile.velocity = next.ToRotationVector2() * speed;
+            }
+        }
+
+        if (!Main.dedServ && Main.rand.NextBool(2))
+        {
+            Dust d = Dust.NewDustPerfect(
+                Projectile.Center + Main.rand.NextVector2Circular(14f, 14f),
+                DustID.PinkTorch,
+                -Projectile.velocity * 0.2f,
+                Alpha: 50,
+                Scale: Main.rand.NextFloat(1.2f, 1.9f)
+            );
+            d.noGravity = true;
+        }
+
+        Lighting.AddLight(Projectile.Center, new Vector3(0.95f, 0.25f, 1.15f));
+    }
+
+    public override void OnHitPlayer(Player target, Player.HurtInfo info)
+    {
+        int duration = 270; // 4.5 секунды
+        target.AddBuff(ModContent.BuffType<GrandMasterPolymorphDebuff>(), duration);
+
+        if (!Main.dedServ && target.whoAmI == Main.myPlayer)
+        {
+            ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(224, 68, 255), peakAlpha: 0.42f, fadeInTicks: 2, fadeOutTicks: 20, worldCenter: Projectile.Center);
+            SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.45f, Volume = 0.9f }, Projectile.Center);
+        }
+
+        EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 18, 7f, 16f, new Color(224, 68, 255), new Color(255, 232, 255), lengthScale: 0.95f);
+        Projectile.Kill();
+    }
+
+    public override bool PreDraw(ref Color lightColor)
+    {
+        SpriteBatch sb = Main.spriteBatch;
+        Vector2 screenPos = Projectile.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        float fade = Math.Clamp(Projectile.timeLeft / 20f, 0f, 1f);
+        float diam = 64f + 5f * MathF.Sin(time * 9f);
+
+        Color crust = new(24, 4, 38);
+        Color polyMagenta = new(224, 64, 255);
+        Color core = new(255, 234, 255);
+
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D ring = EffectDrawing.SoftShockwaveRing;
+
+        // Хвост полиморфина
+        for (int i = Projectile.oldPos.Length - 1; i >= 1; i--)
+        {
+            if (Projectile.oldPos[i] == Vector2.Zero)
+                continue;
+            float t = 1f - i / (float)Projectile.oldPos.Length;
+            Vector2 p = Projectile.oldPos[i] + Projectile.Size * 0.5f - Main.screenPosition;
+            sb.Draw(bloom, p, null, EffectDrawing.Emission(polyMagenta, 0.52f * t * t * fade),
+                0f, bloom.Size() * 0.5f, (diam * 0.95f * t) / bloom.Width, SpriteEffects.None, 0f);
+        }
+
+        EffectDrawing.DrawSapphireRays(sb, screenPos, diam * 2.15f, -time * 1.4f, crust, polyMagenta, core, 0.92f * fade, rayDensity: 1.2f);
+        EffectDrawing.DrawSolarPlanetSphere(sb, Projectile.Center, diam, 0.42f, Projectile.whoAmI * 5.1f, crust, polyMagenta, core, fade);
+
+        sb.Draw(ring, screenPos, null, EffectDrawing.Emission(core, 0.90f * fade),
+            Projectile.rotation, ring.Size() * 0.5f, (diam * 1.25f) / ring.Width, SpriteEffects.None, 0f);
+        EffectDrawing.DrawRunicArc(sb, screenPos, "MORPH ", diam * 0.92f, time * 2.1f, 15f, 2.6f, crust, polyMagenta, core, 0.85f * fade);
+
         return false;
     }
 }

@@ -19,8 +19,8 @@ public sealed record GrandMasterBalanceProfile
     public int BaseWardRebuildTicks { get; init; } = 1200;    // 20 секунд
 
     // Пороги фаз
-    public float Phase2HealthRatio { get; init; } = 0.60f;
-    public float Phase25HealthRatio { get; init; } = 0.35f;   // Открывается при 6+ Orbs
+    public float Phase2HealthRatio { get; init; } = 0.70f;
+    public float Phase2EndHealthRatio { get; init; } = 0.40f;
     public float DesperateHealthRatio { get; init; } = 0.15f;
 
     // Длительности ключевых механик (в тиках)
@@ -53,9 +53,19 @@ public sealed record GrandMasterOrbScaleProfile
     public bool UnlocksRecursiveDivide { get; init; }  // 8+ Orbs (расширение ульты)
     public bool UnlocksSaltApotheosis { get; init; }   // 11+ Orbs (истинный финал Desperate-фазы)
 
+    public int BloodOrbRetaliationCount => OrbCount switch
+    {
+        < 4  => 1, // 0..3 Axiom — одиночный ответный выстрел
+        < 8  => 3, // 4..7 Axiom — узкий веер
+        < 11 => 5, // 8..10 Axiom — широкий веер
+        _    => 7  // 11+ Axiom — полный веер
+    };
+
     public static GrandMasterOrbScaleProfile FromOrbCount(int orbCount)
     {
+        
         int orbs = Math.Max(0, orbCount);
+        
 
         float hpMult = orbs switch
         {
@@ -108,6 +118,7 @@ public sealed record GrandMasterOrbScaleProfile
             UnlocksRecursiveDivide = orbs >= 8,
             UnlocksSaltApotheosis = orbs >= 11
         };
+        
     }
 }
 

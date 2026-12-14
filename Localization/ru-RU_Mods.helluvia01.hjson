@@ -436,6 +436,10 @@ Projectiles: {
 	// AlchemicalHazardRingProjectile.DisplayName: Alchemical Hazard Ring Projectile
 	// GrandMasterMiniFireball.DisplayName: Grand Master Mini Fireball
 	// GrandMasterBlindingOrb.DisplayName: Grand Master Blinding Orb
+	// GrandMasterPolymorphOrb.DisplayName: Grand Master Polymorph Orb
+	// GrandMasterAcidCircleProjectile.DisplayName: Grand Master Acid Circle Projectile
+	// GrandMasterRiftTentacleAttack.DisplayName: Grand Master Rift Tentacle Attack
+	// GrandMasterTentacleRingProjectile.DisplayName: Grand Master Tentacle Ring Projectile
 }
 
 MonsterAffixes: {
@@ -486,6 +490,11 @@ Buffs: {
 	GrandMasterBlindingDebuff: {
 		// DisplayName: Grand Master Blinding Debuff
 		// Description: Mods.helluvia01.Buffs.GrandMasterBlindingDebuff.Description
+	}
+
+	GrandMasterPolymorphDebuff: {
+		// DisplayName: Grand Master Polymorph Debuff
+		// Description: Mods.helluvia01.Buffs.GrandMasterPolymorphDebuff.Description
 	}
 }
 

@@ -99,6 +99,8 @@ public sealed partial class MestarienMestari : ModNPC
     private int _hexTrailTickTimer;
     private bool _fireballCircleUnlocked;
     private int _fireballCircleCooldown;
+    private int _orbitBlackHoleCooldown = 360; // КД ~12 сек (720 тиков)
+    private int _tentacleArenaTimer;
     private int _fireballCircleRemaining;
     private int _fireballCircleTickTimer;
     private float _fireballCircleBaseAngle;
@@ -457,6 +459,24 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             _fireballCircleUnlocked = true;
             StartFireballCircle(target);
         }
+        // Вход во 2-ю фазу (70% HP) через переходные кольца
+        if (hpRatio <= Balance.Phase2HealthRatio && !_phase2Announced)
+        {
+            _phase2Announced = true;
+            TransitionTo(BossPhaseState.Phase2Transition_AlchemicalRings);
+            SpawnAlchemicalHazardRings();
+            BroadcastLine("The outer lattice bends. Step carefully between the rings of salt.", Visuals.ScarletEmission);
+            return;
+        }
+
+        // Завершение 2-й фазы на 40% HP (сюда подключим 3-ю фазу или переход; пока уводит в Ultimate2)
+        if (hpRatio <= Balance.Phase2EndHealthRatio && !_ultimate2Triggered)
+        {
+            _ultimate2Triggered = true;
+            _tentacleArenaTimer = 0;
+            TransitionTo(BossPhaseState.Ultimate2_ThousandEyes);
+            return;
+        }
         
         
     }
@@ -745,42 +765,217 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
     }
 
     private void RunPhase2(Player target)
+{
+    // Пока идёт атака «щупальца вытягивают и крутят HazardCircle» — босс стоит на месте
+    if (_tentacleArenaTimer > 0)
     {
-        HoverAroundTarget(target, 380f, 230f, 0.11f, 18f);
+        _tentacleArenaTimer--;
+        NPC.velocity *= 0.82f;
+        if (NPC.velocity.LengthSquared() < 0.04f)
+            NPC.velocity = Vector2.Zero;
+        return;
+    }
 
-        if (++_ultimateCooldown >= ScaledTicks(780))
+    HoverAroundTarget(target, 390f, 240f, 0.11f, 18f, minDistance: 340f);
+
+    if (++_ultimateCooldown >= ScaledTicks(900))
+    {
+        _ultimateCooldown = 0;
+        TransitionTo(BossPhaseState.Ultimate1_SauvanYdin);
+        return;
+    }
+
+    // Переработанная атака localTick == 95: 5 кружащих вокруг игрока чёрных дыр (6 сек, КД 12 сек)
+    if (++_orbitBlackHoleCooldown >= 720)
+        ForceTriggerOrbitingBlackHoles(target);
+
+    int cycleDuration = ScaledTicks(220);
+    int localTick = _stateTimer % cycleDuration;
+
+    if (localTick == 10 && (_orbProfile.UnlocksCrimsonDeluge || _covenantState.HasLucifashCarnage))
+        SpawnCrimsonDelugePillars(target);
+
+    // Переработанная атака localTick == 30: раз в 2 цикла вытягивание HazardCircle щупальцами,
+    // в остальные циклы — кинематографичный разлом со щупальцами рядом с игроком
+    if (localTick == 30)
+    {
+        if (_attackCycleIndex % 2 == 0)
         {
-            _ultimateCooldown = 0;
-            TransitionTo(BossPhaseState.Ultimate1_SauvanYdin);
+            StartTentacleDragArena();
+            _attackCycleIndex++;
             return;
         }
 
-        int cycleDuration = ScaledTicks(195);
-        int localTick = _stateTimer % cycleDuration;
-        _stance = localTick < 50 ? AnimationStance.RaisedHandCast : AnimationStance.AncientLevitation;
-
-        if (localTick == 10 && (_orbProfile.UnlocksCrimsonDeluge || _covenantState.HasLucifashCarnage))
-            SpawnCrimsonDelugePillars(target);
-
-        if (localTick == 30)
-            FireBloodTentacleLashes(target, count: _covenantState.HasLucifashCarnage ? 4 : 3);
-
-        if (localTick == 95)
-        {
-            FirePhasingDuplicatingVolley(target, count: 5);
-            FireArcaneNeedleFan(target, count: 11, spreadRadians: 0.88f);
-        }
-
-        if (localTick == 145)
-        {
-            _stance = AnimationStance.HexConclavePose;
-            DashWithAfterimages(target);
-            SpawnClosingHexCircle(target.Center);
-        }
-
-        if (localTick == cycleDuration - 1)
-            _attackCycleIndex++;
+        SpawnDimensionalRiftTentacles(target);
     }
+
+    // Кислотные алхимические круги сверху
+    if (localTick == 85)
+        SpawnAlchemicalAcidCircles(target);
+
+    // Полиморф-снаряд
+    // if (localTick == 125)
+    //     FirePolymorphOrb(target);
+
+    // Рывок + замыкающая печать / короткий веер
+    if (localTick == 165)
+    {
+        DashWithAfterimages(target);
+        SpawnClosingHexCircle(target.Center);
+        FireArcaneNeedleFan(target, count: 7 + _orbProfile.OrbCount / 4, spreadRadians: 0.85f);
+    }
+
+    if (localTick == cycleDuration - 1)
+        _attackCycleIndex++;
+}
+
+public void ForceTriggerOrbitingBlackHoles(Player target)
+{
+    _orbitBlackHoleCooldown = 0; // Сбрасываем КД, чтобы не наслоились две серии
+    PlayOneShotAnimation(BossAnimState.HandCast);
+    if (Main.netMode == NetmodeID.MultiplayerClient)
+        return;
+
+    int type = ModContent.ProjectileType<PhasingDuplicatingSphere>();
+    int damage = GetScaledProjectileDamage(1.0f);
+
+    for (int i = 0; i < 5; i++)
+    {
+        float ang = i * (MathHelper.TwoPi / 5f);
+        Vector2 spawnPos = target.Center + ang.ToRotationVector2() * 480f;
+        GrandMasterTransientVfx.SpawnBlackHoleSpawn(NPC.GetSource_FromAI(), spawnPos, scale: 0.85f);
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            spawnPos,
+            Vector2.Zero,
+            type,
+            damage,
+            0f,
+            Main.myPlayer,
+            ai0: _orbProfile.OrbCount,
+            ai1: target.whoAmI + 1, // > 0 включает режим орбиты вокруг игрока
+            ai2: i
+        );
+    }
+}
+
+private void StartTentacleDragArena()
+{
+    _tentacleArenaTimer = GrandMasterTentacleRingProjectile.TotalDuration;
+    if (Main.netMode == NetmodeID.MultiplayerClient)
+        return;
+
+    GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), NPC.Center, GrandMasterCastWord.Seal, radiusPx: 185f);
+    Projectile.NewProjectile(
+        NPC.GetSource_FromAI(),
+        NPC.Center,
+        Vector2.Zero,
+        ModContent.ProjectileType<GrandMasterTentacleRingProjectile>(),
+        GetScaledProjectileDamage(1.25f),
+        0f,
+        Main.myPlayer,
+        ai0: NPC.whoAmI,
+        ai1: _orbProfile.OrbCount,
+        ai2: Main.rand.NextBool() ? 1f : -1f
+    );
+}
+
+public void FireChaoticArenaFireballs(Player target)
+{
+    if (Main.netMode == NetmodeID.MultiplayerClient)
+        return;
+
+    int count = _orbProfile.OrbCount >= 6 ? 3 : 2;
+    int damage = GetScaledProjectileDamage(1.15f);
+    int type = ModContent.ProjectileType<GrandMasterAlchemicalFireball>();
+
+    for (int i = 0; i < count; i++)
+    {
+        float randAngle = Main.rand.NextFloat(MathHelper.TwoPi);
+        Vector2 vel = randAngle.ToRotationVector2() * Main.rand.NextFloat(7.5f, 11.5f);
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            NPC.Center + randAngle.ToRotationVector2() * 48f,
+            vel,
+            type,
+            damage,
+            0f,
+            Main.myPlayer,
+            ai0: target.whoAmI,
+            ai1: Main.rand.Next(130, 175),
+            ai2: _orbProfile.OrbCount
+        );
+    }
+
+    if (!Main.dedServ)
+        SoundEngine.PlaySound(SoundID.Item73 with { Pitch = 0.1f, Volume = 0.75f }, NPC.Center);
+}
+
+private void SpawnDimensionalRiftTentacles(Player target)
+{
+    PlayOneShotAnimation(BossAnimState.HandCast);
+    if (Main.netMode == NetmodeID.MultiplayerClient)
+        return;
+
+    int riftCount = _orbProfile.OrbCount >= 6 ? 2 : 1;
+    int type = ModContent.ProjectileType<GrandMasterRiftTentacleAttack>();
+    int damage = GetScaledProjectileDamage(1.20f);
+
+    for (int i = 0; i < riftCount; i++)
+    {
+        float sideAngle = Main.rand.NextFloat(MathHelper.TwoPi);
+        if (i == 1)
+            sideAngle += MathHelper.Pi;
+
+        Vector2 riftPos = target.Center + sideAngle.ToRotationVector2() * 340f;
+        int idx = Projectile.NewProjectile(NPC.GetSource_FromAI(), riftPos, Vector2.Zero, type, damage, 0f, Main.myPlayer, ai0: target.whoAmI);
+        if (idx >= 0 && idx < Main.maxProjectiles)
+            Main.projectile[idx].rotation = (target.Center - riftPos).ToRotation();
+    }
+}
+
+private void SpawnAlchemicalAcidCircles(Player target)
+{
+    PlayOneShotAnimation(BossAnimState.HandCast);
+    if (Main.netMode == NetmodeID.MultiplayerClient)
+        return;
+
+    int circleCount = _orbProfile.OrbCount >= 6 ? 4 : 3;
+    float spacing = 270f;
+    float startX = target.Center.X - (circleCount - 1) * spacing * 0.5f + Main.rand.NextFloat(-65f, 65f);
+    int type = ModContent.ProjectileType<GrandMasterAcidCircleProjectile>();
+    int damage = GetScaledProjectileDamage(1.85f); // Очень высокий урон от кислоты
+
+    for (int i = 0; i < circleCount; i++)
+    {
+        Vector2 pos = new(startX + i * spacing, target.Center.Y - 430f);
+        Projectile.NewProjectile(NPC.GetSource_FromAI(), pos, Vector2.Zero, type, damage, 0f, Main.myPlayer);
+    }
+}
+
+// private void FirePolymorphOrb(Player target)
+// {
+//     PlayOneShotAnimation(BossAnimState.HandCast);
+//     if (Main.netMode == NetmodeID.MultiplayerClient)
+//         return;
+
+//     Vector2 dir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+//     GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), NPC.Center + dir * 48f, GrandMasterCastWord.Void, radiusPx: 88f, rotation: dir.ToRotation());
+//     Projectile.NewProjectile(
+//         NPC.GetSource_FromAI(),
+//         NPC.Center + dir * 48f,
+//         dir * 8.4f,
+//         ModContent.ProjectileType<GrandMasterPolymorphOrb>(),
+//         GetScaledProjectileDamage(0.65f),
+//         0f,
+//         Main.myPlayer,
+//         ai0: target.whoAmI,
+//         ai1: _orbProfile.OrbCount
+//     );
+
+//     if (!Main.dedServ)
+//         SoundEngine.PlaySound(SoundID.Item28 with { Pitch = 0.35f, Volume = 0.85f }, NPC.Center);
+// }
 
     private void RunPhase25SunkenConclave(Player target)
     {
@@ -1426,7 +1621,9 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         return;
     }
 
-    BossAnimState baseState = _state switch
+    BossAnimState baseState = _tentacleArenaTimer > 0
+    ? BossAnimState.SealChannel
+    : _state switch
     {
         BossPhaseState.IntroRitual
             or BossPhaseState.Phase2Transition_AlchemicalRings
@@ -1530,7 +1727,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         }
 
         // 5. Основной спрайт с растворением (точная сигнатура без SpriteBatch и с Vector2 scale)
-        float erosion = _state == BossPhaseState.IntroRitual ? 1f - introAlpha : 0.33f;
+        float erosion = _state == BossPhaseState.IntroRitual ? 1f - introAlpha : 0.19f;
         EffectDrawing.DrawErosionDissolve(
             texture: texture,
             screenPos: drawCenter,

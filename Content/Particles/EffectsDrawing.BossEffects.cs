@@ -537,14 +537,311 @@ private static readonly System.Collections.Generic.Dictionary<char, float[]> Run
 
                 float segRot = diff.ToRotation();
                 float drawLen = segLen * 1.18f; // Небольшой нахлёст, чтобы углы рун были острыми
+                Rectangle pixelRect = new(0, 0, 1, 1);
 
-                sb.Draw(strokeTex, mid, null, Surface(darkColor, 0.90f * opacity), segRot, origin,
+                sb.Draw(strokeTex, mid, pixelRect, Surface(darkColor, 0.90f * opacity), segRot, origin,
                     new Vector2((drawLen + thicknessPx) / strokeTex.Width, (thicknessPx * 2.35f) / strokeTex.Height), SpriteEffects.None, 0f);
-                sb.Draw(strokeTex, mid, null, Emission(glowColor, 1.0f * opacity), segRot, origin,
+                sb.Draw(strokeTex, mid, pixelRect, Emission(glowColor, 1.0f * opacity), segRot, origin,
                     new Vector2(drawLen / strokeTex.Width, (thicknessPx * 1.55f) / strokeTex.Height), SpriteEffects.None, 0f);
-                sb.Draw(strokeTex, mid, null, Emission(coreColor, 0.92f * opacity), segRot, origin,
+                sb.Draw(strokeTex, mid, pixelRect, Emission(coreColor, 0.92f * opacity), segRot, origin,
                     new Vector2((drawLen * 0.86f) / strokeTex.Width, (thicknessPx * 0.52f) / strokeTex.Height), SpriteEffects.None, 0f);
             }
+            
         }
+    }
+
+
+    /// <summary>
+/// Рисует фейк-3D молнии, бегущие по поверхности сферы.
+/// Вызывай дважды: frontHalf = false ДО DrawSolarPlanetSphere, frontHalf = true ПОСЛЕ.
+/// </summary>
+    public static void DrawSphericalLightningCage(
+        SpriteBatch sb,
+        Vector2 centerScreen,
+        float radiusPx,
+        float time,
+        float seed,
+        bool frontHalf,
+        Color darkColor,
+        Color glowColor,
+        Color coreColor,
+        int arcCount = 4,
+        float opacity = 1f,
+        float thicknessPx = 2.6f)
+    {
+        if (opacity <= 0.01f)
+            return;
+
+        Texture2D strokeTex = SoftSharpDiamond;
+        Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+        Vector2 strokeOrigin = strokeTex.Size() * 0.5f;
+        Vector2 pixelOrigin = new(0.5f, 0.5f);
+
+        // Дискретный шаг времени даёт живой «треск» электричества
+        float snapTime = MathF.Floor(time * 22f) * 0.37f;
+        const int segments = 7;
+
+        for (int a = 0; a < arcCount; a++)
+        {
+            float tilt = 0.55f + (a % 3) * 0.42f + MathF.Sin(time * 1.3f + a + seed) * 0.18f;
+            float yaw = time * (a % 2 == 0 ? 1.4f : -1.15f) + a * (MathHelper.TwoPi / arcCount) + seed;
+            float arcStart = time * (3.8f + a * 0.65f) * (a % 2 == 0 ? 1f : -1f) + a * 2.1f;
+            float arcSpan = 1.65f; // ~95° дуги по поверхности шара
+
+            float cosTilt = MathF.Cos(tilt);
+            float sinTilt = MathF.Sin(tilt);
+            float cosYaw = MathF.Cos(yaw);
+            float sinYaw = MathF.Sin(yaw);
+
+            Vector2 prevScreen = Vector2.Zero;
+            float prevZ = 0f;
+            bool hasPrev = false;
+
+            for (int s = 0; s <= segments; s++)
+            {
+                float u = s / (float)segments;
+                float theta = arcStart + u * arcSpan;
+
+                // Точка на наклонной окружности сферы
+                float lx = MathF.Cos(theta);
+                float ly = MathF.Sin(theta) * cosTilt;
+                float lz = MathF.Sin(theta) * sinTilt;
+
+                // Поворот вокруг оси Z (yaw)
+                float rx = lx * cosYaw - ly * sinYaw;
+                float ry = lx * sinYaw + ly * cosYaw;
+
+                // Ломаный электрический джиттер (гасится на концах дуги)
+                float env = MathF.Sin(u * MathHelper.Pi);
+                float jitter = MathF.Sin(snapTime * 7.3f + a * 11.7f + s * 5.9f + seed) * 0.16f * env;
+                float r = radiusPx * (1.03f + jitter);
+
+                Vector2 curScreen = centerScreen + new Vector2(rx * r, ry * r);
+                float curZ = lz;
+
+                if (hasPrev)
+                {
+                    float midZ = (prevZ + curZ) * 0.5f;
+                    bool isFront = midZ >= 0f;
+
+                    if (isFront == frontHalf)
+                    {
+                        Vector2 diff = curScreen - prevScreen;
+                        float len = diff.Length();
+                        if (len > 0.5f)
+                        {
+                            float rot = diff.ToRotation();
+                            Vector2 mid = (prevScreen + curScreen) * 0.5f;
+                            float depthAlpha = isFront
+                                ? MathHelper.Lerp(0.72f, 1.0f, midZ)
+                                : MathHelper.Lerp(0.45f, 0.22f, -midZ);
+                            float segAlpha = opacity * env * depthAlpha;
+                            float w = thicknessPx * (isFront ? 1.0f : 0.72f);
+                            Rectangle pixelRect = new(0, 0, 1, 1);
+
+                            sb.Draw(strokeTex, mid, pixelRect, Surface(darkColor, 0.85f * segAlpha), rot, strokeOrigin,
+                                new Vector2((len + w * 2f) / strokeTex.Width, (w * 3.8f) / strokeTex.Height), SpriteEffects.None, 0f);
+                            sb.Draw(strokeTex, mid, pixelRect, Emission(glowColor, 1.15f * segAlpha), rot, strokeOrigin,
+                                new Vector2((len + w * 1.4f) / strokeTex.Width, (w * 2.5f) / strokeTex.Height), SpriteEffects.None, 0f);
+                            sb.Draw(pixel, mid, pixelRect, Emission(coreColor, 0.98f * segAlpha), rot, pixelOrigin,
+                                new Vector2(len * 1.06f, Math.Max(1.4f, w * 0.58f)), SpriteEffects.None, 0f);
+                        }
+                    }
+                }
+
+                prevScreen = curScreen;
+                prevZ = curZ;
+                hasPrev = true;
+            }
+        }
+    }
+    /// <summary>
+/// Детализированное органическое щупальце из плоти: обсидиановый контур, шейдерная мышечная лента,
+/// перистальтические утолщения, светящиеся жилы и опциональный когтистый захват на кончике.
+/// </summary>
+public static void DrawFleshTentacle(
+    SpriteBatch sb,
+    ReadOnlySpan<Vector2> worldPoints,
+    float baseWidthPx,
+    float tipWidthPx,
+    float time,
+    float seed,
+    float opacity = 1f,
+    bool drawLatchClaw = false)
+{
+    if (worldPoints.Length < 2 || opacity <= 0.01f)
+        return;
+
+    Color obsidian = new(14, 2, 6);
+    Color darkFlesh = new(88, 10, 22);
+    Color arterial = new(178, 18, 42);
+    Color wetSinew = new(242, 92, 108);
+    Color paleVein = new(255, 206, 202);
+
+    // 1. Базовое тело ленты (тёмная оболочка + влажная шейдерная плоть)
+    DrawCurvedRibbonMesh(
+        worldPoints: worldPoints,
+        maxWidthPx: baseWidthPx * 1.18f,
+        darkColor: obsidian,
+        primaryColor: darkFlesh,
+        coreColor: arterial,
+        scrollSpeed: 2.4f,
+        turbulence: 0.55f,
+        opacity: 0.96f * opacity
+    );
+
+    DrawCurvedRibbonMesh(
+        worldPoints: worldPoints,
+        maxWidthPx: baseWidthPx * 0.62f,
+        darkColor: darkFlesh,
+        primaryColor: arterial,
+        coreColor: wetSinew,
+        scrollSpeed: 4.2f,
+        turbulence: 0.85f,
+        opacity: 0.92f * opacity
+    );
+
+    // 2. Органические сегменты: мышечные кольца, присоски и пульсирующие жилы
+    Texture2D bloom = SoftBloomCircle;
+    Texture2D diamond = SoftSharpDiamond;
+    Texture2D ring = SoftShockwaveRing;
+    Vector2 bloomOrig = bloom.Size() * 0.5f;
+    Vector2 diamondOrig = diamond.Size() * 0.5f;
+    Vector2 ringOrig = ring.Size() * 0.5f;
+
+    int count = worldPoints.Length;
+    for (int i = 0; i < count - 1; i++)
+    {
+        float u = i / (float)(count - 1);
+        Vector2 p0 = worldPoints[i] - Main.screenPosition;
+        Vector2 p1 = worldPoints[i + 1] - Main.screenPosition;
+        Vector2 seg = p1 - p0;
+        float segLen = seg.Length();
+        if (segLen < 0.5f)
+            continue;
+
+        float rot = seg.ToRotation();
+        Vector2 normal = new(-seg.Y / segLen, seg.X / segLen);
+        Vector2 mid = (p0 + p1) * 0.5f;
+
+        // Волна сокращения мышц от основания к кончику
+        float peristalsis = 0.85f + 0.25f * MathF.Sin(u * 14f - time * 9.5f + seed);
+        float w = MathHelper.Lerp(baseWidthPx, tipWidthPx, MathF.Pow(u, 0.85f)) * peristalsis;
+
+        // Тёмный обсидиановый сустав + мясистый узел
+        sb.Draw(bloom, mid, null, Surface(obsidian, 0.92f * opacity),
+            0f, bloomOrig, (w * 1.38f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(diamond, mid, null, Surface(darkFlesh, 0.96f * opacity),
+            rot, diamondOrig, new Vector2((segLen * 1.45f) / diamond.Width, (w * 1.18f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, mid, null, Surface(arterial, 0.88f * opacity),
+            rot, diamondOrig, new Vector2((segLen * 1.25f) / diamond.Width, (w * 0.72f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // Светящаяся артериальная жила со смещением
+        float veinOffset = MathF.Sin(u * 10f + seed) * w * 0.22f;
+        sb.Draw(diamond, mid + normal * veinOffset, null, Emission(wetSinew, 0.78f * opacity),
+            rot, diamondOrig, new Vector2((segLen * 1.15f) / diamond.Width, Math.Max(2.2f, w * 0.20f) / diamond.Height), SpriteEffects.None, 0f);
+
+        // Присоски / костяные шипы по бокам на нечётных сегментах
+        if (i > 0 && i < count - 2 && i % 2 == 1)
+        {
+            float side = (i % 4 == 1) ? 1f : -1f;
+            Vector2 suckerPos = mid + normal * (side * w * 0.44f);
+            float suckerSize = Math.Max(6f, w * 0.48f);
+
+            sb.Draw(bloom, suckerPos, null, Surface(obsidian, 0.95f * opacity),
+                0f, bloomOrig, (suckerSize * 1.25f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(ring, suckerPos, null, Emission(paleVein, 0.85f * opacity),
+                rot, ringOrig, suckerSize / ring.Width, SpriteEffects.None, 0f);
+        }
+    }
+
+    // 3. Когтистый мясистый захват на кончике (когда щупальце держит кольцо или бьёт)
+    if (drawLatchClaw)
+    {
+        Vector2 tip = worldPoints[^1] - Main.screenPosition;
+        Vector2 prev = worldPoints[^2] - Main.screenPosition;
+        float tipRot = (tip - prev).SafeNormalize(Vector2.UnitX).ToRotation();
+
+        sb.Draw(bloom, tip, null, Surface(obsidian, 0.95f * opacity),
+            0f, bloomOrig, (tipWidthPx * 2.6f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, tip, null, Emission(arterial, 0.90f * opacity),
+            0f, bloomOrig, (tipWidthPx * 2.2f) / bloom.Width, SpriteEffects.None, 0f);
+
+        for (int c = -1; c <= 1; c++)
+        {
+            float clawAng = tipRot + c * 0.58f + MathF.Sin(time * 8f + c) * 0.08f;
+            float clawLen = tipWidthPx * (c == 0 ? 2.4f : 2.1f);
+            Vector2 clawPos = tip + clawAng.ToRotationVector2() * (clawLen * 0.42f);
+
+            sb.Draw(diamond, clawPos, null, Surface(obsidian, 0.96f * opacity),
+                clawAng, diamondOrig, new Vector2((clawLen * 1.15f) / diamond.Width, (tipWidthPx * 0.65f) / diamond.Height), SpriteEffects.None, 0f);
+            sb.Draw(diamond, clawPos, null, Emission(c == 0 ? paleVein : wetSinew, 0.95f * opacity),
+                clawAng, diamondOrig, new Vector2(clawLen / diamond.Width, (tipWidthPx * 0.34f) / diamond.Height), SpriteEffects.None, 0f);
+        }
+    }
+}
+
+/// <summary>
+/// Поток кипящей алхимической кислоты (палитра Noita: обсидиан -> ядовитый изумруд -> салатовое ядро).
+/// </summary>
+    public static void DrawAlchemicalAcidColumn(
+        SpriteBatch sb,
+        Vector2 topWorld,
+        float lengthPx,
+        float widthPx,
+        float time,
+        float seed,
+        float opacity = 1f)
+    {
+        if (lengthPx <= 4f || opacity <= 0.01f)
+            return;
+
+        Vector2 topScreen = topWorld - Main.screenPosition;
+        Vector2 midScreen = topScreen + new Vector2(0f, lengthPx * 0.5f);
+
+        Texture2D ray = ElongatedNeedleRay;
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+        Rectangle pixelRect = new(0, 0, 1, 1);
+
+        Color darkEdge = new(8, 22, 6);
+        Color deepAcid = new(34, 188, 38);
+        Color brightAcid = new(112, 255, 58);
+        Color boilingCore = new(226, 255, 165);
+
+        float wobble = 0.92f + 0.08f * MathF.Sin(time * 24f + seed);
+        float w = widthPx * wobble;
+
+        // 1. Обсидиановая подложка + плотный кислотный столб
+        sb.Draw(pixel, midScreen, pixelRect, Surface(darkEdge, 0.78f * opacity),
+            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 1.32f, lengthPx), SpriteEffects.None, 0f);
+        sb.Draw(pixel, midScreen, pixelRect, Emission(deepAcid, 0.85f * opacity),
+            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.95f, lengthPx), SpriteEffects.None, 0f);
+        sb.Draw(pixel, midScreen, pixelRect, Emission(brightAcid, 0.92f * opacity),
+            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.54f, lengthPx), SpriteEffects.None, 0f);
+        sb.Draw(pixel, midScreen, pixelRect, Emission(boilingCore, 0.96f * opacity),
+            0f, new Vector2(0.5f, 0.5f), new Vector2(w * 0.22f, lengthPx), SpriteEffects.None, 0f);
+
+        // 2. Бегущие вниз «капли» и сгустки кислоты вдоль потока
+        int streakCount = Math.Max(4, (int)(lengthPx / 95f));
+        for (int i = 0; i < streakCount; i++)
+        {
+            float fallT = (time * 2.4f + i / (float)streakCount + seed * 0.13f) % 1f;
+            float xJitter = MathF.Sin(i * 4.7f + seed + time * 5f) * (w * 0.28f);
+            Vector2 pos = topScreen + new Vector2(xJitter, fallT * lengthPx);
+            float streakLen = 68f + (i % 3) * 26f;
+
+            sb.Draw(diamond, pos, null, Emission(boilingCore, 0.85f * opacity * MathF.Sin(fallT * MathHelper.Pi)),
+                MathHelper.PiOver2, diamond.Size() * 0.5f,
+                new Vector2(streakLen / diamond.Width, (w * 0.42f) / diamond.Height), SpriteEffects.None, 0f);
+        }
+
+        // 3. Кипящий выброс у горловины круга
+        sb.Draw(bloom, topScreen, null, Emission(brightAcid, 0.95f * opacity),
+            0f, bloom.Size() * 0.5f, (w * 2.5f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(ray, topScreen, null, Emission(boilingCore, 0.88f * opacity),
+            MathHelper.PiOver2, new Vector2(0f, ray.Height * 0.5f),
+            new Vector2(lengthPx / ray.Width, (w * 0.65f) / ray.Height), SpriteEffects.None, 0f);
     }
 }
