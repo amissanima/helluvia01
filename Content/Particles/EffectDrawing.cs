@@ -1972,21 +1972,25 @@ public static void DrawSeraphicStarburstAndRunes(
         Effect? shader = DesaturateShader;
 
         gd.SetRenderTarget(destination);
+        gd.Viewport = new Viewport(0, 0, destination.Width, destination.Height);
+        gd.ScissorRectangle = new Rectangle(0, 0, destination.Width, destination.Height);
         gd.Clear(Color.Black);
 
-        if (intensity > 0.005f && shader != null)
-        {
-            shader.Parameters["uDesaturate"]?.SetValue(intensity);
-            sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone, shader);
-        }
-        else
-        {
-            sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone);
-        }
+        float clamped = Math.Clamp(intensity, 0f, 1f);
+        Effect? activeShader = (clamped > 0.005f && shader != null) ? shader : null;
+        activeShader?.Parameters["uDesaturate"]?.SetValue(clamped);
 
-        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.Begin(
+            SpriteSortMode.Immediate,
+            BlendState.Opaque,
+            SamplerState.PointClamp,
+            DepthStencilState.None,
+            RasterizerState.CullNone,
+            activeShader,
+            Matrix.Identity
+        );
+
+        sb.Draw(source, new Rectangle(0, 0, destination.Width, destination.Height), Color.White);
         sb.End();
     }
 
@@ -3969,6 +3973,8 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
     /// Отрисовывает физически провисающую цепь из повторяющегося спрайта звена между двумя точками экрана.
     /// Вертикально ориентированный спрайт звена автоматически поворачивается по касательной к дуге.
     /// </summary>
+    public const string ChainLinkSpritePath = "helluvia01/Content/Assets/PerkEffects/BloodyChainLink";
+
     public static void DrawChainTether(
         SpriteBatch sb,
         Texture2D linkTex,
@@ -3994,7 +4000,6 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
 
         float effectiveTime = sway ? time : 0f;
 
-        // Измеряем реальную длину провисающей кривой по 12 сегментам, чтобы звенья не растягивались на глубоких дугах
         const int measureSamples = 12;
         float curveLength = 0f;
         Vector2 prevSample = EvaluateVoidTetherPoint(startScreen, endScreen, 0f, effectiveTime, sagPx);
@@ -4020,9 +4025,8 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
 
             Vector2 pos = EvaluateVoidTetherPoint(startScreen, endScreen, t, effectiveTime, sagPx);
             Vector2 tangent = EvaluateVoidTetherPoint(startScreen, endScreen, tNext, effectiveTime, sagPx)
-                - EvaluateVoidTetherPoint(startScreen, endScreen, tPrev, effectiveTime, sagPx);
+                            - EvaluateVoidTetherPoint(startScreen, endScreen, tPrev, effectiveTime, sagPx);
 
-            // Вертикальный спрайт звена (вдоль оси Y) выравниваем вдоль касательной кривой
             float angle = (tangent.LengthSquared() > 0.0001f ? tangent.ToRotation() : delta.ToRotation()) - MathHelper.PiOver2;
             SpriteEffects fx = (i % 2 == 1) ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
 
@@ -6361,6 +6365,276 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
                     );
                 }
             }
+        }
+    }
+
+   /// <summary>
+    /// Рисует деликатное алое свечение и мягкие радиальные лучи строго вдоль рамки готических окон
+    /// на базе шейдера RadialRays (без резких игл и пересвета).
+    /// </summary>
+   /// Рисует мягкую подсветку кромки и короткие радиальные алые лучи по всему периметру
+    /// стрельчатой готической рамы окна (боковые откосы, остроконечная арка и подоконник).
+    /// </summary>
+    public static void DrawWindowPerimeterRadialRaysBatch(
+        SpriteBatch sb,
+        IReadOnlyList<Point> windowTiles,
+        Vector2 viewerWorldCenter,
+        float halfWidthPx = 24f,
+        float halfHeightPx = 50f,
+        int rayCount = 28,
+        float intensity = 0.62f)
+    {
+        if (Main.dedServ || windowTiles == null || windowTiles.Count == 0 || intensity <= 0.01f || rayCount <= 0)
+            return;
+
+        float time = Main.GlobalTimeWrappedHourly;
+        Texture2D needle = ElongatedNeedleRay;
+        Texture2D bloom = SoftBloomCircle;
+
+        Vector2 needleOrigin = new(0f, needle.Height * 0.5f);
+        Vector2 bloomOrigin = bloom.Size() * 0.5f;
+
+        Color deepCrimson = new(165, 10, 30);
+        Color scarlet = new(245, 26, 56);
+        Color softCore = new(255, 145, 160);
+
+        for (int w = 0; w < windowTiles.Count; w++)
+        {
+            Vector2 winWorld = windowTiles[w].ToWorldCoordinates(8f, 8f);
+            if (Vector2.DistanceSquared(winWorld, viewerWorldCenter) > 1500f * 1500f)
+                continue;
+
+            Vector2 winScreen = winWorld - Main.screenPosition;
+            if (winScreen.X < -160f || winScreen.X > Main.screenWidth + 160f ||
+                winScreen.Y < -180f || winScreen.Y > Main.screenHeight + 180f)
+                continue;
+
+            float windowSeed = w * 1.73f;
+            float breath = 0.90f + 0.10f * MathF.Sin(time * 2.1f + windowSeed);
+            float alpha = intensity * breath;
+
+            // Несильное фоновое свечение вдоль самой рамки окна
+            sb.Draw(
+                bloom,
+                winScreen,
+                null,
+                Emission(deepCrimson, 0.24f * alpha),
+                0f,
+                bloomOrigin,
+                new Vector2((halfWidthPx * 3.1f) / bloom.Width, (halfHeightPx * 2.5f) / bloom.Height),
+                SpriteEffects.None,
+                0f
+            );
+
+            // Маленькие лучи по окантовке стрельчатой арки, откосов и подоконника
+            for (int i = 0; i < rayCount; i++)
+            {
+                float t = (i + 0.5f) / rayCount;
+                GetGothicLancetFramePointAndNormal(t, halfWidthPx, halfHeightPx, out Vector2 localPos, out Vector2 outwardNormal);
+
+                Vector2 edgePos = winScreen + localPos;
+                float angle = outwardNormal.ToRotation() + MathF.Sin(windowSeed + i * 2.9f) * 0.06f;
+
+                float variation = 0.5f + 0.5f * MathF.Sin(i * 2.41f + windowSeed);
+                float shimmer = 0.78f + 0.22f * MathF.Sin(time * (2.6f + (i % 3) * 0.55f) + i * 1.6f + windowSeed);
+
+                float rayLen = MathHelper.Lerp(10.5f, 17.5f, variation) * (0.92f + 0.08f * shimmer);
+                float rayThick = MathHelper.Lerp(2.4f, 3.6f, variation);
+                float rayAlpha = alpha * shimmer;
+
+                // Внешний алый ореол луча
+                sb.Draw(
+                    needle,
+                    edgePos,
+                    null,
+                    Emission(scarlet, 0.62f * rayAlpha),
+                    angle,
+                    needleOrigin,
+                    new Vector2(rayLen / needle.Width, (rayThick * 1.45f) / needle.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+
+                // Светлая внутренняя нить луча у самой кромки
+                sb.Draw(
+                    needle,
+                    edgePos,
+                    null,
+                    Emission(softCore, 0.44f * rayAlpha),
+                    angle,
+                    needleOrigin,
+                    new Vector2((rayLen * 0.68f) / needle.Width, (rayThick * 0.52f) / needle.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+            }
+        }
+    }
+
+    private static void GetGothicLancetFramePointAndNormal(
+        float t,
+        float hw,
+        float hh,
+        out Vector2 localPos,
+        out Vector2 outwardNormal)
+    {
+        float springY = -hh * 0.22f; // Линия начала стрельчатого свода
+        float archSpan = MathF.Sqrt(hw * hw + (hh + springY) * (hh + springY));
+        float sideSpan = hh - springY;
+        float bottomSpan = hw * 2f;
+        float totalPerimeter = archSpan * 2f + sideSpan * 2f + bottomSpan;
+
+        float d = Math.Clamp(t, 0f, 0.9999f) * totalPerimeter;
+
+        // 1. Правая дуга стрельчатой арки: от вершины (0, -hh) к правому откосу (hw, springY)
+        if (d < archSpan)
+        {
+            float u = d / archSpan;
+            Vector2 p0 = new(0f, -hh);
+            Vector2 p1 = new(hw * 0.88f, -hh * 0.72f);
+            Vector2 p2 = new(hw, springY);
+
+            float inv = 1f - u;
+            localPos = inv * inv * p0 + 2f * inv * u * p1 + u * u * p2;
+            Vector2 tangent = 2f * inv * (p1 - p0) + 2f * u * (p2 - p1);
+            outwardNormal = new Vector2(tangent.Y, -tangent.X).SafeNormalize(Vector2.UnitX);
+            return;
+        }
+        d -= archSpan;
+
+        // 2. Правый вертикальный откос: от (hw, springY) до (hw, hh)
+        if (d < sideSpan)
+        {
+            float u = d / sideSpan;
+            localPos = new Vector2(hw, MathHelper.Lerp(springY, hh, u));
+            float bottomCornerFan = MathHelper.SmoothStep(0.82f, 1f, u) * 0.42f;
+            outwardNormal = new Vector2(1f, bottomCornerFan).SafeNormalize(Vector2.UnitX);
+            return;
+        }
+        d -= sideSpan;
+
+        // 3. Нижний подоконник: от (hw, hh) до (-hw, hh)
+        if (d < bottomSpan)
+        {
+            float u = d / bottomSpan;
+            localPos = new Vector2(MathHelper.Lerp(hw, -hw, u), hh);
+            float cornerFan = (1f - u) * 0.38f - u * 0.38f;
+            outwardNormal = new Vector2(cornerFan, 1f).SafeNormalize(Vector2.UnitY);
+            return;
+        }
+        d -= bottomSpan;
+
+        // 4. Левый вертикальный откос: от (-hw, hh) до (-hw, springY)
+        if (d < sideSpan)
+        {
+            float u = d / sideSpan;
+            localPos = new Vector2(-hw, MathHelper.Lerp(hh, springY, u));
+            float bottomCornerFan = (1f - MathHelper.SmoothStep(0f, 0.18f, u)) * 0.42f;
+            outwardNormal = new Vector2(-1f, bottomCornerFan).SafeNormalize(-Vector2.UnitX);
+            return;
+        }
+        d -= sideSpan;
+
+        // 5. Левая дуга стрельчатой арки: от (-hw, springY) к вершине (0, -hh)
+        {
+            float u = Math.Clamp(d / archSpan, 0f, 1f);
+            Vector2 p0 = new(-hw, springY);
+            Vector2 p1 = new(-hw * 0.88f, -hh * 0.72f);
+            Vector2 p2 = new(0f, -hh);
+
+            float inv = 1f - u;
+            localPos = inv * inv * p0 + 2f * inv * u * p1 + u * u * p2;
+            Vector2 tangent = 2f * inv * (p1 - p0) + 2f * u * (p2 - p1);
+            outwardNormal = new Vector2(tangent.Y, -tangent.X).SafeNormalize(-Vector2.UnitX);
+        }
+    }
+
+    public readonly record struct OccultGlyphAnchor(
+        Point TilePos,
+        int Variant,
+        float Scale,
+        float BaseRotation);
+
+    /// <summary>
+    /// Отрисовывает редкие оккультные глифы (GetOccultGlyph) в сплошных неигровых массивах породы по краям этажа.
+    /// </summary>
+    public static void DrawOccultGlyphField(
+        SpriteBatch sb,
+        IReadOnlyList<OccultGlyphAnchor> anchors,
+        Vector2 viewerWorldCenter,
+        Color? primaryColor = null,
+        Color? secondaryColor = null,
+        float intensity = 0.62f)
+    {
+        if (Main.dedServ || anchors == null || anchors.Count == 0 || intensity <= 0.01f)
+            return;
+
+        float time = Main.GlobalTimeWrappedHourly;
+        Color primary = primaryColor ?? new Color(225, 24, 54);
+        Color secondary = secondaryColor ?? new Color(125, 10, 32);
+
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 bloomOrigin = bloom.Size() * 0.5f;
+
+        for (int i = 0; i < anchors.Count; i++)
+        {
+            OccultGlyphAnchor anchor = anchors[i];
+            Vector2 worldPos = anchor.TilePos.ToWorldCoordinates(8f, 8f);
+            if (Vector2.DistanceSquared(worldPos, viewerWorldCenter) > 1600f * 1600f)
+                continue;
+
+            Vector2 screenPos = worldPos - Main.screenPosition;
+            if (screenPos.X < -120f || screenPos.X > Main.screenWidth + 120f ||
+                screenPos.Y < -120f || screenPos.Y > Main.screenHeight + 120f)
+                continue;
+
+            Texture2D? glyphTex = GetOccultGlyph(anchor.Variant);
+            if (glyphTex == null)
+                continue;
+
+            float pulse = 0.72f + 0.28f * MathF.Sin(time * 1.85f + i * 1.93f);
+            float alpha = intensity * pulse;
+            float rot = anchor.BaseRotation + MathF.Sin(time * 0.45f + i * 1.3f) * 0.06f;
+            Vector2 origin = glyphTex.Size() * 0.5f;
+
+            // Мягкая тёмно-багровая подсветка камня вокруг высеченного глифа
+            sb.Draw(
+                bloom,
+                screenPos,
+                null,
+                Emission(secondary, 0.24f * alpha),
+                0f,
+                bloomOrigin,
+                (76f * anchor.Scale) / bloom.Width,
+                SpriteEffects.None,
+                0f
+            );
+
+            // Внешний размытый контур глифа
+            sb.Draw(
+                glyphTex,
+                screenPos,
+                null,
+                Emission(secondary, 0.36f * alpha),
+                rot,
+                origin,
+                anchor.Scale * 0.78f,
+                SpriteEffects.None,
+                0f
+            );
+
+            // Чёткий багровый символ
+            sb.Draw(
+                glyphTex,
+                screenPos,
+                null,
+                Emission(primary, 0.68f * alpha),
+                rot,
+                origin,
+                anchor.Scale * 0.68f,
+                SpriteEffects.None,
+                0f
+            );
         }
     }
     // =========================================================================

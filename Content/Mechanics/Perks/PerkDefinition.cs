@@ -318,6 +318,33 @@ namespace helluvia01.Content.Mechanics.Perks
 
     public sealed class PerkPlayer : ModPlayer, IPlayerOverheadIconSource, INpcOverheadIconSource
     {
+
+        private static readonly string[] NoitaOriginPerkNames =
+    [
+        nameof(RiteOfUnfetteredCraftPerk),
+        nameof(LitanyOfTransmutedMatterPerk),
+        nameof(VesselOfVolatileFormPerk),
+        nameof(MantleOfAversionPerk),
+        nameof(LukkiGraftPerk),
+        nameof(CovenantOfConcentratedIntentPerk),
+        nameof(SanguineDraughtOfTheFlaskPerk),
+        nameof(GospelOfUniversalMalicePerk)
+    ];
+
+    /// <summary>
+    /// Возвращает список активных Noita-перков игрока для уникальных диалогов и реакций босса.
+    /// </summary>
+    public List<string> GetActiveNoitaOriginPerks()
+    {
+        var active = new List<string>(NoitaOriginPerkNames.Length);
+        for (int i = 0; i < NoitaOriginPerkNames.Length; i++)
+        {
+            string name = NoitaOriginPerkNames[i];
+            if (GetStacks(name) > 0)
+                active.Add(name);
+        }
+        return active;
+    }
         private readonly Dictionary<string, int> _stacks = new();
         private readonly Dictionary<string, int> _hitCounters = new();
         private readonly List<PerkDefinition> _pendingChoices = new(3);

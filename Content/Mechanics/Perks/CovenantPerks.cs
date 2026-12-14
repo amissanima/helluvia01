@@ -198,17 +198,17 @@ public sealed class RadiantStigmaPerk : PerkDefinition
     private const int MaxRankCount = 2;
 
     // Бонусы
-    private const float AttackSpeedPerRank = 0.22f;      // +22% скорости атаки за ранг
-    private const int CritChancePerRank = 12;            // +12% шанса крита за ранг
-    private const float CritBonusDamagePerRank = 0.22f;  // +22% доп. урона при крите за ранг
+    private const float AttackSpeedPerRank = 0.12f;      // +22% скорости атаки за ранг
+    private const int CritChancePerRank = 6;            // +12% шанса крита за ранг
+    private const float CritBonusDamagePerRank = 0.12f;  // +22% доп. урона при крите за ранг
 
     // Параметры вспышки на враге
     private const float BaseStigmaScale = 1.45f;         // Размер вспышки на 1-м ранге
-    private const float ExtraScalePerRank = 0.35f;       // Прирост размера на 2-м ранге
+    private const float ExtraScalePerRank = 0.55f;       // Прирост размера на 2-м ранге
     private const float StigmaIntensity = 0.95f;         // Яркость вспышки
-    private const int StigmaDurationTicks = 46;          // Длительность затухания (~0.75 сек)
+    private const int StigmaDurationTicks = 66;          // Длительность затухания (~0.75 сек)
     private const int MaxActiveStigmas = 18;             // Максимум одновременных вспышек
-    private const int StigmaSpawnCooldownTicks = 6;      // Минимальный интервал между вспышками
+    private const int StigmaSpawnCooldownTicks = 3;      // Минимальный интервал между вспышками
     // ==============================================
 
     private int _lastStigmaTick;

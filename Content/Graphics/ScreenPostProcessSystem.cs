@@ -1087,7 +1087,9 @@ namespace helluvia01.Content.Graphics
             gd.Clear(clearColor);
             sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone);
-            sb.Draw(currentSource, Vector2.Zero, Color.White);
+            int outW = finalTexture?.Width ?? gd.PresentationParameters.BackBufferWidth;
+            int outH = finalTexture?.Height ?? gd.PresentationParameters.BackBufferHeight;
+            sb.Draw(currentSource, new Rectangle(0, 0, outW, outH), Color.White);
             sb.End();
         }
         private static void DrawBlindspotVignette(SpriteBatch sb, int canvasWidth, int canvasHeight)

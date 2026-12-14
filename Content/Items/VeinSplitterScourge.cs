@@ -105,9 +105,9 @@ public sealed class VeinsplitterScourge : CustomWhipWeapon
             ),
 
             HeldDistortion = new ScreenDistortionProfile(
-                Desaturate: 0.14f,
+                Desaturate: 1f,
                 FocusWarp: 0.18f,
-                BlindspotIntensity: 0.12f
+                BlindspotIntensity: 0f
             )
         };
     }

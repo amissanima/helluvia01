@@ -5,6 +5,7 @@ using Terraria.ModLoader;
 using Terraria;
 using helluvia01.Content.Items;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Mechanics.Tower.Runtime;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 
@@ -14,7 +15,9 @@ namespace helluvia01
     {
         MeleeHit = 1,
         Shot = 2,
-        Deadeye = 3, Witness = 4
+        Deadeye = 3,
+        Witness = 4,
+        Tower = 5
     }
 
     public class helluvia01 : Mod
@@ -38,10 +41,14 @@ namespace helluvia01
                         var state = owner.GetModPlayer<WitnessPlayer>();
                         if (owner.active && !owner.dead && owner.HeldItem.ModItem is TheLastWitness && state.CanToggle)
                             state.Toggle(earned);
-                        state.SyncPlayer(-1,-1,false);
+                        state.SyncPlayer(-1, -1, false);
                     }
-                    else Main.player[reader.ReadByte()].GetModPlayer<WitnessPlayer>().ReadState(reader);
+                    else
+                    {
+                        Main.player[reader.ReadByte()].GetModPlayer<WitnessPlayer>().ReadState(reader);
+                    }
                     break;
+
                 case ModPacketType.MeleeHit:
                     byte meleeKind = reader.ReadByte();
                     MeleeHitEffects.Receive(meleeKind, reader, whoAmI);
@@ -54,6 +61,10 @@ namespace helluvia01
 
                 case ModPacketType.Deadeye:
                     DeadeyeNetHandler.HandlePacket(reader);
+                    break;
+
+                case ModPacketType.Tower:
+                    TowerNetHandler.Receive(reader, whoAmI);
                     break;
             }
         }
