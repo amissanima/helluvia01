@@ -1972,21 +1972,25 @@ public static void DrawSeraphicStarburstAndRunes(
         Effect? shader = DesaturateShader;
 
         gd.SetRenderTarget(destination);
+        gd.Viewport = new Viewport(0, 0, destination.Width, destination.Height);
+        gd.ScissorRectangle = new Rectangle(0, 0, destination.Width, destination.Height);
         gd.Clear(Color.Black);
 
-        if (intensity > 0.005f && shader != null)
-        {
-            shader.Parameters["uDesaturate"]?.SetValue(intensity);
-            sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone, shader);
-        }
-        else
-        {
-            sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
-                DepthStencilState.None, RasterizerState.CullNone);
-        }
+        float clamped = Math.Clamp(intensity, 0f, 1f);
+        Effect? activeShader = (clamped > 0.005f && shader != null) ? shader : null;
+        activeShader?.Parameters["uDesaturate"]?.SetValue(clamped);
 
-        sb.Draw(source, Vector2.Zero, Color.White);
+        sb.Begin(
+            SpriteSortMode.Immediate,
+            BlendState.Opaque,
+            SamplerState.PointClamp,
+            DepthStencilState.None,
+            RasterizerState.CullNone,
+            activeShader,
+            Matrix.Identity
+        );
+
+        sb.Draw(source, new Rectangle(0, 0, destination.Width, destination.Height), Color.White);
         sb.End();
     }
 

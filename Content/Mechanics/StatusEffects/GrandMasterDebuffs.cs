@@ -1,0 +1,192 @@
+#nullable enable
+using System;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.DataStructures;
+using Terraria.ID;
+using Terraria.Localization;
+using Terraria.ModLoader;
+using helluvia01.Content.Mechanics.Orbs;
+using helluvia01.Content.Graphics;
+
+namespace helluvia01.Content.Buffs;
+
+/// <summary>
+/// Прямой порт смертельного Hex от Mestarien Mestari из Noita:
+/// 1. Twitchy — самопроизвольная стрельба со случайным разбросом углов и отдачей урона в носителя.
+/// 2. Heartache — -50% итогового Max Life, блокировка лечения, регенерации и вампиризма.
+/// 3. Neutralized — -75% времени полёта и подавление пассивных эффектов пактов.
+/// </summary>
+public sealed class GrandMasterHexDebuff : ModBuff
+{
+    // Временная заглушка — удали строку, когда добавишь Content/Buffs/GrandMasterHexDebuff.png
+    public override string Texture => $"Terraria/Images/Buff_{BuffID.Cursed}";
+
+    public override void SetStaticDefaults()
+    {
+        Main.debuff[Type] = true;
+        Main.pvpBuff[Type] = true;
+        Main.buffNoSave[Type] = true;
+        BuffID.Sets.NurseCannotRemoveDebuff[Type] = true;
+    }
+
+    public override void Update(Player player, ref int buffIndex)
+    {
+        player.GetModPlayer<AxiomOrbPlayer>().IsHexNeutralized = true;
+        player.GetModPlayer<BloodDebtPlayer>().HasHex = true;
+
+        if (!Main.dedServ && Main.rand.NextBool(3))
+        {
+            Dust d = Dust.NewDustDirect(player.position, player.width, player.height, DustID.PurpleTorch, 0f, -1.5f, 100, default, 1.3f);
+            d.noGravity = true;
+        }
+    }
+}
+
+/// <summary>
+/// Дебафф возмездия за попадание по кровавым сферам (Blood Orbs).
+/// Повышает входящий урон на 12% за стак (до 3 стаков).
+/// </summary>
+public sealed class BloodDebtDebuff : ModBuff
+{
+    // Временная заглушка — удали строку, когда добавишь Content/Buffs/BloodDebtDebuff.png
+    public override string Texture => $"Terraria/Images/Buff_{BuffID.Bleeding}";
+
+    public override void SetStaticDefaults()
+    {
+        Main.debuff[Type] = true;
+        Main.buffNoSave[Type] = true;
+        BuffID.Sets.NurseCannotRemoveDebuff[Type] = true;
+    }
+
+    public override void Update(Player player, ref int buffIndex)
+    {
+        player.GetModPlayer<BloodDebtPlayer>().HasBloodDebt = true;
+    }
+}
+
+public sealed class BloodDebtPlayer : ModPlayer
+{
+    public bool HasBlindingHex { get; set; }
+    public bool HasHex { get; set; }
+    public bool HasBloodDebt { get; set; }
+    public int Stacks { get; set; }
+
+    public override void ResetEffects()
+    {
+        if (!HasBloodDebt)
+            Stacks = 0;
+
+        HasBloodDebt = false;
+        HasHex = false;
+        HasBlindingHex = false;
+    }
+    public override void PostUpdate()
+    {
+        if (HasBlindingHex && !Main.dedServ && Player.whoAmI == Main.myPlayer)
+            ScreenPostProcessSystem.RequestBlindspot(0.72f);
+    }
+
+    public void AddStack(Player player, int durationTicks = 300)
+    {
+        Stacks = Math.Clamp(Stacks + 1, 1, 3);
+        HasBloodDebt = true;
+        player.AddBuff(ModContent.BuffType<BloodDebtDebuff>(), durationTicks);
+    }
+
+    public override void PostUpdateEquips()
+    {
+        if (!HasHex)
+            return;
+
+        // Heartache: режем итоговое HP уже после экипировки Calamity / Fargo's / Thorium
+        Player.statLifeMax2 = Math.Max(20, Player.statLifeMax2 / 2);
+        if (Player.statLife > Player.statLifeMax2)
+            Player.statLife = Player.statLifeMax2;
+
+        // Neutralized: режем итоговый ресурс крыльев и скорость передвижения
+        Player.wingTimeMax = (int)(Player.wingTimeMax * 0.25f);
+        if (Player.wingTime > Player.wingTimeMax)
+            Player.wingTime = Player.wingTimeMax;
+
+        Player.moveSpeed *= 0.80f;
+    }
+
+    public override void UpdateBadLifeRegen()
+    {
+        if (!HasHex)
+            return;
+
+        if (Player.lifeRegen > 0)
+            Player.lifeRegen = 0;
+
+        Player.lifeRegenTime = 0;
+        Player.lifeSteal = 0f;
+        Player.moonLeech = true;
+    }
+
+    public override bool PreItemCheck()
+    {
+        if (!HasHex || Player.whoAmI != Main.myPlayer)
+            return true;
+
+        Item held = Player.HeldItem;
+        if (held is { IsAir: false, damage: > 0, consumable: false } && Main.GameUpdateCount % 16 == 0)
+        {
+            Player.controlUseItem = true;
+
+            int recoil = Math.Max(1, (int)(held.damage * 0.08f));
+            if (Player.statLife > recoil + 12)
+            {
+                Player.Hurt(
+                    PlayerDeathReason.ByCustomReason(NetworkText.FromLiteral($"{Player.name} was unraveled by a twitching formula.")),
+                    recoil,
+                    0,
+                    quiet: true,
+                    cooldownCounter: ImmunityCooldownID.WrongBugNet
+                );
+            }
+        }
+
+        return true;
+    }
+
+    public override void ModifyShootStats(Item item, ref Vector2 position, ref Vector2 velocity, ref int type, ref int damage, ref float knockback)
+    {
+        if (HasHex && velocity.LengthSquared() > 0.001f)
+            velocity = velocity.RotatedByRandom(0.65f);
+    }
+
+    public override void ModifyHurt(ref Player.HurtModifiers modifiers)
+    {
+        if (HasBloodDebt && Stacks > 0)
+            modifiers.FinalDamage *= 1f + 0.12f * Stacks;
+    }
+
+    public override void GetHealLife(Item item, bool quickHeal, ref int healValue)
+    {
+        if (HasHex)
+            healValue = 0;
+    }
+    
+}
+/// <summary>
+/// Кратковременное ослепление в духе Noita (Master of Blinding).
+/// </summary>
+public sealed class GrandMasterBlindingDebuff : ModBuff
+{
+    public override string Texture => $"Terraria/Images/Buff_{BuffID.Blackout}";
+
+    public override void SetStaticDefaults()
+    {
+        Main.debuff[Type] = true;
+        Main.pvpBuff[Type] = true;
+        Main.buffNoSave[Type] = true;
+        BuffID.Sets.NurseCannotRemoveDebuff[Type] = true;
+    }
+
+    public override void Update(Player player, ref int buffIndex)
+    {
+        player.GetModPlayer<BloodDebtPlayer>().HasBlindingHex = true;
+    }
+}

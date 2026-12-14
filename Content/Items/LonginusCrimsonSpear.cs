@@ -80,7 +80,7 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
 
         Texture = AssetPath,
         ItemSize = new Point(512, 512),
-        Damage = 185,
+        Damage = 385,
         Crit = 16,
         Knockback = 5.5f,
         UseTicks = 18,

@@ -1,0 +1,1574 @@
+#nullable enable
+using System;
+using System.IO;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
+using Terraria;
+using Terraria.Audio;
+using Terraria.GameContent;
+using Terraria.GameContent.Bestiary;
+using Terraria.ID;
+using Terraria.ModLoader;
+using helluvia01.Content.Mechanics.Orbs;
+using helluvia01.Content.Particles;
+using helluvia01.Content.Graphics;
+using static helluvia01.Content.NPCs.Bosses.MestarienMestari.GrandMasterTransientVfx;
+
+namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
+
+[AutoloadBossHead]
+public sealed partial class MestarienMestari : ModNPC
+{
+
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Bosses/MestarienMestari";
+    public override string BossHeadTexture => "helluvia01/Content/Assets/NPCs/Bosses/MestarienMestari_Head_Boss";
+    public enum BossPhaseState : byte
+    {
+        IntroRitual = 0,
+        Phase1_MeasuredConclave = 1,
+        Phase2_UnboundWandcraft = 2,
+        Phase25_SunkenConclave = 3,      // 6+ Orbs на 35% HP
+        Ultimate1_SauvanYdin = 4,
+        Ultimate2_ThousandEyes = 5,
+        Desperate_AstrolabeCollapse = 6,
+        Desperate_SaltApotheosis = 7,    // 11+ Orbs после основной Desperate-фазы
+        DeathSupernova = 8,               // 56 тиков финальной детонации перед StrikeInstantKill
+        Phase2Transition_AlchemicalRings = 9
+    }
+
+    private enum AnimationStance : byte
+    {
+        AncientLevitation = 0, // Кадры 0..3
+        RaisedHandCast = 1,    // Кадры 4..7
+        HexConclavePose = 2,   // Кадры 8..11
+        WardFracture = 3       // Кадры 12..13
+    }
+    public enum BossAnimState : byte
+    {
+        Idle,
+        HandCast,
+        SealChannel,
+        OrbBreak
+    }
+
+    public readonly record struct BossAnimClip(
+        int[] Frames,
+        int TicksPerFrame,
+        bool Loop = false,
+        bool HoldLast = false
+    );
+
+    private static readonly BossAnimClip IdleClip        = new([0, 1, 2, 3],      TicksPerFrame: 8, Loop: true);
+    private static readonly BossAnimClip HandCastClip    = new([4, 5, 6, 4],      TicksPerFrame: 5);
+    private static readonly BossAnimClip SealChannelClip = new([9, 7, 8],         TicksPerFrame: 6, HoldLast: true);
+    private static readonly BossAnimClip OrbBreakClip    = new([10, 11, 11, 11],  TicksPerFrame: 7);
+
+    private BossAnimState _animState = BossAnimState.Idle;
+    private int _animStep;
+    private int _animCounter;
+
+    private static BossAnimClip GetClip(BossAnimState state) => state switch
+    {
+        BossAnimState.HandCast    => HandCastClip,
+        BossAnimState.SealChannel => SealChannelClip,
+        BossAnimState.OrbBreak    => OrbBreakClip,
+        _                         => IdleClip
+    };
+
+    private const int DeathSupernovaDuration = 56;
+    public const float OuterTransitionRingRadius = 770f;
+
+    private static readonly GrandMasterBalanceProfile Balance = GrandMasterBalanceProfile.Default;
+    private static readonly GrandMasterVisualProfile Visuals = GrandMasterVisualProfile.Default;
+
+    private readonly EffectDrawing.AfterimageBuffer _afterimages = new(capacity: 8);
+
+    private GrandMasterOrbScaleProfile _orbProfile = GrandMasterOrbScaleProfile.FromOrbCount(0);
+    private GrandMasterCovenantState _covenantState = new();
+
+    private BossPhaseState _state = BossPhaseState.IntroRitual;
+    private AnimationStance _stance = AnimationStance.AncientLevitation;
+    private SpriteEffects CurrentSpriteEffects =>
+      NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+
+
+    private int _stateTimer;
+    private int _hexTrailCooldown = 420; // Первый прок через 7 сек, затем каждые 10 сек (600 тиков)
+    private int _hexTrailRemaining;
+    private int _hexTrailTickTimer;
+    private bool _fireballCircleUnlocked;
+    private int _fireballCircleCooldown;
+    private int _fireballCircleRemaining;
+    private int _fireballCircleTickTimer;
+    private float _fireballCircleBaseAngle;
+    private int FireballCircleCount => 6 + _orbProfile.OrbCount / 3; // 6 -> 10 по Axiom
+    private int _attackCycleIndex;
+    private int _ultimateCooldown;
+    private int _wardRebuildTimer;
+    private int _fractureStanceTimer;
+    private int _fireballCircleEdgeDepthTimer;
+
+    private int Phase1HexTrailCount => Math.Clamp(5 + (int)MathF.Round((Math.Min(_orbProfile.OrbCount, 12) / 12f) * 7f), 5, 12);
+    private int Phase1HexTrailInterval => Math.Max(6, 10 - _orbProfile.OrbCount / 4);
+    private int Phase1BlackHoleCount => _orbProfile.OrbCount >= 9 ? 4 : (_orbProfile.OrbCount >= 4 ? 3 : 2);
+    private int Phase1FireballCount => _orbProfile.OrbCount >= 8 ? 3 : 2;
+    private float _orbitalAngle;
+    private float _orbitalDirection = 1f;
+    private float _sanctumRotation;
+
+    private bool _initialized;
+    private bool _phase2Announced;
+    private bool _phase25Triggered;
+    private bool _ultimate2Triggered;
+    private bool _desperateTriggered;
+    private bool _readyToDie;
+
+    private Asset<Texture2D>? _glowTexture;
+    private bool _glowChecked;
+
+    public GrandMasterOrbScaleProfile OrbProfile => _orbProfile;
+    public GrandMasterCovenantState CovenantState => _covenantState;
+    public float OrbitalAngle => _orbitalAngle;
+
+    public override void SetStaticDefaults()
+    {
+        Main.npcFrameCount[Type] = Visuals.TotalFrames;
+        NPCID.Sets.MustAlwaysDraw[Type] = true;
+        NPCID.Sets.MPAllowedEnemies[Type] = true;
+        NPCID.Sets.BossBestiaryPriority.Add(Type);
+
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Confused] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Poisoned] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.OnFire] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Frostburn] = true;
+    }
+
+    public override void SetDefaults()
+    {
+        NPC.width = 96;
+        NPC.height = 160;
+        NPC.damage = Balance.BaseContactDamage;
+        NPC.defense = Balance.BaseDefense;
+        NPC.lifeMax = Balance.BaseMaxLife;
+        NPC.HitSound = SoundID.NPCHit54;
+        NPC.DeathSound = SoundID.NPCDeath52;
+        NPC.knockBackResist = 0f;
+        NPC.noGravity = true;
+        NPC.noTileCollide = true;
+        NPC.lavaImmune = true;
+        NPC.boss = true;
+        NPC.aiStyle = -1;
+        NPC.value = Item.buyPrice(gold: 35);
+        Music = MusicID.Boss5;
+    }
+
+    /// <summary>
+/// Запускает разовую анимацию (HandCast или OrbBreak), которая сама вернётся в Idle.
+/// </summary>
+public void PlayOneShotAnimation(BossAnimState state)
+{
+    _animState = state;
+    _animStep = 0;
+    _animCounter = 0;
+}
+
+private void StepAnimation(BossAnimState baseState, int frameHeight)
+{
+    // Даём разовой анимации доиграть до конца, если не началась более важная фаза (например, SealChannel)
+    bool keepOneShot = _animState is BossAnimState.HandCast or BossAnimState.OrbBreak
+        && baseState == BossAnimState.Idle;
+
+    if (!keepOneShot && _animState != baseState)
+    {
+        _animState = baseState;
+        _animStep = 0;
+        _animCounter = 0;
+    }
+
+    BossAnimClip clip = GetClip(_animState);
+    if (++_animCounter >= clip.TicksPerFrame)
+    {
+        _animCounter = 0;
+
+        if (_animStep + 1 < clip.Frames.Length)
+            _animStep++;
+        else if (clip.Loop)
+            _animStep = 0;
+        else if (!clip.HoldLast)
+        {
+            _animState = BossAnimState.Idle;
+            _animStep = 0;
+        }
+    }
+
+    int frameIndex = clip.Frames[Math.Clamp(_animStep, 0, clip.Frames.Length - 1)];
+    NPC.frame.Y = frameIndex * frameHeight;
+}
+
+    public override void SetBestiary(BestiaryDatabase database, BestiaryEntry bestiaryEntry)
+    {
+        bestiaryEntry.Info.AddRange(new IBestiaryInfoElement[]
+        {
+            BestiaryDatabaseNPCsPopulator.CommonTags.SpawnConditions.Times.NightTime,
+            new FlavorTextBestiaryInfoElement(
+                "Ages after those above turned their gaze away and the subterranean sanctums collapsed into salt, he alone kept vigil over the Throne of Ash. What you bind in blood today are merely the feral echoes of an older, colder geometry."
+            )
+        });
+    }
+
+    public override void SendExtraAI(BinaryWriter writer)
+    {
+        writer.Write((byte)_orbProfile.OrbCount);
+        writer.Write((byte)_state);
+        writer.Write(_stateTimer);
+        writer.Write(_attackCycleIndex);
+        writer.Write(_orbitalAngle);
+        writer.Write(_orbitalDirection);
+        writer.Write(_desperateTriggered);
+        writer.Write(_readyToDie);
+
+        BitsByte flags = new(
+            _covenantState.HasXaephsMirror,
+            _covenantState.HasLucifashCarnage,
+            _covenantState.HasHereticOrFourfold,
+            _covenantState.HasAngelicPerk,
+            _covenantState.HasDiabolicalPerk,
+            _covenantState.HasGlassCannon
+        );
+        writer.Write(flags);
+    }
+
+    public override void ReceiveExtraAI(BinaryReader reader)
+    {
+        int orbCount = reader.ReadByte();
+        if (_orbProfile.OrbCount != orbCount)
+            _orbProfile = GrandMasterOrbScaleProfile.FromOrbCount(orbCount);
+
+        _state = (BossPhaseState)reader.ReadByte();
+        _stateTimer = reader.ReadInt32();
+        _attackCycleIndex = reader.ReadInt32();
+        _orbitalAngle = reader.ReadSingle();
+        _orbitalDirection = reader.ReadSingle();
+        _desperateTriggered = reader.ReadBoolean();
+        _readyToDie = reader.ReadBoolean();
+
+        BitsByte flags = reader.ReadByte();
+        _covenantState = new GrandMasterCovenantState
+        {
+            HasXaephsMirror = flags[0],
+            HasLucifashCarnage = flags[1],
+            HasHereticOrFourfold = flags[2],
+            HasAngelicPerk = flags[3],
+            HasDiabolicalPerk = flags[4],
+            HasGlassCannon = flags[5]
+        };
+    }
+
+    public override void AI()
+    {
+        NPC.TargetClosest(faceTarget: false);
+        Player target = Main.player[NPC.target];
+
+        if (!_initialized)
+        {
+            InitializeEncounter(target);
+            _initialized = true;
+        }
+
+        if (_state != BossPhaseState.DeathSupernova && (!target.active || target.dead))
+        {
+            NPC.TargetClosest(faceTarget: false);
+            target = Main.player[NPC.target];
+            if (!target.active || target.dead)
+            {
+                NPC.velocity.Y -= 0.45f;
+                NPC.EncourageDespawn(20);
+                return;
+            }
+        }
+        NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
+        _sanctumRotation += 0.014f;
+
+        if (_fractureStanceTimer > 0)
+            _fractureStanceTimer--;
+
+        // Запись фантомов во встроенный буфер EffectDrawing.AfterimageBuffer
+        if (!Main.dedServ && _state != BossPhaseState.IntroRitual && _state != BossPhaseState.DeathSupernova)
+        {
+            _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(Visuals.DrawScale), CurrentSpriteEffects, NPC.frame, minIntervalSeconds: 0.045f);
+        }
+
+        float orbitalSpeed = 0.026f * _orbProfile.ProjectileSpeedMultiplier * _covenantState.OrbitalSpeedBonus;
+        _orbitalAngle += orbitalSpeed * _orbitalDirection;
+
+        bool isStandardCombat = _state is BossPhaseState.Phase1_MeasuredConclave
+            or BossPhaseState.Phase2_UnboundWandcraft
+            or BossPhaseState.Phase25_SunkenConclave
+            or BossPhaseState.Ultimate1_SauvanYdin
+            or BossPhaseState.Ultimate2_ThousandEyes;
+
+        if (isStandardCombat)
+        {
+            if (CountOwnedProjectiles(ModContent.ProjectileType<GrandMasterDeathOrb>()) == 0)
+            {
+                if (++_wardRebuildTimer >= _orbProfile.WardRebuildTicks)
+                {
+                    _wardRebuildTimer = 0;
+                    SpawnTwinOrbitals(spawnDeathOnly: true);
+                }
+            }
+            else
+            {
+                _wardRebuildTimer = 0;
+            }
+
+            if (_covenantState.HasAngelicPerk && DidTriggerSavingGrace(target))
+                SpawnClosingHexCircle(target.Center);
+        }
+
+        if (_covenantState.PlayerMobilityBonus > 0f && target.DistanceSQ(NPC.Center) < 2200f * 2200f)
+        {
+            target.moveSpeed += _covenantState.PlayerMobilityBonus;
+            target.runAcceleration *= 1f + _covenantState.PlayerMobilityBonus;
+        }
+
+        EvaluateHealthTransitions(target);
+
+        _stateTimer++;
+
+        switch (_state)
+        {
+            case BossPhaseState.IntroRitual:
+                RunIntroRitual(target);
+                break;
+            case BossPhaseState.Phase1_MeasuredConclave:
+                RunPhase1(target);
+                break;
+            case BossPhaseState.Phase2_UnboundWandcraft:
+                RunPhase2(target);
+                break;
+            case BossPhaseState.Phase25_SunkenConclave:
+                RunPhase25SunkenConclave(target);
+                break;
+            case BossPhaseState.Ultimate1_SauvanYdin:
+                RunUltimate1SauvanYdin(target);
+                break;
+            case BossPhaseState.Ultimate2_ThousandEyes:
+                RunUltimate2ThousandEyes(target);
+                break;
+            case BossPhaseState.Desperate_AstrolabeCollapse:
+                RunDesperateAstrolabe(target);
+                break;
+            case BossPhaseState.Desperate_SaltApotheosis:
+                RunDesperateSaltApotheosis(target);
+                break;
+            case BossPhaseState.DeathSupernova:
+                RunDeathSupernova();
+                break;
+            case BossPhaseState.Phase2Transition_AlchemicalRings:
+                RunPhase2TransitionRings(target);
+                break;
+        }
+
+        Lighting.AddLight(NPC.Center, new Vector3(0.95f, 0.14f, 0.28f));
+    }
+
+    internal static bool TryGetActiveTransitionArena(out Vector2 center, out float outerRadius, out bool armed)
+    {
+        int bossType = ModContent.NPCType<MestarienMestari>();
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            NPC npc = Main.npc[i];
+            if (npc.active && npc.type == bossType && npc.ModNPC is MestarienMestari boss
+                && boss._state == BossPhaseState.Phase2Transition_AlchemicalRings)
+            {
+                center = npc.Center;
+                outerRadius = OuterTransitionRingRadius;
+                armed = boss._stateTimer >= 60 && boss._stateTimer < 880;
+                return true;
+            }
+        }
+
+        center = Vector2.Zero;
+        outerRadius = 0f;
+        armed = false;
+        return false;
+    }
+
+    private void InitializeEncounter(Player target)
+    {
+        int maxOrbs = 0;
+        for (int i = 0; i < Main.maxPlayers; i++)
+        {
+            Player p = Main.player[i];
+            if (p.active && !p.dead)
+            {
+                int count = p.GetModPlayer<AxiomOrbPlayer>().OrbCount;
+                if (count > maxOrbs)
+                    maxOrbs = count;
+            }
+        }
+
+        _orbProfile = GrandMasterOrbScaleProfile.FromOrbCount(maxOrbs);
+        _covenantState = EvaluatePlayerCovenants(target);
+
+        NPC.lifeMax = (int)(Balance.BaseMaxLife * _orbProfile.HealthMultiplier);
+        NPC.life = NPC.lifeMax;
+        NPC.dontTakeDamage = true;
+
+        _afterimages.Clear();
+        _state = BossPhaseState.IntroRitual;
+        _stateTimer = 0;
+        NPC.netUpdate = true;
+    }
+
+    private void EvaluateHealthTransitions(Player target)
+    {
+        if (_state == BossPhaseState.IntroRitual || _desperateTriggered)
+            return;
+
+        float hpRatio = (float)NPC.life / NPC.lifeMax;
+
+        if (hpRatio <= Balance.DesperateHealthRatio)
+        {
+            EnterDesperatePhase();
+            return;
+        }
+
+        if (hpRatio <= Balance.Phase2HealthRatio && !_phase2Announced)
+        {
+            _phase2Announced = true;
+            TransitionTo(BossPhaseState.Phase2Transition_AlchemicalRings);
+            SpawnAlchemicalHazardRings();
+            BroadcastLine("The outer lattice bends. Step carefully between the rings of salt.", Visuals.ScarletEmission);
+            return;
+        }
+        
+
+        if (hpRatio <= 0.32f && !_ultimate2Triggered)
+        {
+            _ultimate2Triggered = true;
+            TransitionTo(BossPhaseState.Ultimate2_ThousandEyes);
+            return;
+        }
+        if (hpRatio <= 0.80f && !_fireballCircleUnlocked)
+        {
+            _fireballCircleUnlocked = true;
+            StartFireballCircle(target);
+        }
+        
+        
+    }
+
+    private void EnterDesperatePhase()
+    {
+        _desperateTriggered = true;
+        NPC.life = Math.Max(1, (int)(NPC.lifeMax * Balance.DesperateHealthRatio));
+        NPC.dontTakeDamage = true;
+        TransitionTo(BossPhaseState.Desperate_AstrolabeCollapse);
+
+        BroadcastLine("Enough. Step into the center of the Astrolabe—let the final equation close.", Visuals.MoltenGold);
+        PulseCamera(NPC.Center, Vector2.UnitY, 12f, 10f, 24);
+    }
+
+    private void TransitionTo(BossPhaseState nextState)
+    {
+        _state = nextState;
+        _stateTimer = 0;
+        _attackCycleIndex = 0;
+        NPC.netUpdate = true;
+        _hexTrailRemaining = 0;
+        _hexTrailTickTimer = 0;
+        _fireballCircleRemaining = 0;
+        _fireballCircleTickTimer = 0;
+    }
+
+    #region Фазы и состояния
+
+    private void RunPhase2TransitionRings(Player target)
+    {
+        EnforceOuterTransitionBoundary();
+        _stance = AnimationStance.HexConclavePose;
+        NPC.dontTakeDamage = true;
+        NPC.velocity *= 0.85f;
+        if (NPC.velocity.LengthSquared() < 0.04f)
+            NPC.velocity = Vector2.Zero;
+
+        RequestScreenPostProcess(
+            focusWorldPos: NPC.Center,
+            focusWarp: 0.30f,
+            fisheye: 0f,
+            edgeDepth: 0.55f,
+            desaturate: 1.0f,
+            volumetricFog: 0.38f,
+            blindspot: 0f
+        );
+
+        if (!Main.dedServ)
+        {
+            RequestScreenPostProcess(
+                focusWorldPos: NPC.Center,
+                focusWarp: 0.30f,
+                fisheye: 0f,
+                edgeDepth: 0.55f,
+                desaturate: 1.0f,
+                volumetricFog: 0.38f,
+                blindspot: 0f
+            );
+
+            if (!Main.dedServ && _stateTimer == 1)
+            {
+                ScreenPostProcessSystem.TriggerNuclearBw(
+                    worldCenter: NPC.Center,
+                    strength: 1.0f,
+                    contrast: 3.8f,
+                    flashBoost: 0.35f,
+                    decay: 0.18f
+                );
+            }
+        }
+
+        // Первые 60 тиков — телеграф появления 4 колец, затем спираль из ArcaneNeedle
+        int spiralInterval = Math.Max(9, 14 - _orbProfile.OrbCount / 4);
+        if (_stateTimer >= 60 && _stateTimer < 860 && _stateTimer % spiralInterval == 0 && Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            int arms = _orbProfile.OrbCount >= 6 ? 4 : 3;
+            float baseAngle = (_stateTimer - 60) * 0.048f;
+            float speed = 9.2f * _orbProfile.ProjectileSpeedMultiplier;
+
+            for (int i = 0; i < arms; i++)
+            {
+                float angle = baseAngle + i * (MathHelper.TwoPi / arms);
+                Vector2 dir = angle.ToRotationVector2();
+                GrandMasterTransientVfx.SpawnArcaneCastBurst(NPC.GetSource_FromAI(), NPC.Center + dir * 42f, angle, scale: 0.52f);  
+                Projectile.NewProjectile(
+                    NPC.GetSource_FromAI(),
+                    NPC.Center + dir * 42f,
+                    dir * speed,
+                    ModContent.ProjectileType<GrandMasterArcaneNeedle>(),
+                    GetScaledProjectileDamage(0.92f),
+                    0f,
+                    Main.myPlayer
+                );
+            }
+        }
+
+        // По 2 AlchemicalFireball в игрока каждые 5 секунд (300 тиков) из сфер
+        if (_stateTimer == 90 || _stateTimer == 390 || _stateTimer == 690)
+            FireAlchemicalFireballs(target, forcedCount: 2);
+
+        if (_stateTimer >= 900)
+        {
+            NPC.dontTakeDamage = false;
+            BroadcastLine("The rings shatter. Witness the unbound geometry beneath the salt.", Visuals.MoltenGold);
+            TransitionTo(BossPhaseState.Phase2_UnboundWandcraft);
+        }
+    }
+
+    private void EnforceOuterTransitionBoundary()
+    {
+        float safeLimit = OuterTransitionRingRadius - 29f; // 15 px обод + ~14 px радиус игрока
+        bool armed = _stateTimer >= 60 && _stateTimer < 880;
+
+        for (int i = 0; i < Main.maxPlayers; i++)
+        {
+            Player p = Main.player[i];
+            if (!p.active || p.dead)
+                continue;
+
+            Vector2 toPlayer = p.Center - NPC.Center;
+            float dist = toPlayer.Length();
+            if (dist > 3400f)
+                continue;
+
+            Vector2 dir = dist > 1f ? toPlayer / dist : Vector2.UnitY;
+
+            // Во время телеграфа (первые 60 тиков) мягко затягиваем внутрь, чтобы не наказать за дальнюю позицию
+            if (_stateTimer < 60)
+            {
+                if (dist > safeLimit - 45f)
+                {
+                    Vector2 targetPos = NPC.Center + dir * (safeLimit - 55f);
+                    p.Center = Vector2.Lerp(p.Center, targetPos, 0.18f);
+                    p.velocity *= 0.88f;
+                }
+                continue;
+            }
+
+            if (!armed)
+                continue;
+
+            // Обход стены телепортом / Rod of Discord — мгновенная казнь
+            if (dist > OuterTransitionRingRadius + 48f)
+            {
+                if (p.whoAmI == Main.myPlayer)
+                {
+                    ScreenPostProcessSystem.TriggerPureInvert(3);
+                    p.KillMe(
+                        Terraria.DataStructures.PlayerDeathReason.ByCustomReason(
+                            Terraria.Localization.NetworkText.FromLiteral($"{p.name} stepped beyond the Sunken Astrolabe.")
+                        ),
+                        9999.0,
+                        0
+                    );
+                }
+                continue;
+            }
+
+            // Попытка пройти или продэшить на i-frames — жёсткий отбой внутрь и срыв крюка
+            if (dist > safeLimit)
+            {
+                p.Center = NPC.Center + dir * safeLimit;
+                p.RemoveAllGrapplingHooks();
+
+                float outwardSpeed = Vector2.Dot(p.velocity, dir);
+                if (outwardSpeed > 0f)
+                    p.velocity -= dir * outwardSpeed;
+                p.velocity -= dir * 9f;
+
+                if (p.whoAmI == Main.myPlayer)
+                {
+                    p.Hurt(
+                        Terraria.DataStructures.PlayerDeathReason.ByCustomReason(
+                            Terraria.Localization.NetworkText.FromLiteral($"{p.name} was crushed by the outer seal.")
+                        ),
+                        GetScaledProjectileDamage(1.35f) * 2,
+                        -Math.Sign(dir.X)
+                    );
+                }
+            }
+        }
+    }
+
+    private void RunIntroRitual(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.Center = Vector2.Lerp(NPC.Center, target.Center + new Vector2(0f, -310f), 0.12f);
+        NPC.velocity = Vector2.Zero;
+
+        float progress = _stateTimer / (float)Balance.IntroDurationTicks;
+
+        RequestScreenPostProcess(
+            focusWorldPos: NPC.Center,
+            focusWarp: MathF.Sin(progress * MathF.PI) * 0.65f,
+            fisheye: progress * 0.25f,
+            edgeDepth: 0.45f,
+            desaturate: 0.30f,
+            volumetricFog: 0.55f,
+            blindspot: 0f,
+            nuclearBwTicks: _stateTimer == 150 ? 6 : 0,
+            pixelSortTicks: _stateTimer == 70 ? 8 : 0
+        );
+
+        if (_stateTimer == 75 && _orbProfile.OrbCount > 0 && !Main.dedServ)
+            SoundEngine.PlaySound(SoundID.Item119, NPC.Center);
+
+        if (_stateTimer == 145)
+        {
+            SpawnTwinOrbitals(spawnDeathOnly: false);
+            PulseCamera(NPC.Center, Vector2.UnitY, 14f, 12f, 22);
+            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 24, 9f, 18f, Visuals.ScarletEmission, Visuals.BlindingCore);
+        }
+
+        if (_stateTimer >= Balance.IntroDurationTicks)
+        {
+            NPC.dontTakeDamage = false;
+            BroadcastLine(GetMysteriousSpawnLine(_covenantState, _orbProfile.OrbCount), Visuals.MoltenGold);
+            TransitionTo(BossPhaseState.Phase1_MeasuredConclave);
+        }
+    }
+
+    private void RunPhase1(Player target)
+    {
+        HoverAroundTarget(target, horizontalOffset: 490f, verticalOffset: 310f, lerpFactor: 0.09f, maxSpeed: 16f, minDistance: 420f);
+
+        // FireballCircle: после 80% HP повторяется каждые 12 секунд (720 тиков)
+        if (_fireballCircleUnlocked)
+            UpdateFireballCircle(target);
+
+        // Серия быстрых кругов под игроком раз в 10 секунд (5 -> 12 по Axiom)
+        if (_hexTrailRemaining > 0)
+        {
+            if (++_hexTrailTickTimer >= Phase1HexTrailInterval)
+            {
+                _hexTrailTickTimer = 0;
+                _hexTrailRemaining--;
+                SpawnClosingHexCircle(target.Center, isTrail: true);
+            }
+        }
+        else if (++_hexTrailCooldown >= 600)
+        {
+            _hexTrailCooldown = 0;
+            _hexTrailRemaining = Phase1HexTrailCount;
+            _hexTrailTickTimer = Phase1HexTrailInterval - 1;
+        }
+
+        int cycleDuration = ScaledTicks(240);
+        int localTick = _stateTimer % cycleDuration;
+        _stance = localTick < 45 ? AnimationStance.RaisedHandCast : AnimationStance.AncientLevitation;
+
+        if (localTick == 15)
+        {
+            if (_orbProfile.ReversesOrbDirection && _attackCycleIndex % 2 == 1)
+                _orbitalDirection *= -1f;
+
+            if (_orbProfile.UnlocksPrismNodes && _attackCycleIndex % 2 == 0)
+                SpawnRefractedPrismNodes(target);
+        }
+
+        if (localTick == 35)
+            FirePhasingDuplicatingVolley(target, count: Phase1BlackHoleCount);
+
+        // Плотность уменьшена на 1 (5 и 6 базово, +1 за каждые 6 Axiom)
+        int bonusNeedles = _orbProfile.OrbCount / 6;
+        if (localTick == 95)
+            FireArcaneNeedleFan(target, count: 5 + bonusNeedles, spreadRadians: 0.96f);
+
+        if (localTick == 130)
+            FireScissorNeedleFan(target, countPerOrb: 3 + bonusNeedles, spreadRadians: 0.78f);
+
+        if (localTick == 155)
+            FireAlchemicalFireballs(target);
+
+        if (localTick == 175 && _attackCycleIndex % 2 == 1)
+            FireBlindingOrb(target);
+
+        if (localTick == 195)
+        {
+            _stance = AnimationStance.HexConclavePose;
+            SpawnClosingHexCircle(target.Center, isTrail: false);
+        }
+
+        if (localTick == cycleDuration - 1)
+            _attackCycleIndex++;
+    }
+
+    private void RunPhase2(Player target)
+    {
+        HoverAroundTarget(target, 380f, 230f, 0.11f, 18f);
+
+        if (++_ultimateCooldown >= ScaledTicks(780))
+        {
+            _ultimateCooldown = 0;
+            TransitionTo(BossPhaseState.Ultimate1_SauvanYdin);
+            return;
+        }
+
+        int cycleDuration = ScaledTicks(195);
+        int localTick = _stateTimer % cycleDuration;
+        _stance = localTick < 50 ? AnimationStance.RaisedHandCast : AnimationStance.AncientLevitation;
+
+        if (localTick == 10 && (_orbProfile.UnlocksCrimsonDeluge || _covenantState.HasLucifashCarnage))
+            SpawnCrimsonDelugePillars(target);
+
+        if (localTick == 30)
+            FireBloodTentacleLashes(target, count: _covenantState.HasLucifashCarnage ? 4 : 3);
+
+        if (localTick == 95)
+        {
+            FirePhasingDuplicatingVolley(target, count: 5);
+            FireArcaneNeedleFan(target, count: 11, spreadRadians: 0.88f);
+        }
+
+        if (localTick == 145)
+        {
+            _stance = AnimationStance.HexConclavePose;
+            DashWithAfterimages(target);
+            SpawnClosingHexCircle(target.Center);
+        }
+
+        if (localTick == cycleDuration - 1)
+            _attackCycleIndex++;
+    }
+
+    private void RunPhase25SunkenConclave(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.dontTakeDamage = true;
+        NPC.Center = Vector2.Lerp(NPC.Center, target.Center + new Vector2(0f, -350f), 0.14f);
+        NPC.velocity = Vector2.Zero;
+
+        RequestScreenPostProcess(NPC.Center, 0.35f, 0.20f, 0.65f, 0.72f, 0.45f, 0f, nuclearBwTicks: _stateTimer == 1 ? 5 : 0);
+
+        if (_stateTimer % 55 == 20)
+            FireArcaneNeedleFan(target, count: 12, spreadRadians: MathHelper.TwoPi);
+
+        if (_stateTimer == 240)
+            SpawnClosingHexCircle(target.Center);
+
+        if (_stateTimer >= 840)
+        {
+            NPC.dontTakeDamage = false;
+            TransitionTo(BossPhaseState.Phase2_UnboundWandcraft);
+        }
+    }
+
+    private void RunUltimate1SauvanYdin(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.Center = Vector2.Lerp(NPC.Center, target.Center + new Vector2(0f, -330f), 0.10f);
+        NPC.velocity = Vector2.Zero;
+
+        RequestScreenPostProcess(
+            NPC.Center, 0.55f, 0.35f, 0.70f, 0.25f, 0.40f, 0f,
+            nuclearBwTicks: _stateTimer == 40 ? 4 : 0,
+            pixelSortTicks: _stateTimer == 130 ? 6 : 0
+        );
+
+        if (_stateTimer == 25 && Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            Projectile.NewProjectile(
+                NPC.GetSource_FromAI(),
+                NPC.Center + new Vector2(0f, 60f),
+                new Vector2(0f, 3.2f),
+                ModContent.ProjectileType<SauvanYdinTriggerNode>(),
+                GetScaledProjectileDamage(1.15f),
+                0f,
+                Main.myPlayer,
+                ai0: _orbProfile.UnlocksRecursiveDivide ? 1f : 0f,
+                ai1: _covenantState.HasHereticOrFourfold ? 1f : 0f
+            );
+        }
+
+        if (_stateTimer >= 270)
+            TransitionTo(BossPhaseState.Phase2_UnboundWandcraft);
+    }
+
+    private void RunUltimate2ThousandEyes(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.velocity *= 0.90f;
+
+        RequestScreenPostProcess(target.Center, 0.20f, 0.15f, 0.80f, 0.45f, 0.85f, 0.35f, pixelSortTicks: _stateTimer == 10 ? 10 : 0);
+
+        if (_stateTimer >= 20 && _stateTimer <= 200 && _stateTimer % 10 == 0 && Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            int index = (_stateTimer - 20) / 10;
+            float angle = index * (MathHelper.TwoPi / 18f) + _orbitalAngle * 0.5f;
+            Vector2 eyePos = target.Center + angle.ToRotationVector2() * 540f;
+            Vector2 aimDir = (target.Center - eyePos).SafeNormalize(Vector2.UnitY);
+
+            Projectile.NewProjectile(
+                NPC.GetSource_FromAI(),
+                eyePos,
+                aimDir,
+                ModContent.ProjectileType<ConclaveWatcherEyeProjectile>(),
+                GetScaledProjectileDamage(1.10f),
+                0f,
+                Main.myPlayer
+            );
+        }
+
+        if (_stateTimer >= 290)
+            TransitionTo(BossPhaseState.Phase2_UnboundWandcraft);
+    }
+
+    private void RunDesperateAstrolabe(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.dontTakeDamage = true;
+        NPC.velocity *= 0.88f;
+
+        float progress = _stateTimer / (float)Balance.DesperateDurationTicks;
+
+        RequestScreenPostProcess(
+            NPC.Center,
+            focusWarp: 0.45f + progress * 0.35f,
+            fisheye: 0.25f + progress * 0.30f,
+            edgeDepth: 0.85f,
+            desaturate: 0.50f,
+            volumetricFog: 0.65f,
+            blindspot: progress > 0.72f ? 0.55f : 0.15f,
+            nuclearBwTicks: _stateTimer == 1 ? 6 : 0,
+            pixelSortTicks: _stateTimer == 960 ? 8 : 0
+        );
+
+        if (_stateTimer % 42 == 0)
+        {
+            int count = _orbProfile.OrbCount >= 8 ? 20 : 16;
+            FireRingWithSafeGap(NPC.Center, count, gapCount: 2, offsetAngle: _stateTimer * 0.03f, speed: 9.5f * _orbProfile.ProjectileSpeedMultiplier);
+        }
+
+        if (_stateTimer >= 480 && _stateTimer % 95 == 0)
+        {
+            FirePhasingDuplicatingVolley(target, count: 4);
+            FireBloodTentacleLashes(target, count: 2);
+        }
+
+        if (_stateTimer == 980)
+            SpawnClosingHexCircle(target.Center);
+
+        if (_stateTimer >= Balance.DesperateDurationTicks)
+        {
+            if (_orbProfile.UnlocksSaltApotheosis)
+            {
+                BroadcastLine("Eleven axioms humming in unison... Behold the Salt of the Firmament!", Visuals.BlindingCore);
+                TransitionTo(BossPhaseState.Desperate_SaltApotheosis);
+            }
+            else
+            {
+                TransitionTo(BossPhaseState.DeathSupernova);
+            }
+        }
+    }
+
+    private void RunDesperateSaltApotheosis(Player target)
+    {
+        _stance = AnimationStance.HexConclavePose;
+        NPC.dontTakeDamage = true;
+
+        RequestScreenPostProcess(
+            NPC.Center, 0.80f, 0.55f, 1.0f, 0.90f, 0.85f, 0.65f,
+            nuclearBwTicks: _stateTimer % 120 == 0 ? 5 : 0,
+            pixelSortTicks: _stateTimer == 1 ? 12 : 0
+        );
+
+        if (_stateTimer % 28 == 0)
+            FireRingWithSafeGap(NPC.Center, count: 24, gapCount: 3, offsetAngle: _stateTimer * 0.055f, speed: 11.5f);
+
+        if (_stateTimer == 300)
+            SpawnClosingHexCircle(target.Center);
+
+        if (_stateTimer >= Balance.TrueApotheosisTicks)
+            TransitionTo(BossPhaseState.DeathSupernova);
+    }
+
+    private void RunDeathSupernova()
+    {
+        NPC.dontTakeDamage = true;
+        NPC.damage = 0;
+        NPC.velocity = Vector2.Zero;
+
+        RequestScreenPostProcess(
+            NPC.Center, 0.95f, 0.65f, 1.0f, 0.85f, 0.4f, 0f,
+            nuclearBwTicks: _stateTimer == 16 ? 8 : 0
+        );
+
+        if (_stateTimer == 16)
+        {
+            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 42, 12f, 24f, Visuals.MoltenGold, Visuals.BlindingCore, lengthScale: 1.35f);
+            EffectDrawing.SpawnHoleCollapseLasers(NPC.Center, 16, 220f, 520f);
+            PulseCamera(NPC.Center, Vector2.UnitY, 20f, 14f, 32);
+            if (!Main.dedServ)
+                SoundEngine.PlaySound(SoundID.Item14, NPC.Center);
+        }
+
+        if (_stateTimer >= DeathSupernovaDuration)
+        {
+            _readyToDie = true;
+            NPC.dontTakeDamage = false;
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+                NPC.StrikeInstantKill();
+        }
+    }
+
+    #endregion
+
+    #region Спавнеры атак
+
+    private Vector2 GetOrbSpawnPosition(int slotIndex)
+    {
+        Span<Vector2> candidates = stackalloc Vector2[16];
+        int count = 0;
+        int bloodType = ModContent.ProjectileType<GrandMasterBloodOrb>();
+        int deathType = ModContent.ProjectileType<GrandMasterDeathOrb>();
+
+        for (int pass = 0; pass < 2 && count == 0; pass++)
+        {
+            int targetType = pass == 0 ? bloodType : deathType;
+            for (int i = 0; i < Main.maxProjectiles && count < candidates.Length; i++)
+            {
+                Projectile p = Main.projectile[i];
+                if (p.active && p.type == targetType && (int)p.ai[0] == NPC.whoAmI)
+                    candidates[count++] = p.Center;
+            }
+        }
+
+        return count > 0 ? candidates[slotIndex % count] : NPC.Center;
+    }
+
+    private void FireScissorNeedleFan(Player target, int countPerOrb, float spreadRadians)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 leftOrigin = GetOrbSpawnPosition(0);
+        Vector2 rightOrigin = GetOrbSpawnPosition(1);
+
+        // Если жива только 1 сфера (или ни одной), разводим точки симметрично по бокам босса
+        if (Vector2.DistanceSquared(leftOrigin, rightOrigin) < 64f * 64f)
+        {
+            Vector2 toTarget = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+            Vector2 perp = new(-toTarget.Y, toTarget.X);
+            leftOrigin = NPC.Center - perp * 145f;
+            rightOrigin = NPC.Center + perp * 145f;
+        }
+
+        float speed = 11.2f * _orbProfile.ProjectileSpeedMultiplier;
+        int damage = GetScaledProjectileDamage(0.95f);
+        int needleType = ModContent.ProjectileType<GrandMasterArcaneNeedle>();
+        ReadOnlySpan<Vector2> origins = [leftOrigin, rightOrigin];
+
+        for (int s = 0; s < origins.Length; s++)
+        {
+            Vector2 origin = origins[s];
+            
+            Vector2 baseDir = (target.Center - origin).SafeNormalize(Vector2.UnitY);
+            GrandMasterTransientVfx.SpawnArcaneCastBurst(NPC.GetSource_FromAI(), origin, baseDir.ToRotation(), scale: 1.05f, word: GrandMasterCastWord.Cleave);
+            for (int i = 0; i < countPerOrb; i++)
+            {
+                float t = countPerOrb == 1 ? 0.5f : i / (float)(countPerOrb - 1);
+                float angle = MathHelper.Lerp(-spreadRadians * 0.5f, spreadRadians * 0.5f, t);
+                Projectile.NewProjectile(NPC.GetSource_FromAI(), origin, baseDir.RotatedBy(angle) * speed, needleType, damage, 0f, Main.myPlayer);
+            }
+        }
+    }
+
+    private void FireBlindingOrb(Player target)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 dir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+        GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), NPC.Center + dir * 48f, GrandMasterCastWord.Blind, radiusPx: 92f, rotation: dir.ToRotation());
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            NPC.Center + dir * 48f,
+            dir * 5.6f,
+            ModContent.ProjectileType<GrandMasterBlindingOrb>(),
+            GetScaledProjectileDamage(0.85f),
+            0f,
+            Main.myPlayer,
+            ai0: target.whoAmI,
+            ai1: _orbProfile.OrbCount
+        );
+
+        if (!Main.dedServ)
+            SoundEngine.PlaySound(SoundID.Item103 with { Pitch = 0.45f, Volume = 0.8f }, NPC.Center);
+    }
+    
+    private void UpdateFireballCircle(Player target)
+    {
+        if (_fireballCircleRemaining > 0)
+        {
+            if (++_fireballCircleTickTimer >= 5)
+            {
+                _fireballCircleTickTimer = 0;
+                int total = FireballCircleCount;
+                int index = total - _fireballCircleRemaining;
+                _fireballCircleRemaining--;
+                int fuseTicks = 108 + index * 8;
+                if (_fireballCircleRemaining == 0)
+                    _fireballCircleEdgeDepthTimer = Math.Max(1, fuseTicks - 1);
+
+                if (Main.netMode != NetmodeID.MultiplayerClient)
+                {
+                    float angle = _fireballCircleBaseAngle + index * (MathHelper.TwoPi / total);
+                    Vector2 spawnPos = GetOrbSpawnPosition(index);
+                    Vector2 edgeTarget = target.Center + new Vector2(MathF.Cos(angle) * 760f, MathF.Sin(angle) * 430f);
+
+                    // С учётом drag = 0.93f за ~40 тиков суммарный путь ≈ v0 / (1 - 0.93)
+                    Vector2 initialVel = (edgeTarget - spawnPos) * 0.072f;
+            
+
+                    Projectile.NewProjectile(
+                        NPC.GetSource_FromAI(),
+                        spawnPos,
+                        initialVel,
+                        ModContent.ProjectileType<GrandMasterAlchemicalFireball>(),
+                        GetScaledProjectileDamage(1.15f),
+                        0f,
+                        Main.myPlayer,
+                        ai0: target.whoAmI,
+                        ai1: -fuseTicks, // Отрицательный ai[1] включает режим FireballCircle
+                        ai2: _orbProfile.OrbCount
+                    );
+                }
+
+                if (!Main.dedServ)
+                    SoundEngine.PlaySound(SoundID.Item73 with { Pitch = 0.2f, Volume = 0.7f }, NPC.Center);
+                    
+            }
+        }
+
+        else if (++_fireballCircleCooldown >= 720) // 12 секунд
+        {
+            StartFireballCircle(target);
+        }
+    }
+    private void SpawnAlchemicalHazardRings()
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        // 4 концентрических кольца: вплотную к боссу (115 px) и далее с шагом 170 px
+        ReadOnlySpan<float> radii = [140f, 350f, 560f, OuterTransitionRingRadius];
+        GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), NPC.Center, GrandMasterCastWord.Astrolabe, radiusPx: 220f);
+        for (int i = 0; i < radii.Length; i++)
+        {
+            Projectile.NewProjectile(
+                NPC.GetSource_FromAI(),
+                NPC.Center,
+                Vector2.Zero,
+                ModContent.ProjectileType<AlchemicalHazardRingProjectile>(),
+                GetScaledProjectileDamage(1.20f),
+                0f,
+                Main.myPlayer,
+                ai0: NPC.whoAmI,
+                ai1: radii[i],
+                ai2: i
+            );
+        }
+    }
+
+    private void StartFireballCircle(Player target)
+    {
+        _fireballCircleCooldown = 0;
+        _fireballCircleRemaining = FireballCircleCount;
+        _fireballCircleTickTimer = 4;
+        _fireballCircleBaseAngle = Main.rand.NextFloat(MathHelper.TwoPi);
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+            GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), NPC.Center, GrandMasterCastWord.Corona, radiusPx: 175f, rotation: _fireballCircleBaseAngle);
+        _ = target;
+    }
+
+    private void HoverAroundTarget(Player target, float horizontalOffset, float verticalOffset, float lerpFactor, float maxSpeed, float minDistance = 360f)
+    {
+        float side = MathF.Sin(_stateTimer * 0.022f) >= 0f ? 1f : -1f;
+        Vector2 desiredPos = target.Center + new Vector2(horizontalOffset * side, -verticalOffset + MathF.Cos(_stateTimer * 0.04f) * 45f);
+
+        // Не даём боссу подлетать слишком близко к игроку
+        Vector2 awayFromPlayer = NPC.Center - target.Center;
+        float dist = awayFromPlayer.Length();
+        if (dist < minDistance)
+        {
+            Vector2 pushDir = dist > 1f ? awayFromPlayer / dist : -Vector2.UnitY;
+            desiredPos = target.Center + pushDir * (minDistance + 80f);
+        }
+
+        Vector2 toDest = desiredPos - NPC.Center;
+        if (toDest.Length() > maxSpeed)
+            toDest = Vector2.Normalize(toDest) * maxSpeed;
+
+        NPC.velocity = Vector2.Lerp(NPC.velocity, toDest, lerpFactor);
+    }
+
+    private void DashWithAfterimages(Player target)
+    {
+        Vector2 dashOffset = new(Main.rand.NextBool() ? 380f : -380f, -240f);
+        NPC.Center = target.Center + dashOffset;
+        NPC.velocity = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY) * 6f;
+        NPC.netUpdate = true;
+
+        EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 12, 7f, 14f, Visuals.ScarletEmission, Visuals.BlindingCore);
+    }
+
+    private void SpawnTwinOrbitals(bool spawnDeathOnly)
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        int deathType = ModContent.ProjectileType<GrandMasterDeathOrb>();
+        for (int i = 0; i < _orbProfile.DeathOrbCount; i++)
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, Vector2.Zero, deathType, 0, 0f, Main.myPlayer, NPC.whoAmI, i);
+
+        if (spawnDeathOnly)
+            return;
+
+        int bloodType = ModContent.ProjectileType<GrandMasterBloodOrb>();
+        for (int i = 0; i < _orbProfile.BloodOrbCount; i++)
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, Vector2.Zero, bloodType, GetScaledProjectileDamage(1.35f), 0f, Main.myPlayer, NPC.whoAmI, i);
+    }
+
+    private void SpawnClosingHexCircle(Vector2 center, bool isTrail = false)
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            center,
+            Vector2.Zero,
+            ModContent.ProjectileType<ClosingHexCircleProjectile>(),
+            isTrail ? GetScaledProjectileDamage(0.95f) : GetScaledProjectileDamage(1.15f),
+            0f,
+            Main.myPlayer,
+            ai0: NPC.whoAmI,
+            ai1: _orbProfile.HexRadiusMultiplier,
+            ai2: isTrail ? 1f : 0f
+        );
+    }
+    private void FireAlchemicalFireballs(Player target, int? forcedCount = null)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        int damage = GetScaledProjectileDamage(1.30f);
+        int count = forcedCount ?? Phase1FireballCount;
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 spawnPos = GetOrbSpawnPosition(i);
+            Vector2 toTarget = (target.Center - spawnPos).SafeNormalize(Vector2.UnitY);
+            float spread = count == 2
+                ? (i == 0 ? -0.78f : 0.78f)
+                : MathHelper.Lerp(-1.05f, 1.05f, i / (float)(count - 1));
+
+            Vector2 launchVel = toTarget.RotatedBy(spread) * 8.6f;
+            int fuseTicks = 234 + i * 120;
+            GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), spawnPos, GrandMasterCastWord.Ignite, radiusPx: 78f, rotation: toTarget.ToRotation());
+            Projectile.NewProjectile(
+                NPC.GetSource_FromAI(),
+                spawnPos,
+                launchVel,
+                ModContent.ProjectileType<GrandMasterAlchemicalFireball>(),
+                damage,
+                0f,
+                Main.myPlayer,
+                ai0: target.whoAmI,
+                ai1: fuseTicks,
+                ai2: _orbProfile.OrbCount
+            );
+        }
+
+        if (!Main.dedServ)
+            SoundEngine.PlaySound(SoundID.Item73, NPC.Center);
+    }
+
+    private void FirePhasingDuplicatingVolley(Player target, int count)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 baseDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+        float speed = 8.6f * _orbProfile.ProjectileSpeedMultiplier;
+
+        for (int i = 0; i < count; i++)
+        {
+            float spread = MathHelper.Lerp(-0.62f, 0.62f, count == 1 ? 0.5f : i / (float)(count - 1));
+            GrandMasterTransientVfx.SpawnBlackHoleSpawn(NPC.GetSource_FromAI(), NPC.Center, scale: 1.05f);
+            Projectile.NewProjectile(
+                NPC.GetSource_FromAI(),
+                NPC.Center,
+                baseDir.RotatedBy(spread) * speed,
+                ModContent.ProjectileType<PhasingDuplicatingSphere>(),
+                GetScaledProjectileDamage(1.0f),
+                0f,
+                Main.myPlayer,
+                ai0: _orbProfile.OrbCount
+            );
+        }
+    }
+
+    private void FireArcaneNeedleFan(Player target, int count, float spreadRadians)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 baseDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+        float speed = 11.2f * _orbProfile.ProjectileSpeedMultiplier;
+        GrandMasterTransientVfx.SpawnArcaneCastBurst(NPC.GetSource_FromAI(), NPC.Center, baseDir.ToRotation(), scale: 1.15f);
+        for (int i = 0; i < count; i++)
+        {
+            float t = count == 1 ? 0.5f : i / (float)(count - 1);
+            float angle = MathHelper.Lerp(-spreadRadians * 0.5f, spreadRadians * 0.5f, t);
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, baseDir.RotatedBy(angle) * speed, ModContent.ProjectileType<GrandMasterArcaneNeedle>(), GetScaledProjectileDamage(0.95f), 0f, Main.myPlayer);
+        }
+    }
+
+    private void FireRingWithSafeGap(Vector2 origin, int count, int gapCount, float offsetAngle, float speed)
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        int safeStart = Main.rand.Next(0, count);
+        for (int i = 0; i < count; i++)
+        {
+            int dist = (i - safeStart + count) % count;
+            if (dist < gapCount)
+                continue;
+
+            float angle = offsetAngle + i * (MathHelper.TwoPi / count);
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), origin, angle.ToRotationVector2() * speed, ModContent.ProjectileType<GrandMasterArcaneNeedle>(), GetScaledProjectileDamage(1.0f), 0f, Main.myPlayer);
+        }
+    }
+
+    private void SpawnRefractedPrismNodes(Player target)
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float angle = MathHelper.Lerp(-1.1f, 1.1f, i / 2f) + MathHelper.PiOver2;
+            Vector2 nodePos = target.Center + angle.ToRotationVector2() * 340f;
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), nodePos, Vector2.Zero, ModContent.ProjectileType<RefractedPrismNode>(), GetScaledProjectileDamage(1.05f), 0f, Main.myPlayer, target.whoAmI);
+        }
+    }
+
+    private void SpawnCrimsonDelugePillars(Player target)
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        for (int i = -1; i <= 1; i++)
+        {
+            // Спавним базу столба ниже игрока, чтобы DrawGodRayPillar тянулся вверх через весь экран
+            Vector2 basePos = target.Center + new Vector2(i * 420f, 480f);
+            float driftDir = i == 0 ? (Main.rand.NextBool() ? 1f : -1f) : -Math.Sign(i);
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), basePos, new Vector2(driftDir * 1.6f, 0f), ModContent.ProjectileType<AlchemicalDelugePillar>(), GetScaledProjectileDamage(1.15f), 0f, Main.myPlayer);
+        }
+    }
+
+    private void FireBloodTentacleLashes(Player target, int count)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 baseDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitY);
+        for (int i = 0; i < count; i++)
+        {
+            float spread = MathHelper.Lerp(-0.75f, 0.75f, count == 1 ? 0.5f : i / (float)(count - 1));
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, baseDir.RotatedBy(spread), ModContent.ProjectileType<BloodTentacleWhipProjectile>(), GetScaledProjectileDamage(1.10f), 0f, Main.myPlayer, Main.rand.NextFloat(100f));
+        }
+    }
+
+    private void SpawnTwinClones()
+    {
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        for (int side = -1; side <= 1; side += 2)
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center + new Vector2(side * 460f, 80f), Vector2.Zero, ModContent.ProjectileType<SunkenConclaveCloneProjectile>(), GetScaledProjectileDamage(1.05f), 0f, Main.myPlayer, NPC.whoAmI, side);
+    }
+
+    public void NotifyDeathOrbShattered(Vector2 orbPos)
+    {
+        PlayOneShotAnimation(BossAnimState.OrbBreak);
+        _fractureStanceTimer = 24;
+
+        if (!Main.dedServ)
+            SoundEngine.PlaySound(SoundID.Shatter, orbPos);
+
+        PulseCamera(orbPos, Vector2.UnitY, 9f, 10f, 15);
+        EffectDrawing.SpawnParallaxNeedleWave(orbPos, 14, 7f, 15f, Visuals.HexViolet, Visuals.BlindingCore);
+
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            GrandMasterTransientVfx.SpawnDimensionalTear(NPC.GetSource_FromAI(), orbPos, Main.rand.NextFloat(MathHelper.TwoPi));
+            GrandMasterTransientVfx.SpawnOrbShatter(NPC.GetSource_FromAI(), orbPos);
+        }
+
+        if (CountOwnedProjectiles(ModContent.ProjectileType<GrandMasterDeathOrb>()) <= 1)
+            BroadcastLine("You shatter the outer lattice, blind to what the final transmutation cost.", Visuals.HexViolet);
+    }
+
+    private int CountOwnedProjectiles(int projType)
+    {
+        int count = 0;
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (p.active && p.type == projType && (int)p.ai[0] == NPC.whoAmI)
+                count++;
+        }
+        return count;
+    }
+
+    private int ScaledTicks(int baseTicks) => Math.Max(20, (int)(baseTicks * _orbProfile.CooldownMultiplier));
+
+    private int GetScaledProjectileDamage(float multiplier)
+    {
+        int raw = (int)(Balance.BaseProjectileDamage * multiplier * (1f + _orbProfile.OrbCount * 0.02f));
+        return Math.Max(20, raw / 2);
+    }
+
+    #endregion
+
+    #region Урон и рендер
+
+    public override void ModifyIncomingHit(ref NPC.HitModifiers modifiers)
+    {
+        if (CountOwnedProjectiles(ModContent.ProjectileType<GrandMasterDeathOrb>()) > 0)
+            modifiers.FinalDamage *= Balance.WardDamageMultiplier;
+    }
+
+    public override bool CheckDead()
+    {
+        if (!_desperateTriggered)
+        {
+            EnterDesperatePhase();
+            return false;
+        }
+
+        if (!_readyToDie)
+        {
+            NPC.life = 1;
+            NPC.dontTakeDamage = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    public override void FindFrame(int frameHeight)
+{
+    if (Main.npcFrameCount[Type] <= 1)
+    {
+        NPC.frame.Y = 0;
+        return;
+    }
+
+    BossAnimState baseState = _state switch
+    {
+        BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_AlchemicalRings
+            or BossPhaseState.Phase25_SunkenConclave
+            or BossPhaseState.Ultimate1_SauvanYdin
+            or BossPhaseState.Ultimate2_ThousandEyes
+            or BossPhaseState.Desperate_AstrolabeCollapse
+            or BossPhaseState.Desperate_SaltApotheosis => BossAnimState.SealChannel,
+        _ => BossAnimState.Idle
+    };
+
+    StepAnimation(baseState, frameHeight);
+}
+
+    public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+    {
+        // Финальная детонация сверхновой
+        if (_state == BossPhaseState.DeathSupernova)
+        {
+            float power = _orbProfile.UnlocksSaltApotheosis ? 1.45f : 1.15f;
+            EffectDrawing.DrawSupernovaDetonationVisuals(spriteBatch, NPC.Center, _stateTimer, DeathSupernovaDuration, 360f, power);
+            EffectDrawing.DrawSupernovaCrispStar(spriteBatch, NPC.Center, _stateTimer, power);
+            return false;
+        }
+
+        Texture2D texture = TextureAssets.Npc[Type].Value;
+        if (!_glowChecked)
+        {
+            _glowChecked = true;
+            string glowPath = $"{Texture}_Glow";
+            if (ModContent.HasAsset(glowPath))
+                _glowTexture = ModContent.Request<Texture2D>(glowPath, AssetRequestMode.ImmediateLoad);
+        }
+
+        Vector2 drawCenter = NPC.Center - screenPos;
+        Vector2 origin = NPC.frame.Size() * 0.5f;
+        Vector2 scale = new(Visuals.DrawScale);
+        float time = Main.GlobalTimeWrappedHourly;
+
+        float introAlpha = _state == BossPhaseState.IntroRitual
+            ? MathHelper.Clamp((_stateTimer - 45f) / 70f, 0f, 1f)
+            : 1f;
+
+        bool isDesperate = _state is BossPhaseState.Desperate_AstrolabeCollapse or BossPhaseState.Desperate_SaltApotheosis;
+
+        // 1. Разлом пространства в начале появления (0..1.6 сек)
+        if (_state == BossPhaseState.IntroRitual && _stateTimer < 110)
+        {
+            float open = MathF.Sin(Math.Clamp(_stateTimer / 110f, 0f, 1f) * MathHelper.Pi);
+            EffectDrawing.DrawDimensionalTear(
+                worldCenter: NPC.Center,
+                rotation: MathHelper.PiOver2,
+                lengthPx: 420f,
+                widthPx: 140f,
+                openProgress: open,
+                seed: 7.3f,
+                abyssColor: Visuals.ObsidianShadow,
+                nebulaColor: Visuals.ArterialCrimson,
+                rimColor: Visuals.ScarletEmission,
+                intensity: 1.25f
+            );
+        }
+
+        // 2. Эволюционирующая фоновая печать
+        EffectDrawing.DrawBossBackdropSanctum(spriteBatch, NPC.Center, _sanctumRotation, _orbProfile.OrbCount, introAlpha, isDesperate);
+
+        // 3. Вихрь втягивания Сфер Аксиом в шлем во время появления
+        if (_state == BossPhaseState.IntroRitual && _orbProfile.OrbCount > 0 && _stateTimer >= 65 && _stateTimer <= 145)
+        {
+            float absorbT = (_stateTimer - 65f) / 80f;
+            float radius = MathHelper.Lerp(210f, 18f, absorbT * absorbT);
+            Vector2 helmScreen = (NPC.Center + new Vector2(0f, -65f)) - screenPos;
+
+            EffectDrawing.DrawVortexSuctionArms(
+                sb: spriteBatch,
+                centerScreen: helmScreen,
+                time: time * 1.8f,
+                armCount: Math.Clamp(_orbProfile.OrbCount, 3, 11),
+                outerRadiusPx: radius,
+                innerRadiusPx: 6f,
+                darkColor: Visuals.ObsidianShadow,
+                glowColor: Visuals.MoltenGold,
+                coreColor: Visuals.BlindingCore,
+                opacity: MathF.Sin(absorbT * MathHelper.Pi)
+            );
+        }
+
+        // 4. Остаточные силуэты (встроенный буфер EffectDrawing.AfterimageBuffer)
+        if (introAlpha >= 0.99f)
+        {
+            _afterimages.Draw(
+                sb: spriteBatch,
+                texture: texture,
+                origin: origin,
+                darkColor: Visuals.ObsidianShadow,
+                primaryColor: Visuals.ArterialCrimson,
+                coreColor: Visuals.ScarletEmission,
+                maxAgeSeconds: 0.28f,
+                opacity: 0.52f
+            );
+        }
+
+        // 5. Основной спрайт с растворением (точная сигнатура без SpriteBatch и с Vector2 scale)
+        float erosion = _state == BossPhaseState.IntroRitual ? 1f - introAlpha : 0.33f;
+        EffectDrawing.DrawErosionDissolve(
+            texture: texture,
+            screenPos: drawCenter,
+            sourceRect: NPC.frame,
+            baseTint: drawColor * introAlpha,
+            rotation: NPC.rotation,
+            origin: origin,
+            scale: scale,
+            dissolveProgress: erosion,
+            edgeColor: Visuals.ScarletEmission,
+            coreColor: Visuals.BlindingCore,
+            noiseScale: 44f,
+            effects: CurrentSpriteEffects
+        );
+
+        // 6. Маска свечения (белые глаза на капюшоне/балахоне)
+        if (_glowTexture is { IsLoaded: true })
+        {
+            float pulse = 0.85f + 0.15f * MathF.Sin(time * 7.2f);
+            spriteBatch.Draw(
+                _glowTexture.Value,
+                drawCenter,
+                NPC.frame,
+                EffectDrawing.Emission(Visuals.BlindingCore, pulse * introAlpha),
+                NPC.rotation,
+                origin,
+                scale,
+                CurrentSpriteEffects,
+                0f
+            );
+        }
+
+        return false;
+    }
+
+    public override void BossLoot(ref string name, ref int potionType)
+    {
+        potionType = ItemID.GreaterHealingPotion;
+    }
+    #endregion
+}

@@ -152,6 +152,11 @@ Items: {
 		DisplayName: Helluvia Sigil Item
 		Tooltip: ""
 	}
+
+	CunningContraption: {
+		DisplayName: Cunning Contraption
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
@@ -415,6 +420,22 @@ Projectiles: {
 	CovenantWitchRitual.DisplayName: Covenant Witch Ritual
 	FamiliarPet.DisplayName: Familiar Pet
 	UnfetteredCraftEchoBolt.DisplayName: Unfettered Craft Echo Bolt
+	AlchemicalDelugePillar.DisplayName: Alchemical Deluge Pillar
+	BloodTentacleWhipProjectile.DisplayName: Blood Tentacle Whip Projectile
+	ClosingHexCircleProjectile.DisplayName: Closing Hex Circle Projectile
+	ConclaveWatcherEyeProjectile.DisplayName: Conclave Watcher Eye Projectile
+	GrandMasterArcaneNeedle.DisplayName: Grand Master Arcane Needle
+	GrandMasterBloodOrb.DisplayName: Grand Master Blood Orb
+	GrandMasterDeathOrb.DisplayName: Grand Master Death Orb
+	GrandMasterTransientVfx.DisplayName: Grand Master Transient Vfx
+	PhasingDuplicatingSphere.DisplayName: Phasing Duplicating Sphere
+	RefractedPrismNode.DisplayName: Refracted Prism Node
+	SauvanYdinTriggerNode.DisplayName: Sauvan Ydin Trigger Node
+	SunkenConclaveCloneProjectile.DisplayName: Sunken Conclave Clone Projectile
+	GrandMasterAlchemicalFireball.DisplayName: Grand Master Alchemical Fireball
+	AlchemicalHazardRingProjectile.DisplayName: Alchemical Hazard Ring Projectile
+	GrandMasterMiniFireball.DisplayName: Grand Master Mini Fireball
+	GrandMasterBlindingOrb.DisplayName: Grand Master Blinding Orb
 }
 
 MonsterAffixes: {
@@ -450,6 +471,21 @@ Buffs: {
 	FalseProphetGraceBuff: {
 		DisplayName: False Prophet Grace Buff
 		Description: Mods.helluvia01.Buffs.FalseProphetGraceBuff.Description
+	}
+
+	BloodDebtDebuff: {
+		DisplayName: Blood Debt Debuff
+		Description: Mods.helluvia01.Buffs.BloodDebtDebuff.Description
+	}
+
+	GrandMasterHexDebuff: {
+		DisplayName: Grand Master Hex Debuff
+		Description: Mods.helluvia01.Buffs.GrandMasterHexDebuff.Description
+	}
+
+	GrandMasterBlindingDebuff: {
+		DisplayName: Grand Master Blinding Debuff
+		Description: Mods.helluvia01.Buffs.GrandMasterBlindingDebuff.Description
 	}
 }
 
@@ -487,6 +523,8 @@ NPCs: {
 			Princess_LovesNPC: Мне нравится {NPCName}.
 		}
 	}
+
+	MestarienMestari.DisplayName: Mestarien Mestari
 }
 
 Biomes: {
