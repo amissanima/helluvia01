@@ -27,11 +27,11 @@ internal sealed class FamiliarDialogue
             return FamiliarText.Get("Speech."+speech);
         return FamiliarText.Get("Speech."+speech+(variant+1));
     }
-    internal bool TryChoose(FamiliarSpeech speech,FamiliarPlayer data,bool boss,bool force,bool manul,out byte variant)
+    internal bool TryChoose(FamiliarSpeech speech,FamiliarPlayer data,bool boss,bool force,bool manul,out byte variant,bool weasel=false)
     {
         variant=0;
         if(speech==FamiliarSpeech.None)return false;
-        if(speech==FamiliarSpeech.Meme)return !manul && force && data.MemeEnabled;
+        if(speech==FamiliarSpeech.Meme)return !manul && !weasel && force && data.MemeEnabled;
         if(data.Quiet || data.TalkFrequency==0)return false;
         bool ambient=speech is FamiliarSpeech.Sleep or FamiliarSpeech.NeedAttention or FamiliarSpeech.Fishing or FamiliarSpeech.Rain or FamiliarSpeech.Snow or FamiliarSpeech.Night or FamiliarSpeech.Water or FamiliarSpeech.Stretch or FamiliarSpeech.Butterfly or FamiliarSpeech.Rest or FamiliarSpeech.ManulBored or FamiliarSpeech.ManulWake or FamiliarSpeech.ManulHome;
         if(ambient && !data.AmbientDialogue)return false;
@@ -40,7 +40,7 @@ internal sealed class FamiliarDialogue
         int priority=speech switch
         {
             FamiliarSpeech.Hurt or FamiliarSpeech.Victory or FamiliarSpeech.Danger or FamiliarSpeech.Lava=>3,
-            FamiliarSpeech.ManulSorting or FamiliarSpeech.ManulHome or FamiliarSpeech.Grumble or FamiliarSpeech.Sorted or FamiliarSpeech.Deposited or FamiliarSpeech.Cancelled or FamiliarSpeech.Fed or FamiliarSpeech.TestComplete or FamiliarSpeech.Delivered or FamiliarSpeech.FavoriteFed or FamiliarSpeech.Bonded or FamiliarSpeech.RareLoot or FamiliarSpeech.WorkDelivered=>2,
+            FamiliarSpeech.WeaselGift or FamiliarSpeech.ManulSorting or FamiliarSpeech.ManulHome or FamiliarSpeech.Grumble or FamiliarSpeech.Sorted or FamiliarSpeech.Deposited or FamiliarSpeech.Cancelled or FamiliarSpeech.Fed or FamiliarSpeech.TestComplete or FamiliarSpeech.Delivered or FamiliarSpeech.FavoriteFed or FamiliarSpeech.Bonded or FamiliarSpeech.RareLoot or FamiliarSpeech.WorkDelivered=>2,
             FamiliarSpeech.Pet or FamiliarSpeech.FoundOre or FamiliarSpeech.FoundChest or FamiliarSpeech.Full or FamiliarSpeech.Recovered or FamiliarSpeech.Warmer or FamiliarSpeech.Colder or FamiliarSpeech.NearFind or FamiliarSpeech.WorkTorch or FamiliarSpeech.WorkPlant=>1,
             _=>0
         };
@@ -48,7 +48,7 @@ internal sealed class FamiliarDialogue
         // Urgent feedback may interrupt a low-priority line, but not every tick.
         bool immediate=manul && force && (speech is FamiliarSpeech.Grumble or FamiliarSpeech.Hurt or FamiliarSpeech.ManulGreeting or FamiliarSpeech.ManulSorting or FamiliarSpeech.Sleep or FamiliarSpeech.ManulWake or FamiliarSpeech.ManulHome);
         if(!immediate && now<nextGlobal && !(priority>lastPriority && now-lastSpoken>=45))return false;
-        int all=manul?15:(1<<VariantCount)-1;
+        int all=manul?15:weasel?7:(1<<VariantCount)-1;
         if((used[id]&all)==all)used[id]&=~all;
         int available=all & ~used[id];
         if(previous[id]>=0 && available!=(1<<previous[id]))available&=~(1<<previous[id]);

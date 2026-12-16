@@ -509,7 +509,7 @@ internal sealed class JournalState : UIState
         var data=FamiliarUIArt.Data;
         Label(()=>FamiliarText.Get("NavBehavior"),14,46,354,23,.9f);
         Toggle("Quiet",()=>data.Quiet,v=>data.Quiet=v,14,79,174);
-        if(!data.IsManul)Toggle("Meme",()=>data.MemeEnabled,v=>data.MemeEnabled=v,194,79,174);
+        if(!data.IsManul&&!data.IsWeasel)Toggle("Meme",()=>data.MemeEnabled,v=>data.MemeEnabled=v,194,79,174);
         Toggle("CombatDialogue",()=>data.CombatDialogue,v=>data.CombatDialogue=v,14,113,174);
         Toggle("AmbientDialogue",()=>data.AmbientDialogue,v=>data.AmbientDialogue=v,194,113,174);
         Toggle("Celebrations",()=>data.Celebrations,v=>data.Celebrations=v,14,147,354);
@@ -779,7 +779,7 @@ internal sealed class JournalState : UIState
         for(int i=0;i<4;i++)
         {
             var kind=(FamiliarAccessory)i;
-            string key=(data.IsManul?"ManulAccessory":"Accessory")+kind;
+            string key=(data.IsWeasel?"WeaselAccessory":data.IsManul?"ManulAccessory":"Accessory")+kind;
             Add(new FamiliarButton(()=>FamiliarText.Get(key)+(data.CurrentAccessory==kind?" ✓":""),()=>data.CurrentAccessory=kind,tipKey:key),14+(i%2)*180,225+(i/2)*31,174,27);
         }
         Button("LanternRGB",()=>{colorReturn=Page.Accessories;requested=Page.LanternColor;},14,303,354,34);
@@ -1015,10 +1015,23 @@ internal sealed class FamiliarAccessoryPreview : UIElement
         var frame=clip.Frame(0);float scale=Math.Min((r.Width-20f)/frame.Width,(r.Height-12f)/frame.Height);
         var origin=new Vector2(frame.Width,frame.Height)/2;var at=r.Center.ToVector2();
         sb.Draw(tex,at,frame,Color.White,0,origin,scale,SpriteEffects.None,0);
-        var overlay=FamiliarCosmetics.Overlay(skin,clip.Name,data.CurrentAccessory);
-        if(overlay!=null)sb.Draw(overlay,at,frame,Color.White,0,origin,scale,SpriteEffects.None,0);
-        var lantern=ModContent.Request<Texture2D>(skin.Prop("helluvia01","Lantern")).Value;
-        sb.Draw(lantern,new Vector2(r.Right-r.Width*.12f,r.Center.Y),null,FamiliarCosmetics.LanternSprite(data.Care.LanternColor),0,new Vector2(lantern.Width,lantern.Height)/2,Math.Min(1.8f,r.Height*.3f/Math.Max(lantern.Width,lantern.Height)),SpriteEffects.None,0);
+        if(data.IsWeasel)
+        {
+            if(FamiliarWeaselAccessories.TryGet(skin,data.CurrentAccessory,clip,frame,at,origin,new Vector2(scale),1,0f,out var jewel,out var jewelAt,out var jewelOrigin))
+                sb.Draw(jewel,jewelAt,null,Color.White,0f,jewelOrigin,scale,SpriteEffects.None,0);
+        }
+        else
+        {
+            var overlay=FamiliarCosmetics.Overlay(skin,clip.Name,data.CurrentAccessory);
+            if(overlay!=null)sb.Draw(overlay,at,frame,Color.White,0,origin,scale,SpriteEffects.None,0);
+        }
+        string lanternPath=skin.Prop("helluvia01","Lantern");
+        if(!ModContent.HasAsset(lanternPath))lanternPath=FamiliarSkins.Munchkin.Prop("helluvia01","Lantern");
+        var lantern=ModContent.Request<Texture2D>(lanternPath).Value;
+        var lanternAt=new Vector2(r.Right-r.Width*.12f,r.Center.Y);
+        float lanternScale=Math.Min(1.8f,r.Height*.3f/Math.Max(lantern.Width,lantern.Height));
+        if(data.IsWeasel)FamiliarWeaselLantern.Draw(sb,lantern,lanternAt+new Vector2(0,(2-lantern.Height*.5f)*lanternScale),Color.White,data.Care.LanternColor,0,lanternScale);
+        else sb.Draw(lantern,lanternAt,null,FamiliarCosmetics.LanternSprite(data.Care.LanternColor),0,new Vector2(lantern.Width,lantern.Height)/2,lanternScale,SpriteEffects.None,0);
     }
 }
 internal sealed class ChestState : UIState

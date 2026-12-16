@@ -17,13 +17,13 @@ Meme: meme
 Search: search
 On: on
 Off: off
-SortChests: ask the cat to sort
-Sorting: cat is sorting…
+SortChests: ask the companion to sort
+Sorting: companion is sorting…
 NoPet: Summon your companion first.
 CombatStats: Damage: {0} · Taken: {1} · Hits: {2} · Crits: {3}
 ResetDone: Test reset.
 Feed: feed
-Fed: full kitty ♡
+Fed: well fed ♡
 
 Speech: {
 	Pet: prrr…
@@ -46,11 +46,11 @@ Speech: {
 	Pet4: my favorite human
 	Pet5: *closes eyes happily*
 	Pet6: behind the ears, please!
-	Sorted2: order in the kitty kingdom!
+	Sorted2: everything in its place!
 	Sorted3: not a crumb out of place
-	Sorted4: mission complete, meow!
+	Sorted4: mission complete!
 	Sorted5: everything in its place
-	Sorted6: where is my tidy-cat medal?
+	Sorted6: do I get a medal for tidying?
 	Full2: these chests are stuffed
 	Full3: I need another little box
 	Full4: not even a paw fits!
@@ -79,7 +79,7 @@ Speech: {
 	Sleep2: *curls into a ball*
 	Sleep3: dreaming of fish…
 	Sleep4: do not wake the little paws
-	Sleep5: one more kitty nap
+	Sleep5: a little more sleep
 	Sleep6: prr… zzz
 	NeedAttention2: forgot about my ears?
 	NeedAttention3: I am here, you know ♡
@@ -94,7 +94,7 @@ Speech: {
 	Cancelled2: I will follow you for now
 	Cancelled3: chores can wait
 	Cancelled4: staying close comes first
-	Cancelled5: change of plans, meow
+	Cancelled5: change of plans
 	Cancelled6: we can return later
 	Fishing2: come out, little fish!
 	Fishing3: *watches the bobber*
@@ -103,7 +103,7 @@ Speech: {
 	Fishing6: quiet now, waiting…
 	Fed2: so delicious!
 	Fed3: *licks whiskers*
-	Fed4: one full little kitty
+	Fed4: all fed now
 	Fed5: can I have the recipe?
 	Fed6: prrr, thanks!
 	Rain: drip drip… where is my umbrella?
@@ -121,7 +121,7 @@ Speech: {
 	TestComplete: test complete!
 	TestComplete2: I counted everything
 	TestComplete3: results are in the journal
-	TestComplete4: numbers recorded, meow
+	TestComplete4: numbers recorded
 	TestComplete5: little analyst is finished
 	TestComplete6: time to compare!
 	Danger: careful, something is close!
@@ -129,7 +129,7 @@ Speech: {
 	Danger3: watch your surroundings!
 	Danger4: I think we are not welcome…
 	Danger5: I see an enemy!
-	Danger6: stay alert, meow!
+	Danger6: stay alert!
 	Warmer: warmer, warmer!
 	Warmer2: we are closer!
 	Warmer3: right direction!
@@ -139,7 +139,7 @@ Speech: {
 	Colder: colder…
 	Colder2: we are moving away
 	Colder3: I think we passed it
-	Colder4: wrong direction, meow
+	Colder4: wrong direction
 	Colder5: lost the shiny thing
 	Colder6: shall we go back?
 	NearFind: there it is! ♡
@@ -169,7 +169,7 @@ Speech: {
 	FavoriteFed: my favorite!!
 	FavoriteFed2: you remembered ♡
 	FavoriteFed3: the best snack ever
-	FavoriteFed4: happy little cat
+	FavoriteFed4: what a treat!
 	FavoriteFed5: purr purr purr
 	FavoriteFed6: a feast for tiny paws
 	Bonded: I like our adventures
@@ -194,7 +194,7 @@ Speech: {
 	WorkDelivered2: here, I brought it
 	WorkDelivered3: paws at work
 	WorkDelivered4: ready, keep building!
-	WorkDelivered5: a parcel from kitty
+	WorkDelivered5: a little delivery
 	WorkDelivered6: phew, that was heavy!
 	Snow: brr, snow!
 	Snow2: cold paws
@@ -278,9 +278,9 @@ NeedTwoTests: finish two tests to compare
 Comparison: DPS: {0} → {1} ({2:+0.0;-0.0;0.0}%)
 ComparisonZero: DPS: {0} → {1} (no baseline for %)
 EmptyHand: empty hand
-ModeLight: cat: lantern on
-ModeWait: cat: waiting here
-ModeFollow: cat: following you
+ModeLight: companion: lantern on
+ModeWait: companion: waiting here
+ModeFollow: companion: following you
 Recall: come here
 BoundKeys: journal: {0} · light: {1} · stay: {2} · torch: {3}
 DiscoveriesTitle: discoveries
@@ -412,7 +412,7 @@ Cmd_journal: Toggle the journal (O); /pet alone also works.
 Cmd_light: Toggle the selected lantern mode (L).
 Cmd_lightmode: Show or select a lantern mode.
 Cmd_stay: Toggle waiting at the current position (K).
-Cmd_follow: Recall the cat and cancel its current job.
+Cmd_follow: Recall the companion and cancel its current job.
 Cmd_keys: Show bound keys and conflicts.
 Cmd_dps: Rolling DPS over 5 seconds.
 Cmd_peak: Highest recorded 5-second DPS.
@@ -428,19 +428,19 @@ Cmd_build: Show current equipment and active buffs.
 Cmd_boss: Last boss encounter and comparison (singleplayer).
 Cmd_history: Up to 24 boss attempts (singleplayer).
 Cmd_skin: List or equip by ID, e.g. munchkin_tabby.
-Cmd_name: Show, change or reset the cat’s name.
+Cmd_name: Show, change or reset the companion’s name.
 Cmd_commands: Open this command reference.
 Cmd_help: Open the FAQ and beginner guide.
 FAQ_Start: Getting started
-FAQText_Start: Craft the familiar bag at a work bench: 5 silk, 2 bass and 1 gold coin. Use it to summon the cat. Left-click the cat with an empty cursor to pet it; right-click or press O for the journal. Drag the title to move the window. All settings are per character.
+FAQText_Start: Craft the familiar bag at a work bench: 5 silk, 2 bass and 1 gold coin. Use it to summon the companion. Left-click the companion with an empty cursor to pet it; right-click or press O for the journal. Drag the title to move the window. All settings are per character.
 FAQ_Keys: Controls and keys
-FAQText_Keys: L toggles the lantern; K toggles waiting; O opens/closes the journal. Use /pet follow to recall the cat. If a key also opens inventory, rebind it in Terraria Controls → Mod Controls. /pet keys displays the actual assignments. Chat commands also work. If bindings disappear, /pet keys reset restores O, L, K and J. J enters torch placement. Hover a button for half a second to see its description. Drag the lower-right corner to resize the journal.
+FAQText_Keys: L toggles the lantern; K toggles waiting; O opens/closes the journal. Use /pet follow to recall the companion. If a key also opens inventory, rebind it in Terraria Controls → Mod Controls. /pet keys displays the actual assignments. Chat commands also work. If bindings disappear, /pet keys reset restores O, L, K and J. J enters torch placement. Hover a button for half a second to see its description. Drag the lower-right corner to resize the journal.
 FAQ_Bag: Bag and five filters
 FAQText_Bag: 15 permanent slots, 10 temporary slots and 5 ghost filters. Bites unlock temporary slots for 15 minutes. After expiry they are withdraw-only; items are saved. Auto-collection uses only unlocked slots. Hold a stackable sample and click a filter; right-click clears the rule. Favorites, hotbar, equipment, ammo and coins are not taken by filters. Right-click a bag slot to split one item.
-FAQ_Chests: Cat chests and sorting
-FAQText_Chests: Craft a cat chest from a regular Chest, 3 silk and 1 fallen star at a work bench. Place cat chests within 60 blocks of the base. Open one and press the sorting button with an empty cursor. Only special cat chests are rearranged. Auto-deposit puts bag items into nearby cat chests, preferring matching stacks. Ordinary chests and the player inventory are not sorted.
+FAQ_Chests: Familiar chests and sorting
+FAQText_Chests: Craft a familiar chest from a regular Chest, 3 silk and 1 fallen star at a work bench. Place familiar chests within 60 blocks of the base. Open one and press the sorting button with an empty cursor. Only special familiar chests are rearranged. Auto-deposit puts bag items into nearby familiar chests, preferring matching stacks. Ordinary chests and the player inventory are not sorted.
 FAQ_Loot: Ground loot and delivery
-FAQText_Loot: Open satchel → loot and select a pickup mode. Ground pickup is off by default. The cat flies to suitable visible items and carries them back. Delivery can go to the regular inventory or satchel; filter matches stay in the satchel. Claim saved cargo on this page with an empty cursor. Loot pauses in boss fights, menus, waiting and lantern mode. Range is 24 tiles; rare items use rarity tier.
+FAQText_Loot: Open satchel → loot and select a pickup mode. Ground pickup is off by default. The companion flies to suitable visible items and carries them back. Delivery can go to the regular inventory or satchel; filter matches stay in the satchel. Claim saved cargo on this page with an empty cursor. Loot pauses in boss fights, menus, waiting and lantern mode. Range is 24 tiles; rare items use rarity tier.
 FAQ_Explore: Lantern and exploration
 FAQText_Explore: Home → exploration → lantern modes: cursor, player, fixed point or dark areas. To set a point, close the journal, aim the cursor and press L. The mode turns off beyond 30 tiles. Underground, follow temporary markers and proximity guidance. Warnings cover nearby visible enemies. Choose the lantern RGB color in exploration or the wardrobe.
 FAQ_Ore: Ore rules
@@ -452,7 +452,7 @@ FAQText_Care: Hold food on the cursor and click Feed. Fish and meat bites (3 fro
 FAQ_Skin: Skins and OIIA
 FAQText_Skin: The mirror opens the wardrobe. Choose Munchkin or Manul using the arrows and equip. Bag, preferences and bond are shared; accessories are separate. Munchkin spins to OIIA after ten rapid clicks. Manul has no easter egg: rapid scratches only make him grumble.
 FAQ_Limits: Safety and limitations
-FAQText_Limits: Bag editing, filters, ground loot, feeding, cat-chest automation and boss history are singleplayer only. The ground collector skips reserved items, instant pickups and non-stackable equipment. Other players’ items are not collected. If a feature seems stuck, use /pet follow, check settings and key bindings, then reload. Back up the character and world before testing updates. Automatic transfers pause in menus, chat, combat, wait mode, lantern mode and during OIIA. Back up your world before testing tile changes. Settings can recenter the journal.
+FAQText_Limits: Bag editing, filters, ground loot, feeding, familiar-chest automation and boss history are singleplayer only. The ground collector skips reserved items, instant pickups and non-stackable equipment. Other players’ items are not collected. If a feature seems stuck, use /pet follow, check settings and key bindings, then reload. Back up the character and world before testing updates. Automatic transfers pause in menus, chat, combat, wait mode, lantern mode and during OIIA. Back up your world before testing tile changes. Settings can recenter the journal.
 WorkTitle: Chores and supplies
 WorkTitleShort: chores
 WorkSupplies: Separate supplies · never auto-deposited
@@ -484,7 +484,7 @@ WorkWrongSupply: This item does not belong in this slot.
 ModeWork: doing chores
 Cmd_work: Open supplies, place a torch, plant a herb, mark a garden, fetch building material, deliver it, or cancel the job.
 FAQ_Work: Chores and gardening
-FAQText_Work: Journal → chores: put standard torches, vanilla herb seeds and building materials in separate slots. For manual placement choose an empty dry cell above a support within 16 tiles; right-click cancels. One item is consumed only on success. Automatic torches are optional: underground, no background wall, natural support, darkness, at most once per 20 seconds. Bring to me delivers the building stack from its dedicated slot to your main inventory. Disable a matching auto-filter first. Normal chests are untouched. Singleplayer only. In garden & storage, mark the cell above a planter box: the cat plants empty cells over up to seven connected planter boxes and never harvests. Set a block/wall sample, clear the cursor, and fetch up to 100 items into the building supply slot. Garden and sample reset when leaving the world. J enters manual torch placement without opening the journal; select a tile with LMB or cancel with RMB.
+FAQText_Work: Journal → chores: put standard torches, vanilla herb seeds and building materials in separate slots. For manual placement choose an empty dry cell above a support within 16 tiles; right-click cancels. One item is consumed only on success. Automatic torches are optional: underground, no background wall, natural support, darkness, at most once per 20 seconds. Bring to me delivers the building stack from its dedicated slot to your main inventory. Disable a matching auto-filter first. Normal chests are untouched. Singleplayer only. In garden & storage, mark the cell above a planter box: the companion plants empty cells over up to seven connected planter boxes and never harvests. Set a block/wall sample, clear the cursor, and fetch up to 100 items into the building supply slot. Garden and sample reset when leaving the world. J enters manual torch placement without opening the journal; select a tile with LMB or cancel with RMB.
 JournalHome: Companion journal
 NavHome: home
 BagTitle: satchel
@@ -507,7 +507,7 @@ NavSettingsText: Pickup and deposit are in the satchel; search and lighting in e
 NavCareHint: Autonomy and presets are in settings.
 NavWardrobe: change appearance
 GardenSection: Little garden
-GardenHint: Put seeds in supplies and mark a cell above a planter box. The cat plants empty cells over neighboring planter boxes (up to 7 cells).
+GardenHint: Put seeds in supplies and mark a cell above a planter box. The companion plants empty cells over neighboring planter boxes (up to 7 cells).
 GardenMark: mark garden
 GardenClear: clear marker
 GardenAuto: auto planting
@@ -515,14 +515,14 @@ GardenCoordinates: garden: {0}, {1} (until leaving world)
 GardenNoAnchor: no garden marked
 GardenAim: Left-click the cell above a planter box; right-click to cancel.
 GardenInvalid: Choose a cell above a planter box within 16 tiles.
-GardenMarked: The cat remembers this garden until you leave the world.
+GardenMarked: The companion remembers this garden until you leave the world.
 FetchSection: Fetch building supplies
 FetchHint: Hold a block or wall on the cursor to set a sample. Clear the cursor, then ask for up to 100 items in the building supply slot.
 FetchSet: set sample
 FetchStart: fetch from storage
 FetchSample: sample: {0}
 FetchNoSample: A sample and empty cursor are required; single player outside combat only.
-FetchQueued: The cat is heading to a familiar chest.
+FetchQueued: The companion is heading to a familiar chest.
 FetchMissing: No matching supplies in nearby familiar chests or no room in supplies.
 FetchDone: Materials are in supplies! Take them or select Deliver to me.
 PreviousTopic: previous topic
@@ -534,12 +534,12 @@ HabitsHint: Reacts to weather, water, night and butterflies; stretches after sle
 RestTitle: favorite resting spot
 RestMarked: spot marked for this session
 RestNone: no resting spot marked
-RestSet: mark cat’s spot
+RestSet: mark companion’s spot
 RestClear: clear spot
-RestInvalid: The cat must stand on a dry surface near you.
-RestHint: Mark the spot while the cat stands on the floor. It rests there only near an idle owner, after other jobs. The spot resets on death or leaving the world.
+RestInvalid: The companion must stand on a dry surface near you.
+RestHint: Mark the spot while the companion stands on the floor. It rests there only near an idle owner, after other jobs. The spot resets on death or leaving the world.
 AccessoriesTitle: accessories
-AccessoryTitle: cat accessory
+AccessoryTitle: companion accessory
 AccessoryNone: none
 AccessoryBow: bow
 AccessoryFlower: flower
@@ -633,7 +633,7 @@ Tip_SetFavorite: Hold food to select it as the favorite treat.
 Tip_ResetFavorite: Restore the default favorite treat.
 Tip_HabitsTitle: Configure environmental reactions and favorite resting spot.
 Tip_HabitsEnabled: Enable little habits and optional reactions.
-Tip_RestSet: Mark the cat's current dry resting spot for this session.
+Tip_RestSet: Mark the companion's current dry resting spot for this session.
 Tip_RestClear: Clear the marked resting spot.
 Tip_AccessoryNone: Remove the accessory.
 Tip_AccessoryBow: Equip the pink bow.
@@ -821,6 +821,42 @@ Manul_Grumble_1: enough
 Manul_Grumble_2: don’t annoy me
 Manul_Grumble_3: hm
 ManulSkinName: manul
+WeaselSkinName: white weasel
+WeaselDefaultName: Weasel
+WeaselAccessoryHint: choose a weasel accessory
+Weasel_Pet_0: a little more
+Weasel_Pet_1: purrr
+Weasel_Pet_2: this is nice
+Weasel_Sleep_0: a little nap
+Weasel_Sleep_1: see you tomorrow
+Weasel_Sleep_2: sleepy
+Weasel_NeedAttention_0: are you there?
+Weasel_NeedAttention_1: shall we go?
+Weasel_NeedAttention_2: what next?
+Weasel_Stretch_0: good morning
+Weasel_Stretch_1: well rested
+Weasel_Stretch_2: where to?
+Weasel_FoundOre_0: something shiny
+Weasel_FoundOre_1: ore here
+Weasel_FoundOre_2: look here
+Weasel_FoundChest_0: found a chest
+Weasel_FoundChest_1: something is here
+Weasel_FoundChest_2: over here
+Weasel_Butterfly_0: a butterfly
+Weasel_Butterfly_1: oh, it flew away
+Weasel_Butterfly_2: look!
+Weasel_Rest_0: cozy here
+Weasel_Rest_1: a little rest
+Weasel_Rest_2: nice spot
+Weasel_Water_0: let us swim
+Weasel_Water_1: cool water
+Weasel_Water_2: right behind you
+Weasel_Snow_0: snow!
+Weasel_Snow_1: nice here
+Weasel_Snow_2: love the snow
+Weasel_WeaselGift_0: this is for you
+Weasel_WeaselGift_1: found this on the way
+Weasel_WeaselGift_2: look what I brought
 ManulDefaultName: Manul
 ManulMoodHappy: full and content
 ManulMoodTrusted: trusts you
@@ -861,3 +897,7 @@ Tip_LanternRGB: Set red, green and blue from 0 to 255. All zero gives no light.
 BagBonusActive: +10 slots · {0}
 BagBonusLocked: +10 slots · feed a treat
 Tip_BagBonusSlot: A treat unlocks bonus slots for 15 minutes. After expiry you may only withdraw items.
+WeaselAccessoryNone: no accessory
+WeaselAccessoryBow: burgundy bow
+WeaselAccessoryFlower: lilac flower
+WeaselAccessoryStar: golden star

@@ -23,6 +23,7 @@ public static class FamiliarPose
     public const Pose Groom = (Pose)((int)Pose.FirstTrick + 7);
     public const Pose Stretch = (Pose)((int)Pose.FirstTrick + 8);
     public const Pose Rest = (Pose)((int)Pose.FirstTrick + 9);
+    public const Pose Peek = (Pose)((int)Pose.FirstTrick + 10);
 }
 
 public sealed record FamiliarSkin(string Id, string AssetPrefix, PetProfile Profile)
@@ -32,14 +33,16 @@ public sealed record FamiliarSkin(string Id, string AssetPrefix, PetProfile Prof
     public string UI(string mod, string name) => mod + "/" + Profile.Folder + "/UI/" + name;
 }
 
-public static class FamiliarSkins
+public static partial class FamiliarSkins
 {
     public const string DefaultId = "munchkin_tabby";
     public static readonly FamiliarSkin Munchkin = new(DefaultId, "Munchkin", CreateMunchkin());
     public const string ManulId = "manul";
     public static readonly FamiliarSkin Manul = new(ManulId,"Manul",CreateManul()) { NameKey = "ManulSkinName" };
     // Append new registered skins here; never reorder existing entries within a release.
-    public static readonly ImmutableArray<FamiliarSkin> Ordered=ImmutableArray.Create(Munchkin,Manul);
+    public const string WeaselId = "white_weasel";
+    public static readonly FamiliarSkin Weasel = new(WeaselId,"Weasel",CreateWeasel()) { NameKey = "WeaselSkinName" };
+    public static readonly ImmutableArray<FamiliarSkin> Ordered=ImmutableArray.Create(Munchkin,Manul,Weasel);
     public static readonly ImmutableDictionary<string,FamiliarSkin> Available =
         Ordered.ToImmutableDictionary(x=>x.Id,StringComparer.Ordinal);
     public static byte Index(FamiliarSkin skin)=>(byte)Math.Max(0,Ordered.IndexOf(skin));
