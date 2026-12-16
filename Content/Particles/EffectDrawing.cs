@@ -520,13 +520,16 @@ public static partial class EffectDrawing
     public static Effect? MotionBlurShader => GetShader("helluvia01/Content/Effects/MotionBlur");
     public static Effect? VolumetricBlackFogShader => GetShader("helluvia01/Content/Effects/VolumetricBlackFog");
     public static Effect? AcidBeamShader => GetShader("helluvia01/Content/Effects/AlchemicalAcidBeam");
+    public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
+    
 
     private static Effect? _seraphicRiftShader;
-    public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
     private static Asset<Effect>? _swingTrailShader;
     private static Effect? _silkSteelShader;
     private static Effect? _sumiInkBleedShader;
     private static Effect? _demonicSealShader;
+    private const string MaskedBwEffectPath = "helluvia01/Content/Effects/MaskedBw";
+    private static Asset<Effect>? _maskedBwEffect;
 
 
     
@@ -6740,7 +6743,10 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         float drag = 0.875f,
         int minLife = 26,
         int maxLife = 44,
-        float lengthScale = 1.0f)
+        float lengthScale = 1.0f,
+        float? coneAngle = null,
+        float coneSpread = MathHelper.TwoPi)
+        
     {
         if (Main.dedServ || count <= 0)
             return;
@@ -6750,7 +6756,9 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
             if (_parallaxNeedles.Count >= 320)
                 _parallaxNeedles.RemoveAt(0);
 
-            float angle = Main.rand.NextFloat(MathHelper.TwoPi);
+            float angle = coneAngle.HasValue
+                ? coneAngle.Value + Main.rand.NextFloat(-coneSpread * 0.5f, coneSpread * 0.5f)
+                : Main.rand.NextFloat(MathHelper.TwoPi);
             float speed = Main.rand.NextFloat(minSpeed, maxSpeed);
 
             // Часть игл летит почти в экран (высокий VelocityZ и малая скорость в XY),
@@ -6763,6 +6771,7 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
 
             Vector2 dir = angle.ToRotationVector2();
             float spawnOffset = Main.rand.NextFloat(6f, 26f);
+            
 
             _parallaxNeedles.Add(new ParallaxNeedleParticle
             {
@@ -7763,7 +7772,7 @@ public static void DrawAlchemicalBeam(
         Vector2 origin = new(quadTex.Width * 0.5f, quadTex.Height);
         // 3.1f даёт цилиндру 46% ширины (~1.42x widthPx) и 54% под плавный внешний glow без обрезки
         sb.Draw(quadTex, startScreen, null, Color.White, quadRot, origin,
-            new Vector2((widthPx * 3.1f) / quadTex.Width, lengthPx / quadTex.Height), SpriteEffects.None, 0f);
+             new Vector2((widthPx * 3.9f) / quadTex.Width, lengthPx / quadTex.Height), SpriteEffects.None, 0f);
 
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
@@ -7771,12 +7780,14 @@ public static void DrawAlchemicalBeam(
     }
     else
     {
-        Texture2D pixel = TextureAssets.MagicPixel.Value;
-        Rectangle pixelRect = new(0, 0, 1, 1);
-        Vector2 mid = startScreen + dir * (lengthPx * 0.5f);
-        sb.Draw(pixel, mid, pixelRect, Surface(darkColor, 0.80f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 1.25f, lengthPx), SpriteEffects.None, 0f);
-        sb.Draw(pixel, mid, pixelRect, Emission(primaryColor, 0.90f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.85f, lengthPx), SpriteEffects.None, 0f);
-        sb.Draw(pixel, mid, pixelRect, Emission(coreColor, 0.96f * opacity), quadRot, new Vector2(0.5f, 0.5f), new Vector2(widthPx * 0.30f, lengthPx), SpriteEffects.None, 0f);
+        Texture2D ribbon = SoftBeamRibbon;
+        Vector2 ribOrigin = new(0f, ribbon.Height * 0.5f);
+        sb.Draw(ribbon, startScreen, null, Surface(darkColor, 0.65f * opacity), directionAngle, ribOrigin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 2.4f) / ribbon.Height), SpriteEffects.None, 0f);
+        sb.Draw(ribbon, startScreen, null, Emission(primaryColor, 0.88f * opacity), directionAngle, ribOrigin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 1.65f) / ribbon.Height), SpriteEffects.None, 0f);
+        sb.Draw(ribbon, startScreen, null, Emission(coreColor, 0.92f * opacity), directionAngle, ribOrigin,
+            new Vector2(lengthPx / ribbon.Width, (widthPx * 0.55f) / ribbon.Height), SpriteEffects.None, 0f);
     }
 
     // 3. Объёмные кольца давления + быстрые нити энергии, бегущие по цилиндру
@@ -7813,6 +7824,71 @@ public static void DrawAlchemicalBeam(
         sb.Draw(bloom, startScreen, null, Emission(coreColor, 0.92f * opacity),
             quadRot, bloom.Size() * 0.5f, new Vector2((widthPx * 1.3f) / bloom.Width, (widthPx * 0.8f) / bloom.Height), SpriteEffects.None, 0f);
     }
+}
+
+
+
+
+public static Effect? MaskedBwEffect
+{
+    get
+    {
+        if (Main.dedServ)
+            return null;
+
+        if (_maskedBwEffect == null && ModContent.HasAsset(MaskedBwEffectPath))
+            _maskedBwEffect = ModContent.Request<Effect>(MaskedBwEffectPath, AssetRequestMode.ImmediateLoad);
+
+        return _maskedBwEffect is { IsLoaded: true } ? _maskedBwEffect.Value : null;
+    }
+}
+public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D destination, in MaskedBwParams p)
+{
+    if (Main.dedServ || !p.Active || p.Intensity <= 0.005f)
+        return false;
+
+    Effect? effect = MaskedBwEffect;
+    if (effect == null)
+        return false;
+
+    GraphicsDevice gd = Main.graphics.GraphicsDevice;
+    SpriteBatch sb = Main.spriteBatch;
+
+    // Учитываем padding offScreenRange у screenTarget1/screenTarget2 (1:1 с targetTransform)
+    float padX = (source.Width - Main.screenWidth) * 0.5f;
+    float padY = (source.Height - Main.screenHeight) * 0.5f;
+    Vector2 screenPx = Vector2.Transform(p.WorldCenter - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix)
+        + new Vector2(padX, padY);
+    Vector2 centerUv = new(screenPx.X / source.Width, screenPx.Y / source.Height);
+    float zoom = Main.GameViewMatrix.Zoom.X;
+
+    effect.Parameters["uScreenSize"]?.SetValue(new Vector2(source.Width, source.Height));
+    effect.Parameters["uCenterUv"]?.SetValue(centerUv);
+    effect.Parameters["uAxisX"]?.SetValue(new Vector2(MathF.Cos(p.Rotation), MathF.Sin(p.Rotation)));
+    effect.Parameters["uSizePx"]?.SetValue(p.SizeWorldPx * zoom);
+    effect.Parameters["uShapeType"]?.SetValue((float)p.Shape);
+    effect.Parameters["uInvertMask"]?.SetValue(p.InvertMask ? 1f : 0f);
+    effect.Parameters["uFeatherPx"]?.SetValue(p.FeatherPx * zoom);
+    effect.Parameters["uIntensity"]?.SetValue(Math.Clamp(p.Intensity, 0f, 1f));
+    effect.Parameters["uContrast"]?.SetValue(p.Contrast);
+    effect.Parameters["uFlashBoost"]?.SetValue(p.FlashBoost);
+
+    gd.SetRenderTarget(destination);
+    gd.Clear(Color.Transparent);
+
+    sb.Begin(
+        SpriteSortMode.Immediate,
+        BlendState.Opaque,
+        SamplerState.LinearClamp,
+        DepthStencilState.None,
+        RasterizerState.CullNone,
+        effect,
+        Matrix.Identity
+    );
+    sb.Draw(source, Vector2.Zero, Color.White);
+    sb.End();
+
+    return true;
 }
 
 

@@ -442,6 +442,15 @@ Projectiles: {
 	GrandMasterTentacleRingProjectile.DisplayName: Grand Master Tentacle Ring Projectile
 	GrandMasterAlchemicalFlamePillar.DisplayName: Grand Master Alchemical Flame Pillar
 	GrandMasterCornerFlameLaser.DisplayName: Grand Master Corner Flame Laser
+	ConclaveCorridorWallProjectile.DisplayName: Conclave Corridor Wall Projectile
+	ConclaveGrandEyeProjectile.DisplayName: Conclave Grand Eye Projectile
+	ArbiterSafeZoneCircleProjectile.DisplayName: Arbiter Safe Zone Circle Projectile
+	ConclaveSweepingLaserProjectile.DisplayName: Conclave Sweeping Laser Projectile
+	AlchemicalBallisticPortalProjectile.DisplayName: Alchemical Ballistic Portal Projectile
+	ConclaveSawbladeWallProjectile.DisplayName: Conclave Sawblade Wall Projectile
+	ConclaveCrimsonStarProjectile.DisplayName: Conclave Crimson Star Projectile
+	ConclaveHorizontalLaserWallProjectile.DisplayName: Conclave Horizontal Laser Wall Projectile
+	ConclaveMiniSawbladeProjectile.DisplayName: Conclave Mini Sawblade Projectile
 }
 
 MonsterAffixes: {
