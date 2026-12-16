@@ -101,6 +101,45 @@ namespace helluvia01.Content.Graphics
             FlashBoost = flashBoost
         };
     }
+    public struct VolumetricFogParams
+    {
+        public bool Active;
+        public bool UnderMaskedBw; // true = до MaskedBw (внутри маски станет ЧБ, по краям цветным), false = поверх сцены
+        public Vector2 WorldCenter;
+        public float Density;
+        public float Turbulence;
+        public float ClearRadius;
+        public float HeartWaveRadius;
+        public float HeartWaveWidth;
+        public float HeartWaveGlow;
+        public Color DarkColor;
+        public Color ScatterColor;
+
+        public static VolumetricFogParams Create(
+            Vector2 worldCenter,
+            float density,
+            Color darkColor,
+            Color scatterColor,
+            float turbulence = 1.0f,
+            float clearRadius = 0.24f,
+            bool underMaskedBw = true,
+            float heartWaveRadius = 0f,
+            float heartWaveWidth = 0f,
+            float heartWaveGlow = 0f) => new()
+        {
+            Active = true,
+            UnderMaskedBw = underMaskedBw,
+            WorldCenter = worldCenter,
+            Density = density,
+            Turbulence = turbulence,
+            ClearRadius = clearRadius,
+            HeartWaveRadius = heartWaveRadius,
+            HeartWaveWidth = heartWaveWidth,
+            HeartWaveGlow = heartWaveGlow,
+            DarkColor = darkColor,
+            ScatterColor = scatterColor
+        };
+    }
     /// Декларативное описание визуальной платы (Sensory Tax) для перков, оружия и баффов.
     /// Переводит параметры в канальные запросы ScreenPostProcessSystem.
     public readonly record struct ScreenDistortionProfile(
@@ -224,7 +263,9 @@ namespace helluvia01.Content.Graphics
 
     void DrawBackgroundLayer(SpriteBatch sb) { }
 
-    void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) { }
+    void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) {
+        
+     }
 }
 
     public sealed class ScreenPostProcessSystem : ModSystem
@@ -305,6 +346,8 @@ namespace helluvia01.Content.Graphics
         private static float _blindspotIntensity;
         private static MaskedBwParams _pendingMaskedBw;
         private static MaskedBwParams _activeMaskedBw;
+        private static VolumetricFogParams _pendingVolumetricFog;
+        private static VolumetricFogParams _activeVolumetricFog;
 
         public static readonly BlendState InvertScreenBlend = new()
         {
@@ -372,6 +415,7 @@ namespace helluvia01.Content.Graphics
             _pureInvertTicks > 0 ||
             _nineLivesActive.Active ||
             (_activeMaskedBw.Active && _activeMaskedBw.Intensity > 0.005f) ||
+            (_activeVolumetricFog.Active && _activeVolumetricFog.Density > 0.004f) ||
             HasActiveScenePass();
 
         #region Public API
@@ -419,6 +463,11 @@ namespace helluvia01.Content.Graphics
         public static void RequestMaskedBw(in MaskedBwParams parameters)
         {
             _pendingMaskedBw = parameters;
+        }
+        public static void RequestVolumetricFog(in VolumetricFogParams parameters)
+        {
+            if (!_pendingVolumetricFog.Active || parameters.Density >= _pendingVolumetricFog.Density)
+                _pendingVolumetricFog = parameters;
         }
 
         public static void TriggerPixelSort(
@@ -657,6 +706,8 @@ namespace helluvia01.Content.Graphics
             Cracks.Clear();
             _pendingMaskedBw = default;
             _activeMaskedBw = default;
+            _pendingVolumetricFog = default;
+            _activeVolumetricFog = default;
         }
 
         public override void OnWorldUnload()
@@ -682,6 +733,8 @@ namespace helluvia01.Content.Graphics
             _nineLivesActive = default;
             _pendingMaskedBw = default;
             _activeMaskedBw = default;
+            _pendingVolumetricFog = default;
+            _activeVolumetricFog = default;
         }
 
         public override void PostUpdateEverything()
@@ -691,6 +744,8 @@ namespace helluvia01.Content.Graphics
             _nineLivesTarget = default;
             _activeMaskedBw = _pendingMaskedBw;
             _pendingMaskedBw = default; // Если в следующем тике AI() не вызовет RequestMaskedBw, эффект выключится ровно через тик
+            _activeVolumetricFog = _pendingVolumetricFog;
+            _pendingVolumetricFog = default;
 
             if (_impactFrameTicks > 0)
             {
@@ -924,6 +979,23 @@ namespace helluvia01.Content.Graphics
             EffectDrawing.ApplyDesaturatePass(screenTarget1, screenTarget2, _desaturateIntensity);
             currentSource = screenTarget2;
             currentDest = screenTarget1;
+            // 1a. Независимый VolumetricBlackFog ДО MaskedBw: внутри маски станет жёстким ЧБ, за маской останется цветным
+            if (_activeVolumetricFog.Active && _activeVolumetricFog.UnderMaskedBw && _activeVolumetricFog.Density > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _activeVolumetricFog.WorldCenter,
+                    density: _activeVolumetricFog.Density,
+                    turbulence: _activeVolumetricFog.Turbulence,
+                    clearRadius: _activeVolumetricFog.ClearRadius,
+                    heartWaveRadius: _activeVolumetricFog.HeartWaveRadius,
+                    heartWaveWidth: _activeVolumetricFog.HeartWaveWidth,
+                    heartWaveGlow: _activeVolumetricFog.HeartWaveGlow,
+                    darkColor: _activeVolumetricFog.DarkColor,
+                    scatterColor: _activeVolumetricFog.ScatterColor
+                ));
+            }
 
             // 1b. Локальный ядрёный ЧБ по SDF-маске (до цветного слоя стен и до Warp/Fisheye)
             if (_activeMaskedBw.Active && _activeMaskedBw.Intensity > 0.005f)
@@ -1054,8 +1126,24 @@ namespace helluvia01.Content.Graphics
                 ));
             }
 
-            // 5e. AAA VolumetricBlackFog + ударная волна сердцебиения
-            if (_nineLivesActive.Active && _nineLivesActive.FogDensity > 0.004f)
+            // 5e. AAA VolumetricBlackFog поверх сцены (если вызван с UnderMaskedBw == false или из NineLives)
+            if (_activeVolumetricFog.Active && !_activeVolumetricFog.UnderMaskedBw && _activeVolumetricFog.Density > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
+                    source: src,
+                    destination: dst,
+                    worldCenter: _activeVolumetricFog.WorldCenter,
+                    density: _activeVolumetricFog.Density,
+                    turbulence: _activeVolumetricFog.Turbulence,
+                    clearRadius: _activeVolumetricFog.ClearRadius,
+                    heartWaveRadius: _activeVolumetricFog.HeartWaveRadius,
+                    heartWaveWidth: _activeVolumetricFog.HeartWaveWidth,
+                    heartWaveGlow: _activeVolumetricFog.HeartWaveGlow,
+                    darkColor: _activeVolumetricFog.DarkColor,
+                    scatterColor: _activeVolumetricFog.ScatterColor
+                ));
+            }
+            else if (_nineLivesActive.Active && _nineLivesActive.FogDensity > 0.004f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
                     source: src,

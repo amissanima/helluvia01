@@ -521,6 +521,7 @@ public static partial class EffectDrawing
     public static Effect? VolumetricBlackFogShader => GetShader("helluvia01/Content/Effects/VolumetricBlackFog");
     public static Effect? AcidBeamShader => GetShader("helluvia01/Content/Effects/AlchemicalAcidBeam");
     public static Effect? FisheyeShader => GetShader("helluvia01/Content/Effects/FisheyeWarp");
+    public static Effect? MaskedBwShader => GetShader("helluvia01/Content/Effects/MaskedBw");
     
 
     private static Effect? _seraphicRiftShader;
@@ -529,7 +530,6 @@ public static partial class EffectDrawing
     private static Effect? _sumiInkBleedShader;
     private static Effect? _demonicSealShader;
     private const string MaskedBwEffectPath = "helluvia01/Content/Effects/MaskedBw";
-    private static Asset<Effect>? _maskedBwEffect;
 
 
     
@@ -7829,25 +7829,13 @@ public static void DrawAlchemicalBeam(
 
 
 
-public static Effect? MaskedBwEffect
-{
-    get
-    {
-        if (Main.dedServ)
-            return null;
 
-        if (_maskedBwEffect == null && ModContent.HasAsset(MaskedBwEffectPath))
-            _maskedBwEffect = ModContent.Request<Effect>(MaskedBwEffectPath, AssetRequestMode.ImmediateLoad);
-
-        return _maskedBwEffect is { IsLoaded: true } ? _maskedBwEffect.Value : null;
-    }
-}
 public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D destination, in MaskedBwParams p)
 {
     if (Main.dedServ || !p.Active || p.Intensity <= 0.005f)
         return false;
 
-    Effect? effect = MaskedBwEffect;
+    Effect? effect = MaskedBwShader;
     if (effect == null)
         return false;
 
@@ -7887,6 +7875,7 @@ public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D desti
     );
     sb.Draw(source, Vector2.Zero, Color.White);
     sb.End();
+    
 
     return true;
 }

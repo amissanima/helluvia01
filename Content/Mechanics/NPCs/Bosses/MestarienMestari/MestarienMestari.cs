@@ -47,6 +47,7 @@ public sealed partial class MestarienMestari : ModNPC
     private Vector2 _lastArbiterCirclePos;
     private int _ultimate2InvertTimer = 125;
     private int _invertBurstTick = -1; // -1 = неактивен; 0..Total = идёт двойной импульс
+    
 
     public const float CorridorVerticalHalfHeight = 340f;
     private float _invertSortAngle;
@@ -113,6 +114,36 @@ public sealed partial class MestarienMestari : ModNPC
     _state is not BossPhaseState.IntroRitual
         and not BossPhaseState.Phase1_MeasuredConclave
         and not BossPhaseState.Phase2Transition_AlchemicalRings;
+    
+    private bool IsInvulnerablePhase =>
+        _state is BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_AlchemicalRings
+            or BossPhaseState.Phase25_SunkenConclave
+            or BossPhaseState.Ultimate2_ThousandEyes
+            or BossPhaseState.Desperate_AstrolabeCollapse
+            or BossPhaseState.Desperate_SaltApotheosis
+            or BossPhaseState.DeathSupernova;
+
+    private int GetPhase2FloorLife() => Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio));
+    private int GetPhase2EndFloorLife() => Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2EndHealthRatio));
+    private int GetDesperateFloorLife() => Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.DesperateHealthRatio));
+
+    private int GetMinimumAllowedLife()
+    {
+        if (!_phase2Announced)
+            return GetPhase2FloorLife();
+
+        if (!_ultimate2Triggered || _state == BossPhaseState.Ultimate2_ThousandEyes)
+            return GetPhase2EndFloorLife();
+
+        if (!_phase3AllAttacksCompleted)
+            return GetDesperateFloorLife();
+
+        if (!_readyToDie)
+            return 1;
+
+        return 0;
+    }
 
     private static readonly GrandMasterBalanceProfile Balance = GrandMasterBalanceProfile.Default;
     private static readonly GrandMasterVisualProfile Visuals = GrandMasterVisualProfile.Default;
@@ -151,6 +182,11 @@ public sealed partial class MestarienMestari : ModNPC
     private bool _starStageActive;
     private int _starStageTimer;
     private Vector2 _starStageCenter;
+    private int _sawDropTimer;
+    private float _sawDropAnchorX;
+    private bool _phase3AllAttacksCompleted;
+    private int _phase3FinaleFireballTimer;
+    private bool _phase3HpFloorAnnounced;
 
     private int Phase1HexTrailCount => Math.Clamp(5 + (int)MathF.Round((Math.Min(_orbProfile.OrbCount, 12) / 12f) * 7f), 5, 12);
     private int Phase1HexTrailInterval => Math.Max(6, 10 - _orbProfile.OrbCount / 4);
@@ -263,7 +299,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         });
     }
 
-    public override void SendExtraAI(BinaryWriter writer)
+   public override void SendExtraAI(BinaryWriter writer)
     {
         writer.Write((byte)_orbProfile.OrbCount);
         writer.Write((byte)_state);
@@ -280,7 +316,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             _covenantState.HasHereticOrFourfold,
             _covenantState.HasAngelicPerk,
             _covenantState.HasDiabolicalPerk,
-            _covenantState.HasGlassCannon
+            _covenantState.HasGlassCannon,
+            _phase3AllAttacksCompleted
         );
         writer.Write(flags);
         writer.Write(_eyesCorridorCenterX);
@@ -300,8 +337,6 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _orbitalDirection = reader.ReadSingle();
         _desperateTriggered = reader.ReadBoolean();
         _readyToDie = reader.ReadBoolean();
-        _eyesCorridorCenterX = reader.ReadSingle();
-        _eyesPivotPos = reader.ReadVector2();
 
         BitsByte flags = reader.ReadByte();
         _covenantState = new GrandMasterCovenantState
@@ -313,6 +348,9 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             HasDiabolicalPerk = flags[4],
             HasGlassCannon = flags[5]
         };
+        _phase3AllAttacksCompleted = flags[6];
+        _eyesCorridorCenterX = reader.ReadSingle();
+        _eyesPivotPos = reader.ReadVector2();
     }
 
     public override void AI()
@@ -384,6 +422,13 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             target.moveSpeed += _covenantState.PlayerMobilityBonus;
             target.runAcceleration *= 1f + _covenantState.PlayerMobilityBonus;
         }
+
+        if (IsInvulnerablePhase)
+            NPC.dontTakeDamage = true;
+
+        int minAllowedLife = GetMinimumAllowedLife();
+        if (!_readyToDie && NPC.life < minAllowedLife)
+            NPC.life = minAllowedLife;
 
         EvaluateHealthTransitions(target);
 
@@ -475,6 +520,9 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _afterimages.Clear();
         _state = BossPhaseState.IntroRitual;
         _stateTimer = 0;
+        _phase3AllAttacksCompleted = false;
+        _phase3FinaleFireballTimer = 0;
+        _phase3HpFloorAnnounced = false;
         NPC.netUpdate = true;
     }
 
@@ -483,13 +531,13 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         if (_state == BossPhaseState.IntroRitual || _desperateTriggered)
             return;
 
-        float hpRatio = (float)NPC.life / NPC.lifeMax;
-
-        if (hpRatio <= Balance.DesperateHealthRatio)
-        {
-            EnterDesperatePhase();
+        // Во время неуязвимых переходных и ультовых сцен переходы по HP заблокированы
+        if (_state is BossPhaseState.Phase2Transition_AlchemicalRings
+            or BossPhaseState.Ultimate2_ThousandEyes
+            or BossPhaseState.DeathSupernova)
             return;
-        }
+
+        float hpRatio = (float)NPC.life / NPC.lifeMax;
 
         if (hpRatio <= 0.80f && !_fireballCircleUnlocked)
         {
@@ -497,26 +545,46 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             StartFireballCircle(target);
         }
 
-        // Вход во 2-ю фазу (70% HP) через переходные кольца
-        if (hpRatio <= Balance.Phase2HealthRatio && !_phase2Announced)
+        // 1. Вход во 2-ю фазу (70% HP) через переходные кольца
+        if (!_phase2Announced && NPC.life <= GetPhase2FloorLife())
         {
             _phase2Announced = true;
+            NPC.life = GetPhase2FloorLife();
             TransitionTo(BossPhaseState.Phase2Transition_AlchemicalRings);
             SpawnAlchemicalHazardRings();
             BroadcastLine("The outer lattice bends. Step carefully between the rings of salt.", Visuals.ScarletEmission);
             return;
         }
 
-        // Завершение 2-й фазы на 40% HP
-        if (hpRatio <= Balance.Phase2EndHealthRatio && !_ultimate2Triggered)
+        // 2. Завершение 2-й фазы (40% HP) -> неуязвимая Ultimate2_ThousandEyes
+        if (_phase2Announced && !_ultimate2Triggered && NPC.life <= GetPhase2EndFloorLife())
         {
             _ultimate2Triggered = true;
             _tentacleArenaTimer = 0;
+            NPC.life = GetPhase2EndFloorLife();
             TransitionTo(BossPhaseState.Ultimate2_ThousandEyes);
             return;
         }
-        
-        
+
+        // 3. Переход в Desperate ТОЛЬКО после того, как игрок прошёл все атаки Фазы 3
+        if (_phase2Announced && _ultimate2Triggered
+            && _state == BossPhaseState.Phase3_SovereignConclave
+            && NPC.life <= GetDesperateFloorLife())
+        {
+            if (_phase3AllAttacksCompleted)
+            {
+                EnterDesperatePhase();
+            }
+            else
+            {
+                NPC.life = GetDesperateFloorLife();
+                if (!_phase3HpFloorAnnounced)
+                {
+                    _phase3HpFloorAnnounced = true;
+                    BroadcastLine("The Conclave has not finished its decree. Endure the remaining trials.", Visuals.MoltenGold);
+                }
+            }
+        }
     }
 
     private void EnterDesperatePhase()
@@ -535,6 +603,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _state = nextState;
         _stateTimer = 0;
         _attackCycleIndex = 0;
+        NPC.dontTakeDamage = IsInvulnerablePhase;
+        _phase3FinaleFireballTimer = 0;
         NPC.netUpdate = true;
         _hexTrailRemaining = 0;
         _hexTrailTickTimer = 0;
@@ -548,6 +618,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _arbiterNextCircleTimer = 0;
         _starStageActive = false;
         _starStageTimer = 0;
+        _sawDropTimer = 0;
     }
 
     #region Фазы и состояния
@@ -575,12 +646,11 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             blindspot: 0f
         );
 
-        // 1. Боковые вертикальные лазеры отключаются на время Arbiter, пил и сцены со звёздами
+        // 1. Боковые вертикальные лазеры: отключаются на Arbiter и пилы, НО остаются работать в звёздном коридоре
         bool stageBusy = _arbiterCirclesRemaining > 0
-            || _starStageActive
             || CountActiveProjectiles(ModContent.ProjectileType<ArbiterSafeZoneCircleProjectile>()) > 0
             || CountActiveProjectiles(ModContent.ProjectileType<ConclaveSawbladeWallProjectile>()) > 0
-            || CountActiveProjectiles(ModContent.ProjectileType<ConclaveHorizontalLaserWallProjectile>()) > 0;
+            || CountActiveProjectiles(ModContent.ProjectileType<ConclaveCenterDropSawProjectile>()) > 0;
 
         if (!stageBusy && --_phase3SweepTimer <= 0)
         {
@@ -590,8 +660,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             _phase3SweepSide *= -1f;
         }
 
-        // 2. Огромный фаербол (пауза во время фиксированной камеры сцены со звёздами)
-        if (!_starStageActive && ++_phase3ColossalFireballCooldown >= 1200)
+        // 2. Огромный фаербол (пауза во время закрытых сцен)
+        if (!stageBusy && !_starStageActive && ++_phase3ColossalFireballCooldown >= 1200)
         {
             _phase3ColossalFireballCooldown = 0;
             FireColossalFireball(target);
@@ -608,19 +678,24 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
                 SpawnArbiterSafeCircle(target, seqIndex);
             }
         }
-        // 3b. Ограничители для угловых чёрных дыр: горизонтальные глаза сверху и снизу не дают улететь вверх или упасть вниз
+
+        // 3b. Чередующиеся ограничители для угловых чёрных дыр: горизонтальные -> вертикальные -> горизонтальные
         if (_cornerVolleyTimer > 0)
         {
             _cornerVolleyTimer--;
             int elapsed = PhasingDuplicatingSphere.CornerVolleyTotalLife - _cornerVolleyTimer;
-            if (elapsed >= 36 && _cornerVolleyTimer > 40 && (elapsed - 36) % 56 == 0
+            if (elapsed >= 28 && _cornerVolleyTimer > 34 && (elapsed - 28) % 42 == 0
                 && Main.netMode != NetmodeID.MultiplayerClient)
             {
-                SpawnCornerVolleyVerticalLimiters(target, (elapsed - 36) / 56);
+                SpawnCornerVolleyVerticalLimiters(target, (elapsed - 28) / 42);
             }
         }
 
-        // 4. Сцена горизонтального звёздного коридора -> спустя 5 секунд (300 тиков) 3 волны Решётки
+        // 3c. Финальная центральная пила в конце фазы боковых пил
+        if (_sawDropTimer > 0 && --_sawDropTimer == 0)
+            SpawnCenterDropSaw(target);
+
+        // 4. Сцена горизонтального звёздного коридора -> 3 Решётки -> Arbiter в центре -> гарантированный ColossalFireball
         if (_starStageActive)
         {
             _starStageTimer++;
@@ -643,8 +718,50 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
                 );
             }
 
+            // Сразу после 3-й Решётки — Arbiter-круг строго в центральной пентаграмме
+            if (_starStageTimer == ConclaveHorizontalLaserWallProjectile.ArbiterStartElapsed)
+            {
+                ConclaveSweepingLaserProjectile.DismissAllActive();
+                BroadcastLine("RETURN TO THE CENTER SIGIL!", Visuals.MoltenGold);
+
+                if (Main.netMode != NetmodeID.MultiplayerClient)
+                {
+                    Projectile.NewProjectile(
+                        NPC.GetSource_FromAI(),
+                        _starStageCenter,
+                        Vector2.Zero,
+                        ModContent.ProjectileType<ArbiterSafeZoneCircleProjectile>(),
+                        GetScaledProjectileDamage(2.25f),
+                        0f,
+                        Main.myPlayer,
+                        ai0: target.whoAmI,
+                        ai1: _orbProfile.ArbiterSafeCircleRadius,
+                        ai2: 14f // >= 10 включает режим втягивания экрана в пентаграмм
+                    );
+                }
+            }
+
+            // Сразу после взрыва центрального Arbiter — гарантированный ColossalFireball
             if (_starStageTimer >= ConclaveHorizontalLaserWallProjectile.TotalLife)
+            {
                 _starStageActive = false;
+                _phase3ColossalFireballCooldown = 0;
+                FireColossalFireball(target);
+
+                if (!_phase3AllAttacksCompleted && _phase3PatternIndex >= 4)
+                {
+                    _phase3FinaleFireballTimer = 295;
+                    if (NPC.life <= GetDesperateFloorLife())
+                        _phase3PatternTimer = Math.Max(_phase3PatternTimer, 310);
+                }
+            }
+        }
+
+        // 4b. После детонации финального ColossalFireball снимаем замок на вход в Desperate
+        if (_phase3FinaleFireballTimer > 0 && --_phase3FinaleFireballTimer == 0)
+        {
+            _phase3AllAttacksCompleted = true;
+            NPC.netUpdate = true;
         }
 
         // 5. Ротация 4 крупных паттернов Фазы 3
@@ -670,13 +787,13 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
                     _phase3SweepTimer = 28;
                     SpawnBottomBallisticPortalsAndSaws(target);
                     BroadcastLine("Let the heavens fall back as needles.", Visuals.ScarletEmission);
-                    _phase3PatternTimer = AlchemicalBallisticPortalProjectile.TotalLife + 105;
+                    // Сразу после исчезновения центральной падающей пилы без паузы стартует case 3 (звёздный коридор)
+                    _phase3PatternTimer = ConclaveSawbladeWallProjectile.TotalLife + ConclaveCenterDropSawProjectile.PostTelegraphTicks + 4;
                     break;
                 case 3:
-                    ConclaveSweepingLaserProjectile.DismissAllActive();
-                    _phase3SweepTimer = 36;
+                    // Боковые лазеры НЕ выключаются — продолжают гонять игрока влево/вправо
                     StartStarCorridorStage(target);
-                    _phase3PatternTimer = ConclaveHorizontalLaserWallProjectile.TotalLife + 95;
+                    _phase3PatternTimer = ConclaveHorizontalLaserWallProjectile.TotalLife + 75;
                     break;
             }
             _phase3PatternIndex++;
@@ -746,6 +863,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
 
         // Боковые стены из циркулярных пил Noita слева и справа от игрока
         float anchorX = target.Center.X;
+        _sawDropAnchorX = anchorX;
+        _sawDropTimer = ConclaveSawbladeWallProjectile.TotalLife - ConclaveCenterDropSawProjectile.TelegraphTicks;
         for (int side = -1; side <= 1; side += 2)
         {
             Projectile.NewProjectile(
@@ -762,13 +881,35 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             );
         }
     }
+    private void SpawnCenterDropSaw(Player target)
+    {
+        PlayOneShotAnimation(BossAnimState.HandCast);
+        if (Main.netMode == NetmodeID.MultiplayerClient)
+            return;
+
+        Vector2 portalPos = new(_sawDropAnchorX, target.Center.Y - 430f);
+        GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), portalPos, GrandMasterCastWord.Cleave, radiusPx: 195f);
+
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            portalPos,
+            Vector2.Zero,
+            ModContent.ProjectileType<ConclaveCenterDropSawProjectile>(),
+            GetScaledProjectileDamage(1.85f),
+            0f,
+            Main.myPlayer,
+            ai0: target.whoAmI,
+            ai1: _sawDropAnchorX,
+            ai2: _orbProfile.OrbCount
+        );
+    }
 
     private void SpawnSweepingVerticalLaser(Player target, float side)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient)
             return;
 
-        float anchorX = target.Center.X;
+        float anchorX = _starStageActive ? _starStageCenter.X : target.Center.X;
         Vector2 spawnPos = new(anchorX + side * ConclaveSweepingLaserProjectile.OffscreenOffsetX, target.Center.Y);
         Projectile.NewProjectile(
             NPC.GetSource_FromAI(),
@@ -1584,8 +1725,9 @@ private void FirePolymorphOrb(Player target)
                         angle: ConclaveCorridorWallProjectile.ComputeCorridorAngle(wallElapsed),
                         safeHalfWidthPx: ConclaveCorridorWallProjectile.ComputeCorridorSafeHalfWidth(wallElapsed),
                         intensity: fogRamp,
-                        contrast: 7.5f,
-                        flashBoost: 0.16f
+                        contrast: 1.8f,
+                        flashBoost: 0.1f,
+                        featherPx: 9f
                     ));
                 }
 
@@ -1594,6 +1736,15 @@ private void FirePolymorphOrb(Player target)
                 float speedFactor = Math.Clamp(vel.Length() / 13f, 0f, 1.45f);
                 Vector2 velUv = Vector2.Clamp(vel * 0.0012f, new Vector2(-0.024f), new Vector2(0.024f));
                 float fisheyePulse = -0.54f - 0.08f * MathF.Sin(_stateTimer * 0.09f);
+                ScreenPostProcessSystem.RequestVolumetricFog(VolumetricFogParams.Create(
+                    worldCenter: local.active ? local.Center : target.Center,
+                    density: 0.78f * fogRamp,
+                    darkColor: new Color(34, 2, 8),
+                    scatterColor: new Color(198, 16, 40),
+                    turbulence: 1.05f,
+                    clearRadius: 0.24f,
+                    underMaskedBw: true
+                ));
 
                 ScreenPostProcessSystem.RequestNineLivesPostProcess(new NineLivesPostProcessParams
                 {
@@ -1603,7 +1754,7 @@ private void FirePolymorphOrb(Player target)
                     ReverseFisheyeStrength = fisheyePulse * fogRamp,
                     MotionBlurStrength = (0.00f + speedFactor * 0.25f) * fogRamp,
                     RadialBlurStrength = (0.00f + speedFactor * 0.05f) * fogRamp,
-                    FogDensity = 0.78f * fogRamp,
+                    FogDensity = 0,
                     FogTurbulence = 1.05f,
                     FogClearRadius = 0.24f,
                     FogDarkColor = new Color(34, 2, 8),
@@ -1674,25 +1825,25 @@ private void FirePolymorphOrb(Player target)
 
         int eyeType = ModContent.ProjectileType<ConclaveWatcherEyeProjectile>();
 
-        if (_stateTimer >= 25 && _stateTimer <= 195 && (_stateTimer - 25) % 22 == 0 && Main.netMode != NetmodeID.MultiplayerClient)
+        if (_stateTimer >= 25 && _stateTimer <= 205 && (_stateTimer - 25) % 19 == 0 && Main.netMode != NetmodeID.MultiplayerClient)
         {
-            int wave = (_stateTimer - 25) / 22;
-            float baseAngle = wave * 0.46f + _orbitalAngle * 0.35f;
+            int wave = (_stateTimer - 25) / 19;
+            float baseAngle = wave * 0.42f + _orbitalAngle * 0.35f;
             int damage = GetScaledProjectileDamage(1.12f);
 
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < 3; side++)
             {
-                float angle = baseAngle + side * MathHelper.Pi;
-                Vector2 eyePos = target.Center + angle.ToRotationVector2() * 570f;
+                float angle = baseAngle + side * (MathHelper.TwoPi / 3f);
+                Vector2 eyePos = target.Center + angle.ToRotationVector2() * 540f;
                 Vector2 aimDir = (target.Center - eyePos).SafeNormalize(Vector2.UnitY);
-                Projectile.NewProjectile(NPC.GetSource_FromAI(), eyePos, aimDir, eyeType, damage, 0f, Main.myPlayer, target.whoAmI, 0f, side);
+                Projectile.NewProjectile(NPC.GetSource_FromAI(), eyePos, aimDir, eyeType, damage, 0f, Main.myPlayer, target.whoAmI, 0f, side == 0 ? 0f : 1f);
             }
         }
 
         if ((_stateTimer == 110 || _stateTimer == 215) && Main.netMode != NetmodeID.MultiplayerClient)
         {
             bool isFinale = _stateTimer == 215;
-            int ringCount = isFinale ? (_orbProfile.OrbCount >= 6 ? 8 : 6) : 6;
+            int ringCount = isFinale ? (_orbProfile.OrbCount >= 6 ? 10 : 8) : 8;
             float radius = isFinale ? 630f : 590f;
             float startAngle = _orbitalAngle + (isFinale ? MathHelper.PiOver4 : 0f);
             int damage = GetScaledProjectileDamage(1.25f);
@@ -2091,36 +2242,61 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
     {
         int eyeType = ModContent.ProjectileType<ConclaveWatcherEyeProjectile>();
         int damage = GetScaledProjectileDamage(1.15f);
+        bool isVertical = (waveIndex % 2) == 1;
 
-        // Если игрок активно взлетает или падает — поджимаем соответствующий лазер ближе в его траекторию
-        float upperOffset = target.velocity.Y < -3.0f ? 125f : 185f;
-        float lowerOffset = target.velocity.Y > 3.0f ? 125f : 185f;
-        float topSide = (waveIndex % 2 == 0) ? -1f : 1f;
-
-        ReadOnlySpan<(float side, float yOff, bool sound)> specs =
-        [
-            (topSide, -upperOffset, true),
-            (-topSide, lowerOffset, false)
-        ];
-
-        for (int i = 0; i < specs.Length; i++)
+        if (!isVertical)
         {
-            float side = specs[i].side;
-            Vector2 eyePos = new(target.Center.X + side * 660f, target.Center.Y + specs[i].yOff);
-            Vector2 aimDir = new(-side, 0f);
+            // Горизонтальная пара (верх / низ)
+            float upperOffset = target.velocity.Y < -3.0f ? 120f : 175f;
+            float lowerOffset = target.velocity.Y > 3.0f ? 120f : 175f;
+            float topSide = ((waveIndex / 2) % 2 == 0) ? -1f : 1f;
 
-            Projectile.NewProjectile(
-                NPC.GetSource_FromAI(),
-                eyePos,
-                aimDir,
-                eyeType,
-                damage,
-                0f,
-                Main.myPlayer,
-                ai0: target.whoAmI,
-                ai1: side < 0f ? 2f : 3f,
-                ai2: specs[i].sound ? 0f : 1f
-            );
+            ReadOnlySpan<(float side, float yOff, bool sound)> specs =
+            [
+                (topSide, -upperOffset, true),
+                (-topSide, lowerOffset, false)
+            ];
+
+            for (int i = 0; i < specs.Length; i++)
+            {
+                float side = specs[i].side;
+                Vector2 eyePos = new(target.Center.X + side * 660f, target.Center.Y + specs[i].yOff);
+                Vector2 aimDir = new(-side, 0f);
+
+                Projectile.NewProjectile(
+                    NPC.GetSource_FromAI(), eyePos, aimDir, eyeType, damage, 0f, Main.myPlayer,
+                    ai0: target.whoAmI,
+                    ai1: side < 0f ? 6f : 7f, // Быстрый режим ограничителя (6 = багровый, 7 = кислотный)
+                    ai2: specs[i].sound ? 0f : 1f
+                );
+            }
+        }
+        else
+        {
+            // Вертикальная пара (лево / право)
+            float leftOffset = target.velocity.X < -3.0f ? 135f : 205f;
+            float rightOffset = target.velocity.X > 3.0f ? 135f : 205f;
+            float leftVertSide = ((waveIndex / 2) % 2 == 0) ? -1f : 1f;
+
+            ReadOnlySpan<(float vSide, float xOff, bool sound)> specs =
+            [
+                (leftVertSide, -leftOffset, true),
+                (-leftVertSide, rightOffset, false)
+            ];
+
+            for (int i = 0; i < specs.Length; i++)
+            {
+                float vSide = specs[i].vSide;
+                Vector2 eyePos = new(target.Center.X + specs[i].xOff, target.Center.Y + vSide * 560f);
+                Vector2 aimDir = new(0f, -vSide);
+
+                Projectile.NewProjectile(
+                    NPC.GetSource_FromAI(), eyePos, aimDir, eyeType, damage, 0f, Main.myPlayer,
+                    ai0: target.whoAmI,
+                    ai1: vSide < 0f ? 6f : 7f,
+                    ai2: specs[i].sound ? 0f : 1f
+                );
+            }
         }
     }
 
@@ -2141,10 +2317,7 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
             if (!p.active || p.dead || Vector2.Distance(p.Center, _starStageCenter) > 2600f)
                 continue;
 
-            p.RemoveAllGrapplingHooks();
-            p.Center = _starStageCenter;
-            p.velocity = Vector2.Zero;
-            p.fallStart = (int)(p.position.Y / 16f);
+            GrandMasterAntiCheeseSystem.RelocatePlayerByBoss(p, _starStageCenter);
         }
 
         EffectDrawing.SpawnParallaxNeedleWave(_starStageCenter, 34, 10f, 26f, Visuals.ScarletEmission, Visuals.BlindingCore, lengthScale: 1.25f);
@@ -2751,12 +2924,50 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
 
     public override void ModifyIncomingHit(ref NPC.HitModifiers modifiers)
     {
+        if (IsInvulnerablePhase)
+        {
+            modifiers.FinalDamage *= 0f;
+            modifiers.DisableCrit();
+            return;
+        }
+
         if (CountOwnedProjectiles(ModContent.ProjectileType<GrandMasterDeathOrb>()) > 0)
             modifiers.FinalDamage *= Balance.WardDamageMultiplier;
+
+        // Анти-DPS-скип (Calamity / Infernum / Fargo's):
+        // 1) Ни один одиночный удар не снимает больше 4.5% от lifeMax
+        // 2) Урон не пробивает минимальный порог HP текущей фазы
+        int minLife = GetMinimumAllowedLife();
+        int maxSingleHit = Math.Max(1, (int)(NPC.lifeMax * 0.045f));
+
+        modifiers.ModifyHitInfo += (ref NPC.HitInfo hit) =>
+        {
+            if (hit.Damage > maxSingleHit)
+                hit.Damage = maxSingleHit;
+
+            int allowedDamage = Math.Max(0, NPC.life - minLife);
+            if (allowedDamage <= 0)
+            {
+                hit.Damage = 0;
+                hit.Crit = false;
+            }
+            else if (hit.Damage > allowedDamage)
+            {
+                hit.Damage = allowedDamage;
+            }
+        };
     }
 
     public override bool CheckDead()
     {
+        // Защита от скипа фаз и прямого обнуления HP модами до полного прохождения Фазы 3
+        if (!_phase2Announced || !_ultimate2Triggered || !_phase3AllAttacksCompleted)
+        {
+            NPC.life = Math.Max(2, GetMinimumAllowedLife());
+            NPC.netUpdate = true;
+            return false;
+        }
+
         if (!_desperateTriggered)
         {
             EnterDesperatePhase();

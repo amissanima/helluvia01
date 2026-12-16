@@ -167,6 +167,81 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         if (_whiteBackdropFade > 0.01f)
             EffectDrawing.DrawConclaveWhiteBackdrop(sb, _whiteBackdropFade);
     }
+    private static void DrawPlayerHitboxStar(SpriteBatch sb, bool onWhiteBackdrop = false)
+    {
+        Player lp = Main.LocalPlayer;
+        if (lp is null || !lp.active || lp.dead)
+            return;
+
+        Vector2 pos = lp.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        float pulse = 0.92f + 0.08f * MathF.Sin(time * 14f);
+
+        Color deepGreen = new(12, 145, 52);
+        Color neonGreen = new(48, 255, 88);
+        Color limeCore = new(210, 255, 195);
+        Color pureWhite = Color.White;
+
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D ring = EffectDrawing.SoftShockwaveRing;
+        Texture2D starRay = EffectDrawing.PointedStarRay;
+        Texture2D diamond = EffectDrawing.SoftSharpDiamond;
+
+        if (onWhiteBackdrop)
+        {
+            sb.Draw(bloom, pos, null, EffectDrawing.Surface(Color.Black, 0.85f),
+                0f, bloom.Size() * 0.5f, (42f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.95f),
+                0f, starRay.Size() * 0.5f, new Vector2((60f * pulse) / starRay.Width, (15f * pulse) / starRay.Height), SpriteEffects.None, 0f);
+            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.95f),
+                MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2((60f * pulse) / starRay.Width, (15f * pulse) / starRay.Height), SpriteEffects.None, 0f);
+        }
+
+        // 1. Мягкая зелёная аура
+        sb.Draw(bloom, pos, null, EffectDrawing.Emission(deepGreen, 0.52f),
+            0f, bloom.Size() * 0.5f, (72f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, pos, null, EffectDrawing.Emission(neonGreen, 0.68f),
+            0f, bloom.Size() * 0.5f, (36f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+
+        // 2. Белые заострённые лучи CrossFlare ПОД зелёной звездой (выступают острыми белыми краями)
+        float outerLen = 54f * pulse;
+        float outerThick = 11.5f * pulse;
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
+            0f, starRay.Size() * 0.5f, new Vector2(outerLen / starRay.Width, outerThick / starRay.Height), SpriteEffects.None, 0f);
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
+            MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2(outerLen / starRay.Width, outerThick / starRay.Height), SpriteEffects.None, 0f);
+
+        // Диагональные белые острые шипы (чуть короче и тоньше, плавно дышат)
+        float diagLen = 30f * pulse;
+        float diagThick = 6.5f * pulse;
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.78f),
+            MathHelper.PiOver4, starRay.Size() * 0.5f, new Vector2(diagLen / starRay.Width, diagThick / starRay.Height), SpriteEffects.None, 0f);
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.78f),
+            -MathHelper.PiOver4, starRay.Size() * 0.5f, new Vector2(diagLen / starRay.Width, diagThick / starRay.Height), SpriteEffects.None, 0f);
+
+        // 3. Тонкое кольцо ядра хитбокса (~22px)
+        sb.Draw(ring, pos, null, EffectDrawing.Emission(neonGreen, 0.62f),
+            time * 2.4f, ring.Size() * 0.5f, (22f * pulse) / ring.Width, SpriteEffects.None, 0f);
+
+        // 4. Неоново-зелёное тело звезды поверх белой подложки
+        EffectDrawing.DrawBlackCrimsonStar(
+            sb: sb,
+            screenCenter: pos,
+            rotation: time * 1.15f,
+            mainLengthPx: 32f * pulse,
+            crossLengthPx: 32f * pulse,
+            thicknessPx: 5.2f,
+            intensity: 1.0f,
+            outerGlowColor: neonGreen,
+            rimColor: limeCore
+        );
+
+        // 5. Резкое белое ядро-ромб в самом центре (якорь взгляда)
+        sb.Draw(diamond, pos, null, EffectDrawing.Emission(pureWhite, 1.0f),
+            0f, diamond.Size() * 0.5f, new Vector2((16f * pulse) / diamond.Width, (6f * pulse) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, pos, null, EffectDrawing.Emission(pureWhite, 1.0f),
+            MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2((16f * pulse) / diamond.Width, (6f * pulse) / diamond.Height), SpriteEffects.None, 0f);
+    }
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
     {
@@ -176,6 +251,8 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         if (!IsDrawingColored)
             return;
 
+        
+
         _lastColoredPassFrame = Main.GameUpdateCount;
 
         int ringType = ModContent.ProjectileType<AlchemicalHazardRingProjectile>();
@@ -183,6 +260,8 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         int eyeType = ModContent.ProjectileType<ConclaveWatcherEyeProjectile>();
         int horizWallType = ModContent.ProjectileType<ConclaveHorizontalLaserWallProjectile>();
         int starType = ModContent.ProjectileType<ConclaveCrimsonStarProjectile>();
+        int sweepType = ModContent.ProjectileType<ConclaveSweepingLaserProjectile>();
+        int arbiterType = ModContent.ProjectileType<ArbiterSafeZoneCircleProjectile>();
 
         sb.Begin(
             SpriteSortMode.Deferred,
@@ -194,6 +273,22 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             targetTransform
         );
 
+        bool hasCorridor = false;
+
+        bool starsInverted = false;
+
+        // 0. Сначала рисуем сплошной чёрный/белый фон горизонтального коридора, чтобы он гарантированно лежал ПОД звёздами
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (p.active && p.type == horizWallType && p.ModProjectile is ConclaveHorizontalLaserWallProjectile hWall && hWall.IsLeadWall)
+            {
+                hWall.DrawCorridorBackdrop(sb);
+                starsInverted = hWall.IsWhiteoutActive;
+                break;
+            }
+        }
+
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
@@ -203,14 +298,27 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             if (p.type == ringType && p.ModProjectile is AlchemicalHazardRingProjectile ring)
                 ring.DrawRingVisual(sb, targetTransform);
             else if (p.type == wallType && p.ModProjectile is ConclaveCorridorWallProjectile wall)
+            {
+                hasCorridor = true;
                 wall.DrawWallVisual(sb);
+            }
             else if (p.type == horizWallType && p.ModProjectile is ConclaveHorizontalLaserWallProjectile hWall)
+            {
+                hasCorridor = true;
                 hWall.DrawWallVisual(sb);
+            }
             else if (p.type == starType && p.ModProjectile is ConclaveCrimsonStarProjectile star)
-                star.DrawStarVisual(sb);
+                star.DrawStarVisual(sb, starsInverted);
             else if (p.type == eyeType && p.ModProjectile is ConclaveWatcherEyeProjectile eye)
                 eye.DrawEyeVisual(sb);
+            else if (p.type == sweepType && p.ModProjectile is ConclaveSweepingLaserProjectile sweep)
+                sweep.DrawBeamVisual(sb);
+            else if (p.type == arbiterType && p.ModProjectile is ArbiterSafeZoneCircleProjectile arbiter)
+                arbiter.DrawCircleVisual(sb);
         }
+
+        if (hasCorridor)
+            DrawPlayerHitboxStar(sb, starsInverted);
 
         sb.End();
     }

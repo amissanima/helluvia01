@@ -451,6 +451,7 @@ Projectiles: {
 	ConclaveCrimsonStarProjectile.DisplayName: Conclave Crimson Star Projectile
 	ConclaveHorizontalLaserWallProjectile.DisplayName: Conclave Horizontal Laser Wall Projectile
 	ConclaveMiniSawbladeProjectile.DisplayName: Conclave Mini Sawblade Projectile
+	ConclaveCenterDropSawProjectile.DisplayName: Conclave Center Drop Saw Projectile
 }
 
 MonsterAffixes: {

@@ -259,10 +259,12 @@ public sealed class GrandMasterPolymorphPlayer : ModPlayer
 
 public sealed class GrandMasterPolymorphCritterLayer : PlayerDrawLayer
 {
+    
     public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.Head);
 
     public override bool GetDefaultVisibility(PlayerDrawSet drawInfo) =>
         drawInfo.drawPlayer.GetModPlayer<GrandMasterPolymorphPlayer>().IsPolymorphed;
+        
 
     protected override void Draw(ref PlayerDrawSet drawInfo)
     {
