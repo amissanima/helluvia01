@@ -19,8 +19,8 @@ public sealed record GrandMasterBalanceProfile
     public int BaseWardRebuildTicks { get; init; } = 1200;    // 20 секунд
 
     // Пороги фаз
-    public float Phase2HealthRatio { get; init; } = 0.60f;
-    public float Phase25HealthRatio { get; init; } = 0.35f;   // Открывается при 6+ Orbs
+    public float Phase2HealthRatio { get; init; } = 0.70f;
+    public float Phase2EndHealthRatio { get; init; } = 0.40f;
     public float DesperateHealthRatio { get; init; } = 0.15f;
 
     // Длительности ключевых механик (в тиках)
@@ -52,10 +52,37 @@ public sealed record GrandMasterOrbScaleProfile
     public bool UnlocksSunkenConclave { get; init; }   // 6+ Orbs (дополнительная фаза на 35% HP)
     public bool UnlocksRecursiveDivide { get; init; }  // 8+ Orbs (расширение ульты)
     public bool UnlocksSaltApotheosis { get; init; }   // 11+ Orbs (истинный финал Desperate-фазы)
+    // Фаза 3: скейл новых атак от количества Axiom Orbs
+    public int CornerBlackHoleFanCount => 5 + OrbCount; // 8 (+1 за каждый Axiom)
+
+    // Умеренный скейл скорости вертикальных лазеров (от 0.85x на 0 Axiom до 1.32x на 12 Axiom)
+    public float SweepingLaserSpeedMultiplier => MathHelper.Lerp(0.85f, 1.32f, Math.Clamp(OrbCount / 12f, 0f, 1f));
+
+    // Радиус безопасного круга: от 116px на 0 Axiom до 34px на 12 Axiom (~хитбокс игрока + 10px)
+    public float ArbiterSafeCircleRadius => MathHelper.Lerp(116f, 34f, Math.Clamp(OrbCount / 12f, 0f, 1f));
+
+    // Интервал выброса баллистических игл из каждой нижней чёрной дыры (в тиках)
+    public int BallisticRainIntervalTicks => Math.Max(4, 8 - OrbCount / 3);
+
+    public int BloodOrbRetaliationCount => OrbCount switch
+    {
+        < 4  => 1, // 0..3 Axiom — одиночный ответный выстрел
+        < 8  => 3, // 4..7 Axiom — узкий веер
+        < 11 => 5, // 8..10 Axiom — широкий веер
+        _    => 7  // 11+ Axiom — полный веер
+    };
+    // На 0 Axiom — заметно медленнее (0.0085), на 4 Axiom — ровно старая скорость (0.013), дальше ускоряется
+    public float TentacleRingRotationSpeed => OrbCount switch
+    {
+        <= 4 => MathHelper.Lerp(0.0085f, 0.0130f, OrbCount / 4f),
+        _    => MathHelper.Lerp(0.0130f, 0.0215f, Math.Clamp((OrbCount - 4) / 8f, 0f, 1f))
+    };
 
     public static GrandMasterOrbScaleProfile FromOrbCount(int orbCount)
     {
+        
         int orbs = Math.Max(0, orbCount);
+        
 
         float hpMult = orbs switch
         {
@@ -108,6 +135,7 @@ public sealed record GrandMasterOrbScaleProfile
             UnlocksRecursiveDivide = orbs >= 8,
             UnlocksSaltApotheosis = orbs >= 11
         };
+        
     }
 }
 

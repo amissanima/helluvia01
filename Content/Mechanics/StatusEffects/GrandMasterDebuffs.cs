@@ -8,6 +8,10 @@ using Terraria.Localization;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.Orbs;
 using helluvia01.Content.Graphics;
+using Terraria.Audio;
+using helluvia01.Content.Particles;
+using Microsoft.Xna.Framework.Graphics;
+using Terraria.GameContent;
 
 namespace helluvia01.Content.Buffs;
 
@@ -190,3 +194,116 @@ public sealed class GrandMasterBlindingDebuff : ModBuff
         player.GetModPlayer<BloodDebtPlayer>().HasBlindingHex = true;
     }
 }
+public sealed class GrandMasterPolymorphDebuff : ModBuff
+{
+    public override string Texture => $"Terraria/Images/Buff_{BuffID.ChaosState}";
+
+    public override void SetStaticDefaults()
+    {
+        Main.debuff[Type] = true;
+        Main.buffNoSave[Type] = true;
+        BuffID.Sets.NurseCannotRemoveDebuff[Type] = true;
+    }
+
+    public override void Update(Player player, ref int buffIndex)
+    {
+        player.GetModPlayer<GrandMasterPolymorphPlayer>().IsPolymorphed = true;
+    }
+}
+
+public sealed class GrandMasterPolymorphPlayer : ModPlayer
+{
+    public bool IsPolymorphed;
+
+    public override void ResetEffects() => IsPolymorphed = false;
+
+    public override bool CanUseItem(Item item) => !IsPolymorphed;
+
+    public override void ModifyHurt(ref Player.HurtModifiers modifiers)
+    {
+        if (IsPolymorphed)
+            modifiers.FinalDamage *= 4f; // +300% входящего урона
+    }
+
+    public override void PostUpdateMiscEffects()
+    {
+        if (!IsPolymorphed || Main.dedServ)
+            return;
+
+        if (Main.rand.NextBool(4))
+        {
+            Dust d = Dust.NewDustPerfect(
+                Player.Center + Main.rand.NextVector2Circular(18f, 18f),
+                DustID.PinkTorch,
+                Main.rand.NextVector2Circular(1.8f, 1.8f),
+                Alpha: 50,
+                Scale: 1.2f
+            );
+            d.noGravity = true;
+        }
+    }
+
+    public override void HideDrawLayers(PlayerDrawSet drawInfo)
+    {
+        if (!IsPolymorphed)
+            return;
+
+        // Прячем стандартные слои игрока — сверху отрисуется зверюшка через PlayerDrawLayer
+        foreach (PlayerDrawLayer layer in PlayerDrawLayerLoader.Layers)
+        {
+            if (layer is not GrandMasterPolymorphCritterLayer)
+                layer.Hide();
+        }
+    }
+}
+
+public sealed class GrandMasterPolymorphCritterLayer : PlayerDrawLayer
+{
+    public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.Head);
+
+    public override bool GetDefaultVisibility(PlayerDrawSet drawInfo) =>
+        drawInfo.drawPlayer.GetModPlayer<GrandMasterPolymorphPlayer>().IsPolymorphed;
+
+    protected override void Draw(ref PlayerDrawSet drawInfo)
+    {
+        Player p = drawInfo.drawPlayer;
+        Vector2 screenPos = p.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+
+        // Ореол полиморфина, чтобы хитбокс читался в буллет-хелле
+        Texture2D ring = EffectDrawing.SoftShockwaveRing;
+        drawInfo.DrawDataCache.Add(new Terraria.DataStructures.DrawData(
+            ring,
+            screenPos,
+            null,
+            EffectDrawing.Emission(new Color(224, 68, 255), 0.78f),
+            time * 2.5f,
+            ring.Size() * 0.5f,
+            52f / ring.Width,
+            SpriteEffects.None,
+            0
+        ));
+
+        // Спрайт безобидного кролика (NPCID.Bunny), анимированный в движении
+        Main.instance.LoadNPC(NPCID.Bunny);
+        Texture2D critterTex = TextureAssets.Npc[NPCID.Bunny].Value;
+        int frameCount = Main.npcFrameCount[NPCID.Bunny];
+        int frameHeight = critterTex.Height / Math.Max(1, frameCount);
+        int frameIdx = p.velocity.LengthSquared() > 0.5f ? (int)(time * 12f) % frameCount : 0;
+        Rectangle src = new(0, frameIdx * frameHeight, critterTex.Width, frameHeight);
+
+        SpriteEffects fx = p.direction == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        drawInfo.DrawDataCache.Add(new Terraria.DataStructures.DrawData(
+            critterTex,
+            screenPos,
+            src,
+            Color.Lerp(drawInfo.colorArmorBody, new Color(255, 200, 255), 0.35f),
+            p.velocity.X * 0.03f,
+            src.Size() * 0.5f,
+            1.35f,
+            fx,
+            0
+        ));
+    }
+}
+

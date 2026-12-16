@@ -12,6 +12,95 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.Graphics
 {
+      public enum BwMaskShape : byte
+    {
+        Corridor = 0,
+        Circle = 1,
+        Box = 2,
+        Ring = 3
+    }
+
+    public struct MaskedBwParams
+    {
+        public bool Active;
+        public BwMaskShape Shape;
+        public Vector2 WorldCenter;
+        public float Rotation;
+        public Vector2 SizeWorldPx; // До применения зума камеры
+        public bool InvertMask;
+        public float FeatherPx;
+        public float Intensity;
+        public float Contrast;
+        public float FlashBoost;
+
+        public static MaskedBwParams Corridor(
+            Vector2 pivotWorld, float angle, float safeHalfWidthPx,
+            float intensity = 1f, float contrast = 7.5f, float flashBoost = 0.16f,
+            bool invert = false, float featherPx = 14f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.Corridor,
+            WorldCenter = pivotWorld,
+            Rotation = angle,
+            SizeWorldPx = new Vector2(safeHalfWidthPx, 0f),
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = flashBoost
+        };
+
+        public static MaskedBwParams Circle(
+            Vector2 centerWorld, float radiusPx,
+            float intensity = 1f, float contrast = 7.5f, float flashBoost = 0.16f,
+            bool invert = false, float featherPx = 18f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.Circle,
+            WorldCenter = centerWorld,
+            Rotation = 0f,
+            SizeWorldPx = new Vector2(radiusPx, radiusPx),
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = flashBoost
+        };
+
+        public static MaskedBwParams Box(
+            Vector2 centerWorld, Vector2 halfSizePx, float rotation = 0f,
+            float intensity = 1f, float contrast = 7.5f, float flashBoost = 0.16f,
+            bool invert = false, float featherPx = 12f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.Box,
+            WorldCenter = centerWorld,
+            Rotation = rotation,
+            SizeWorldPx = halfSizePx,
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = flashBoost
+        };
+
+        public static MaskedBwParams Ring(
+            Vector2 centerWorld, float radiusPx, float halfThicknessPx,
+            float intensity = 1f, float contrast = 7.5f, float flashBoost = 0.16f,
+            bool invert = false, float featherPx = 12f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.Ring,
+            WorldCenter = centerWorld,
+            Rotation = 0f,
+            SizeWorldPx = new Vector2(radiusPx, halfThicknessPx),
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = flashBoost
+        };
+    }
     /// Декларативное описание визуальной платы (Sensory Tax) для перков, оружия и баффов.
     /// Переводит параметры в канальные запросы ScreenPostProcessSystem.
     public readonly record struct ScreenDistortionProfile(
@@ -21,7 +110,8 @@ namespace helluvia01.Content.Graphics
         float Fisheye = 0f,
         float BlindspotIntensity = 0f,
         float EdgeDepth = 0f)
-    {
+    {           
+  
         public static readonly ScreenDistortionProfile None = default;
 
         public bool IsEmpty =>
@@ -121,20 +211,21 @@ namespace helluvia01.Content.Graphics
         public float HeartWaveGlow;
         public Color FogDarkColor;
         public Color FogScatterColor;
+        
     }
 
     /// <summary>
     /// Контракт для сложных многослойных сцен со строгим порядком отрисовки внутри ScreenPostProcessSystem.
     /// </summary>
     public interface ICinematicScenePass
-    {
-        int Priority { get; }
-        bool IsActive { get; }
+{
+    int Priority { get; }
+    bool IsActive { get; }
 
-        void DrawBackgroundLayer(SpriteBatch sb) { }
+    void DrawBackgroundLayer(SpriteBatch sb) { }
 
-        void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) { }
-    }
+    void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) { }
+}
 
     public sealed class ScreenPostProcessSystem : ModSystem
     {
@@ -151,6 +242,7 @@ namespace helluvia01.Content.Graphics
 
         private static readonly List<ICinematicScenePass> ScenePasses = new();
         private static readonly List<ScorchCrack> Cracks = new(64);
+
 
         // 1. Обесцвечивание / Затмение (Desaturate)
         private static float _desaturateTarget;
@@ -211,6 +303,8 @@ namespace helluvia01.Content.Graphics
         // 7. Визуальная плата (затемнение периферии / слепая зона)
         private static float _blindspotTarget;
         private static float _blindspotIntensity;
+        private static MaskedBwParams _pendingMaskedBw;
+        private static MaskedBwParams _activeMaskedBw;
 
         public static readonly BlendState InvertScreenBlend = new()
         {
@@ -277,6 +371,7 @@ namespace helluvia01.Content.Graphics
             _nuclearBwIntensity > 0.004f ||
             _pureInvertTicks > 0 ||
             _nineLivesActive.Active ||
+            (_activeMaskedBw.Active && _activeMaskedBw.Intensity > 0.005f) ||
             HasActiveScenePass();
 
         #region Public API
@@ -318,6 +413,12 @@ namespace helluvia01.Content.Graphics
         public static void TriggerPureInvert(int ticks = 2)
         {
             _pureInvertTicks = Math.Max(_pureInvertTicks, ticks);
+        }
+      
+
+        public static void RequestMaskedBw(in MaskedBwParams parameters)
+        {
+            _pendingMaskedBw = parameters;
         }
 
         public static void TriggerPixelSort(
@@ -554,6 +655,8 @@ namespace helluvia01.Content.Graphics
 
             ScenePasses.Clear();
             Cracks.Clear();
+            _pendingMaskedBw = default;
+            _activeMaskedBw = default;
         }
 
         public override void OnWorldUnload()
@@ -577,6 +680,8 @@ namespace helluvia01.Content.Graphics
             _blackFlash = default;
             _nineLivesTarget = default;
             _nineLivesActive = default;
+            _pendingMaskedBw = default;
+            _activeMaskedBw = default;
         }
 
         public override void PostUpdateEverything()
@@ -584,6 +689,8 @@ namespace helluvia01.Content.Graphics
             // Переносим запрос текущего тика в активный буфер и обнуляем target на следующий кадр
             _nineLivesActive = _nineLivesTarget;
             _nineLivesTarget = default;
+            _activeMaskedBw = _pendingMaskedBw;
+            _pendingMaskedBw = default; // Если в следующем тике AI() не вызовет RequestMaskedBw, эффект выключится ровно через тик
 
             if (_impactFrameTicks > 0)
             {
@@ -602,6 +709,8 @@ namespace helluvia01.Content.Graphics
             {
                 _impactRequestedDesaturate = false;
             }
+            
+            
 
             if (_pureInvertTicks > 0)
                 _pureInvertTicks--;
@@ -816,6 +925,12 @@ namespace helluvia01.Content.Graphics
             currentSource = screenTarget2;
             currentDest = screenTarget1;
 
+            // 1b. Локальный ядрёный ЧБ по SDF-маске (до цветного слоя стен и до Warp/Fisheye)
+            if (_activeMaskedBw.Active && _activeMaskedBw.Intensity > 0.005f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, in _activeMaskedBw));
+            }
+
             // 2. Фоновый или фокусный SpaceWarp под цветными эффектами
             if (_worldWarpIntensity > 0.01f)
             {
@@ -839,6 +954,7 @@ namespace helluvia01.Content.Graphics
                     chromaStrength: _focusWarpChroma
                 ));
             }
+            
 
             // 3. Цветные слои поверх обесцвеченного/скрученного мира
             float padX = (currentSource.Width - Main.screenWidth) * 0.5f;
