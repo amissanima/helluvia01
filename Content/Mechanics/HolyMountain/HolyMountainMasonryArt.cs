@@ -102,6 +102,11 @@ public abstract class HolyMountainMasonryWall : ModWall
         b = c.Z;
     }
 
-    public override bool PreDraw(int i, int j, SpriteBatch spriteBatch) =>
-        HolyMountainMasonryArt.Draw(i, j, Material, true, spriteBatch);
+    public override bool PreDraw(int i, int j, SpriteBatch spriteBatch)
+    {
+        bool fallback = HolyMountainMasonryArt.Draw(i, j, Material, true, spriteBatch);
+        if (!fallback && SubworldLibrary.SubworldSystem.IsActive<HolyMountainSubworld>())
+            HolyMountainSceneArt.DrawWallCell(i, j, spriteBatch);
+        return fallback;
+    }
 }

@@ -11,7 +11,7 @@ public sealed class HolyMountainDebugCommand : ModCommand
 {
     public override string Command => "holywork";
     public override CommandType Type => CommandType.Chat;
-    public override string Usage => "/holywork [enter | exit | status | visuals]";
+    public override string Usage => "/holywork [enter | exit | status | visuals | decor]";
     public override string Description => "Test the Holy Mountain geometry in singleplayer.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
@@ -47,6 +47,15 @@ public sealed class HolyMountainDebugCommand : ModCommand
                 }
                 HolyMountainSanctuaryArt.Enabled = !HolyMountainSanctuaryArt.Enabled;
                 caller.Reply($"Sanctuary effects: {(HolyMountainSanctuaryArt.Enabled ? "on" : "off")}.", Color.Gold);
+                break;
+            case "decor":
+                if (!active)
+                {
+                    caller.Reply("Enter Holy Mountain first.", Color.OrangeRed);
+                    break;
+                }
+                HolyMountainSceneArt.Enabled = !HolyMountainSceneArt.Enabled;
+                caller.Reply($"Scene props: {(HolyMountainSceneArt.Enabled ? "on" : "off")}.", Color.Gold);
                 break;
             case "status":
                 caller.Reply(active ? "Holy Mountain: geometry prototype." : "Holy Mountain inactive.");
