@@ -24,7 +24,7 @@ public sealed class HolyMountainSceneArt : ModSystem
     private const int FloorGrowthGap = 9;
     internal static bool Enabled = true;
 
-    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRootA, GreatRootB, GreatRootC, FloorRoot, AlchemicalFresco, WornIcon, TornBanner, SideShelf, ArchiveDebris, HiddenShaftDebris, FoundationRoot, BridgeRail }
+    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRootA, GreatRootB, GreatRootC, FloorRoot, AlchemicalFresco, WornIcon, TornBanner, SideShelf, ArchiveDebris, HiddenShaftDebris, FoundationRoot, FoundationRootB, FoundationRootC, BridgeRail }
     private readonly record struct Placement(Kind Kind, Rectangle Bounds, bool Flip, Color Tint);
     private static readonly Dictionary<Kind, Texture2D> Textures = new();
     private static readonly Dictionary<Point, List<Placement>> Cells = new();
@@ -111,7 +111,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         Add(Kind.Rubble, p - 19, f, 4, 0, false, Dark);
         Add(Kind.Bones, p + 21, f, 0, 0, true, Dark);
         AddAt(Kind.FoundationRoot, (p - 23) * 16 + 8, (f - 1) * 16, false, Warm);
-        AddAt(Kind.FoundationRoot, (p + 12) * 16 + 8, (f - 1) * 16, true, Warm);
+        AddAt(Kind.FoundationRootB, (p + 12) * 16 + 8, (f - 1) * 16, true, Warm);
 
         // Temple: two eroded guardians, differentiated ground detail.
         Add(Kind.Mourner, a - 49, f, 0, 0, false, Cold);
@@ -173,7 +173,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         Add(Kind.MossFringe, 59, floor + 8, 0, 0, true, Dark);
         // A few widely separated foundation masses, not a regular curtain.
         foreach (int x in new[] { 76, 150, 270, 382 })
-            AddAt(Kind.FoundationRoot, x * 16 + 8, (floor + 2) * 16, x % 4 == 2, Warm);
+            AddAt(x switch { 76 => Kind.FoundationRootC, 150 => Kind.FoundationRootB, 270 => Kind.FoundationRoot, _ => Kind.FoundationRootC }, x * 16 + 8, (floor + 2) * 16, x % 4 == 2, Warm);
     }
 
     private static void IndexLibrary()
@@ -234,10 +234,10 @@ public sealed class HolyMountainSceneArt : ModSystem
             for(int y=56;y<f-10;y++)
             {
                 if(!Solid(x,y-1)||!OpenWall(x,y)) continue;
-                Kind variant = ((x / 7) % 3) switch
+                Kind variant = x switch
                 {
-                    0 => Kind.GreatRootA,
-                    1 => Kind.GreatRootB,
+                    72 or 185 or 385 => Kind.GreatRootA,
+                    91 or 169 or 266 => Kind.GreatRootB,
                     _ => Kind.GreatRootC
                 };
                 AddAt(variant,x*16+8,y*16-38,(SiteHash(x,701)&1u)==0u,Warm);
@@ -362,7 +362,9 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.CandleCluster => (62, 34),
         Kind.ScrollRack => (78, 108),
         Kind.GalleryRail => (92, 45),
-        Kind.GreatRootA or Kind.GreatRootB or Kind.GreatRootC => (216, 330),
+        Kind.GreatRootA => (216, 330),
+        Kind.GreatRootB => (304, 188),
+        Kind.GreatRootC => (136, 432),
         Kind.FloorRoot => (160, 84),
         Kind.AlchemicalFresco => (410, 248),
         Kind.WornIcon => (92, 132),
@@ -371,6 +373,8 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.ArchiveDebris => (128, 38),
         Kind.HiddenShaftDebris => (210, 142),
         Kind.FoundationRoot => (270, 380),
+        Kind.FoundationRootB => (338, 210),
+        Kind.FoundationRootC => (156, 445),
         Kind.BridgeRail => (224, 54),
         _ => (90, 25)
     };
@@ -414,7 +418,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         Color light = Lighting.GetColor(i, j);
         foreach (Placement prop in stack)
         {
-            bool root = prop.Kind is Kind.GreatRootA or Kind.GreatRootB or Kind.GreatRootC or Kind.FoundationRoot or Kind.FloorRoot;
+            bool root = prop.Kind is Kind.GreatRootA or Kind.GreatRootB or Kind.GreatRootC or Kind.FoundationRoot or Kind.FoundationRootB or Kind.FoundationRootC or Kind.FloorRoot;
             // The same root crosses the solid/air seam without a cut at the roof.
             if (solid && !root) continue;
             Rectangle part = Rectangle.Intersect(cell, prop.Bounds);
@@ -914,20 +918,44 @@ public sealed class HolyMountainSceneArt : ModSystem
                 Moss(c,68,0,83,25,257);
                 break;
             case Kind.GreatRootB:
-                DrawRoot(c,(126,-12,39),(120,27,39),(103,71,34),(94,118,28),(109,166,21),(96,215,14),(114,265,7),(126,298,1));
-                DrawRoot(c,(102,80,24),(72,108,21),(49,143,16),(21,178,9),(4,208,1));
-                DrawRoot(c,(110,124,16),(146,142,14),(177,170,10),(199,198,5),(214,220,1));
-                DrawRoot(c,(93,162,13),(73,202,9),(58,236,5),(42,266,1));
-                DrawRoot(c,(134,54,16),(165,61,11),(194,49,7),(214,61,1));
-                Moss(c,78,0,76,23,271);
+                // A low, broad root fan: a thick crown, spreading limbs
+                // and numerous short tapering feeders.
+                DrawRoot(c,(152,-15,64),(151,21,60),(128,45,48),(90,59,35),(52,78,22),(13,105,5),(1,118,1));
+                DrawRoot(c,(151,19,44),(185,41,40),(219,56,31),(251,79,20),(289,103,6),(302,125,1));
+                DrawRoot(c,(136,42,30),(138,77,25),(121,112,15),(127,151,6),(106,183,1));
+                DrawRoot(c,(87,60,20),(81,94,16),(58,121,8),(53,155,1));
+                DrawRoot(c,(52,79,13),(24,88,9),(8,103,1));
+                DrawRoot(c,(217,57,23),(207,94,17),(235,127,8),(245,166,1));
+                DrawRoot(c,(253,81,14),(276,63,8),(301,73,1));
+                DrawRoot(c,(133,83,12),(161,108,9),(169,147,3),(186,168,1));
+                Moss(c,96,0,106,28,271);
                 break;
             case Kind.GreatRootC:
-                DrawRoot(c,(92,-12,42),(91,29,41),(101,75,34),(126,118,28),(148,164,22),(154,214,15),(175,258,8),(186,298,1));
-                DrawRoot(c,(95,83,24),(63,119,20),(43,154,15),(22,188,8),(4,214,1));
-                DrawRoot(c,(126,118,18),(163,141,14),(192,173,10),(211,206,4),(214,236,1));
-                DrawRoot(c,(144,171,13),(125,212,9),(121,247,5),(104,278,1));
-                DrawRoot(c,(79,150,12),(55,177,9),(42,207,6),(30,233,1));
-                Moss(c,63,0,88,24,283);
+                // Long, thin, twisted taproot: almost no crown spread.
+                DrawRoot(c,(68,-14,37),(65,28,34),(85,74,30),(78,120,26),(47,169,23),(51,218,18),(83,267,14),(70,317,10),(93,366,5),(84,429,1));
+                DrawRoot(c,(80,79,15),(112,112,12),(129,147,5),(135,184,1));
+                DrawRoot(c,(50,169,13),(23,208,10),(13,257,5),(1,288,1));
+                DrawRoot(c,(82,267,10),(112,294,8),(123,339,3),(120,375,1));
+                DrawRoot(c,(72,314,7),(38,349,5),(29,385,1));
+                Moss(c,42,0,55,19,283);
+                break;
+            case Kind.FoundationRootB:
+                // Stone-spanning horizontal buttress with short rootlets.
+                DrawRoot(c,(169,-16,66),(168,21,62),(139,48,51),(91,65,38),(48,86,23),(14,119,5),(1,130,1));
+                DrawRoot(c,(166,22,47),(211,45,40),(255,51,32),(303,82,19),(335,97,1));
+                DrawRoot(c,(100,62,25),(87,101,20),(62,141,12),(70,195,1));
+                DrawRoot(c,(150,46,25),(153,92,20),(177,125,12),(169,205,1));
+                DrawRoot(c,(250,55,21),(229,105,15),(253,147,8),(270,181,1));
+                DrawRoot(c,(302,82,12),(310,117,6),(335,153,1));
+                Moss(c,112,2,112,30,293);
+                break;
+            case Kind.FoundationRootC:
+                // Narrow, deep root threaded through the foundation.
+                DrawRoot(c,(78,-15,48),(85,34,44),(62,81,38),(54,135,31),(91,184,26),(100,232,21),(70,288,16),(51,339,11),(73,390,6),(61,442,1));
+                DrawRoot(c,(64,81,20),(30,122,14),(12,178,7),(3,218,1));
+                DrawRoot(c,(93,183,16),(130,213,12),(148,265,5),(154,302,1));
+                DrawRoot(c,(71,289,10),(99,325,7),(112,381,3),(109,416,1));
+                Moss(c,47,0,65,24,307);
                 break;
             case Kind.FloorRoot:
                 DrawRoot(c, (8,88,26),(30,68,23),(53,38,19),(81,28,15),(110,43,11),(140,67,6),(157,76,1));
