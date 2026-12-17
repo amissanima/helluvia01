@@ -920,10 +920,10 @@ public sealed class HolyMountainSceneArt : ModSystem
                 c.Box(0,43,224,3,Edge);
                 foreach (int x in new[] { 8, 30, 51, 93, 144, 166, 188, 210 })
                 {
-                    int h = x == 51 || x == 144 ? 18 : 34;
-                    c.Box(x-4,44-h,9,h,Outline);
-                    c.Box(x-2,45-h,5,h-2,Stone);
-                    c.Box(x-2,46-h,2,h-3,Edge);
+                    int railHeight = x == 51 || x == 144 ? 18 : 34;
+                    c.Box(x-4,44-railHeight,9,railHeight,Outline);
+                    c.Box(x-2,45-railHeight,5,railHeight-2,Stone);
+                    c.Box(x-2,46-railHeight,2,railHeight-3,Edge);
                 }
                 c.Poly(Shade,0,4,72,4,62,13,0,13);
                 c.Poly(Edge,0,4,72,4,68,7,0,7);
