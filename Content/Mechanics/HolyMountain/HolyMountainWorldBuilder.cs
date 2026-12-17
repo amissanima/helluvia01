@@ -28,6 +28,9 @@ internal static class HolyMountainWorldBuilder
     };
     private const int TempleCrown = 39;
     private const int BridgeDeckThickness = 4;
+    private const int BridgeArchRise = 16;
+    private const int BridgePierHalfWidth = 2;
+    private const int BridgeUndercroftHeight = 56;
     private const int SecretShaftLeft = 53;
     private const int SecretShaftWidth = 12;
     private const int SecretBottom = 236;
@@ -70,16 +73,8 @@ internal static class HolyMountainWorldBuilder
         PaintRuinSeam(sanctuary.Left + 88, 111, -5, 32, shadow);
         PaintRuinSeam(sanctuary.Right - 19, 146, -7, 24, shadow);
 
-        // Bridge spans over an actual open undercroft. Preserve the whole deck.
-        Rectangle undercroft = new(passage.Left, floor + BridgeDeckThickness,
-            passage.Width, 56);
-        Carve(undercroft, shadow);
-        for (int x = passage.Left + 2; x < passage.Right; x += 20)
-        {
-            int width = Math.Min(5, passage.Right - x);
-            Fill(new Rectangle(x, undercroft.Top, width, undercroft.Height), stone);
-            Fill(new Rectangle(x, undercroft.Top, Math.Min(width + 3, passage.Right - x), 5), stone);
-        }
+        // Continuous four-tile deck over three pointed masonry arches.
+        BuildBridgeUndercroft(passage, floor, stone, shadow);
 
         // A side descent to an optional reward chamber. Platforms allow return
         // without wings or a grappling hook; rewards are not implemented yet.
@@ -153,6 +148,36 @@ internal static class HolyMountainWorldBuilder
 
         Main.spawnTileX = HolyMountainLayout.Spawn.X;
         Main.spawnTileY = HolyMountainLayout.Spawn.Y;
+    }
+
+    private static void BuildBridgeUndercroft(Rectangle passage, int floor, int stone, int shadow)
+    {
+        int top = floor + BridgeDeckThickness;
+        Rectangle undercroft = new(passage.Left, top, passage.Width, BridgeUndercroftHeight);
+        Carve(undercroft, shadow);
+        // Unequal spans give the bridge a deliberate, non-repeating silhouette.
+        int[] piers = { passage.Left, passage.Left+19, passage.Left+43, passage.Right-1 };
+        for (int span = 0; span < piers.Length-1; span++)
+        {
+            int left = piers[span], right = piers[span+1];
+            float center = (left+right)*0.5f;
+            float half = (right-left)*0.5f;
+            for (int x = left; x <= right; x++)
+            {
+                int distance = Math.Min(x-left,right-x);
+                if (distance <= BridgePierHalfWidth)
+                {
+                    Fill(new Rectangle(x,top,1,undercroft.Height),stone);
+                    continue;
+                }
+                float u = Math.Abs(x-center)/half;
+                int depth = 2+(int)Math.Round(BridgeArchRise*Math.Pow(u,1.4));
+                Fill(new Rectangle(x,top,1,depth),stone);
+                // Stepped feet tie the pier masses to the foundation.
+                if (distance <= BridgePierHalfWidth+2)
+                    Fill(new Rectangle(x,undercroft.Bottom-6,1,6),stone);
+            }
+        }
     }
 
     private static void BuildLibraryGalleries()

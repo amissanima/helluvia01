@@ -15,14 +15,16 @@ public sealed class HolyMountainSceneArt : ModSystem
     private const int PixelScale = 1;
     private const int LightFloor = 66;
     private const int FoundationLightFloor = 48;
-    private const int CanopyGapMin = 4;
-    private const int CanopyGapVariation = 8;
+    private const int CanopyGapMin = 8;
+    private const int RootLightFloor = 105;
+    private const int BridgeRailLightFloor = 87;
+    private const int CanopyGapVariation = 12;
     private const int SacredAxisClearance = 13;
     private const int MinimumCanopyAir = 4;
     private const int FloorGrowthGap = 9;
     internal static bool Enabled = true;
 
-    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRoot, FloorRoot, AlchemicalFresco, WornIcon, TornBanner, SideShelf, ArchiveDebris, HiddenShaftDebris, FoundationRoot }
+    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRoot, FloorRoot, AlchemicalFresco, WornIcon, TornBanner, SideShelf, ArchiveDebris, HiddenShaftDebris, FoundationRoot, BridgeRail }
     private readonly record struct Placement(Kind Kind, Rectangle Bounds, bool Flip, Color Tint);
     private static readonly Dictionary<Kind, Texture2D> Textures = new();
     private static readonly Dictionary<Point, List<Placement>> Cells = new();
@@ -50,9 +52,9 @@ public sealed class HolyMountainSceneArt : ModSystem
     private static readonly Color WoodEdge = new(132, 88, 59);
     private static readonly Color Ink = new(39, 40, 44);
     private static readonly Color Wax = new(166, 151, 112);
-    private static readonly Color BarkDark = new(43, 29, 24);
-    private static readonly Color Bark = new(80, 48, 34);
-    private static readonly Color BarkEdge = new(121, 75, 47);
+    private static readonly Color BarkDark = new(66, 42, 28);
+    private static readonly Color Bark = new(110, 72, 44);
+    private static readonly Color BarkEdge = new(157, 110, 68);
     private static readonly Color[] BookCovers = { new(102,48,44),new(71,78,78),new(69,57,39),new(52,62,51),new(89,63,73),new(119,82,49) };
 
     // Native one-world-pixel art. Positions are independent of the tile grid.
@@ -83,8 +85,6 @@ public sealed class HolyMountainSceneArt : ModSystem
         IndexLargeRoots(f,s,a);
 
         // Sanctuary: an asymmetric archaeological ruin, not a display of furniture.
-        Add(Kind.Root, 71, f - 12, 0, 0, false, Dark);
-        Add(Kind.Root, 150, f - 19, 0, 0, true, Dark);
         Add(Kind.BrokenColumn, 75, f, 0, 0, false, Dark);
         Add(Kind.FallenStatue, 83, f, -4, 0, true, Dark);
         Add(Kind.Mourner, s - 22, f, 4, 0, false, Warm);
@@ -101,16 +101,17 @@ public sealed class HolyMountainSceneArt : ModSystem
         Add(Kind.BrokenColumn, 156, f, -6, 0, true, Dark);
         Add(Kind.Bones, 164, f, 3, 0, false, Dark);
 
-        // Bridge: remnants of suspended machinery and small fragments.
+        // Bridge: fractured rear parapet, monumental roots and sparse relics.
+        // The rail is scene art only, never a foreground obstruction.
         int p = HolyMountainLayout.PassageCenter.X;
+        Add(Kind.BridgeRail, p - 22, f, 0, 0, false, Warm);
+        Add(Kind.BridgeRail, p + 18, f, 0, 0, true, Warm);
         Add(Kind.Chain, p - 8, f - 12, 0, 0, false, Dark);
-        Add(Kind.Chain, p - 5, f - 15, 2, 0, true, Dark);
-        Add(Kind.Root, p + 6, f - 10, 2, 0, true, Dark);
         Add(Kind.FallenStatue, p + 14, f, 0, 0, true, Dark);
         Add(Kind.Rubble, p - 19, f, 4, 0, false, Dark);
         Add(Kind.Bones, p + 21, f, 0, 0, true, Dark);
-        Add(Kind.Root, p - 21, f + 15, 0, 0, false, Dark);
-        Add(Kind.Root, p + 19, f + 21, 0, 0, true, Dark);
+        AddAt(Kind.FoundationRoot, (p - 23) * 16 + 8, (f - 1) * 16, false, Warm);
+        AddAt(Kind.FoundationRoot, (p + 12) * 16 + 8, (f - 1) * 16, true, Warm);
 
         // Temple: two eroded guardians, differentiated ground detail.
         Add(Kind.Mourner, a - 49, f, 0, 0, false, Cold);
@@ -163,27 +164,16 @@ public sealed class HolyMountainSceneArt : ModSystem
         foreach (int x in new[] { 75, 97, 131, 154 })
             Add(Kind.ArchiveDebris, x, gallery, 0, 0, x % 2 != 0, Dark);
 
-        // Two heavy roots meet the actual uneven roof above the sacred axis.
-        foreach (int x in new[] { axis - 8, axis + 9 })
-        {
-            for (int y = 55; y < floor - 42; y++)
-            {
-                if (!Solid(x, y - 1) || !OpenWall(x, y)) continue;
-                AddAt(Kind.GreatRoot, x * 16 + 8, y * 16 - 14, x > axis, LichenTint);
-                break;
-            }
-        }
+        // The central sacred axis remains clear; primary roots are anchored
+        // to the outer stone shoulders by IndexLargeRoots.
 
         // The mouth is visually buried, but every platform and air tile is
         // left unchanged. Draw on the back wall so the player is never hidden.
         Add(Kind.HiddenShaftDebris, 59, floor + 5, 0, 0, false, Dark);
-        Add(Kind.RootFan, 59, floor + 8, 0, 0, true, Dark);
-        // These are sampled only by the solid masonry draw pass.
-        foreach (int x in new[] { 73, 112, 151, 186, 231, 268, 326, 384 })
-        {
-            AddAt(Kind.FoundationRoot, x * 16 + 8, (floor + 1) * 16, x % 2 == 0, Dark);
-            AddAt(Kind.FoundationRoot, (x + 6) * 16 + 8, (floor + 23) * 16, x % 2 != 0, Dark);
-        }
+        Add(Kind.MossFringe, 59, floor + 8, 0, 0, true, Dark);
+        // A few widely separated foundation masses, not a regular curtain.
+        foreach (int x in new[] { 76, 150, 270, 382 })
+            AddAt(Kind.FoundationRoot, x * 16 + 8, (floor + 2) * 16, x % 4 == 2, Warm);
     }
 
     private static void IndexLibrary()
@@ -239,16 +229,16 @@ public sealed class HolyMountainSceneArt : ModSystem
     {
         // Root trunks begin inside the stone, follow the actual perimeter and
         // spread into the rooms. The base of each floor root is buried.
-        foreach(int x in new[]{70,97,132,164,184,231,250,277,373,399})
+        foreach(int x in new[]{72,91,147,169,185,232,266,385})
         {
             for(int y=56;y<f-10;y++)
             {
                 if(!Solid(x,y-1)||!OpenWall(x,y)) continue;
-                AddAt(Kind.GreatRoot,x*16+8,y*16-12,(x%2)==0,LichenTint);
+                AddAt(Kind.GreatRoot,x*16+8,y*16-38,(x%2)==0,Warm);
                 break;
             }
         }
-        foreach(int x in new[]{67,84,98,137,159,171,188,232,254,277,373,398})
+        foreach(int x in new[]{67,96,145,171,189,232,267,390})
             if(Solid(x,f)&&OpenWall(x,f-1))
                 Add(Kind.FloorRoot,x,f,0,8,(x%3)==0,LichenTint);
         Add(Kind.FloorRoot,74,HolyMountainLayout.GalleryY,0,6,true,LichenTint);
@@ -292,7 +282,7 @@ public sealed class HolyMountainSceneArt : ModSystem
                     if(air<MinimumCanopyAir)
                         continue;
 
-                    Kind kind=h%3==0?Kind.RootFan:Kind.VineCurtain;
+                    Kind kind = h % 5 == 0 ? Kind.RootFan : Kind.MossFringe;
                     int height=Size(kind).H;
                     // Use a short moss fringe in tight spaces. A long strand
                     // must fit the free vertical space, not pass through floors.
@@ -300,7 +290,8 @@ public sealed class HolyMountainSceneArt : ModSystem
                     height=Size(kind).H;
                     if(height<=air*16)
                         AddAt(kind,x*16+8,y*16-3,(h&4)!=0,LichenTint);
-                    AddAt(Kind.MossFringe,x*16+8+(int)(h%15)-7,y*16-2,(h&8)!=0,Dark);
+                    if (kind != Kind.MossFringe)
+                        AddAt(Kind.MossFringe,x*16+8+(int)(h%15)-7,y*16-2,(h&8)!=0,Dark);
                     if(h%4==0 && air>=8)
                         AddAt(Kind.Lichen,x*16+8,y*16+46,(h&16)!=0,Dark);
                     break;
@@ -365,7 +356,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.CandleCluster => (62, 34),
         Kind.ScrollRack => (78, 108),
         Kind.GalleryRail => (92, 45),
-        Kind.GreatRoot => (158, 330),
+        Kind.GreatRoot => (216, 330),
         Kind.FloorRoot => (160, 84),
         Kind.AlchemicalFresco => (410, 248),
         Kind.WornIcon => (92, 132),
@@ -373,7 +364,8 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.SideShelf => (108, 176),
         Kind.ArchiveDebris => (128, 38),
         Kind.HiddenShaftDebris => (210, 142),
-        Kind.FoundationRoot => (210, 380),
+        Kind.FoundationRoot => (270, 380),
+        Kind.BridgeRail => (224, 54),
         _ => (90, 25)
     };
 
@@ -416,7 +408,9 @@ public sealed class HolyMountainSceneArt : ModSystem
         Color light = Lighting.GetColor(i, j);
         foreach (Placement prop in stack)
         {
-            if (solid != (prop.Kind == Kind.FoundationRoot)) continue;
+            bool root = prop.Kind is Kind.GreatRoot or Kind.FoundationRoot or Kind.FloorRoot;
+            // The same root crosses the solid/air seam without a cut at the roof.
+            if (solid && !root) continue;
             Rectangle part = Rectangle.Intersect(cell, prop.Bounds);
             if (part.Width <= 0 || part.Height <= 0)
                 continue;
@@ -427,7 +421,8 @@ public sealed class HolyMountainSceneArt : ModSystem
             int sh = part.Height / PixelScale;
             if (prop.Flip)
                 sx = tex.Width - sx - sw;
-            int minimum = solid ? FoundationLightFloor : LightFloor;
+            int minimum = root ? RootLightFloor : prop.Kind == Kind.BridgeRail ? BridgeRailLightFloor :
+                solid ? FoundationLightFloor : LightFloor;
             Color tint = new(
                 Math.Max((int)light.R, minimum) * prop.Tint.R / 255,
                 Math.Max((int)light.G, minimum) * prop.Tint.G / 255,
@@ -895,73 +890,47 @@ public sealed class HolyMountainSceneArt : ModSystem
                 break;
             }
             case Kind.FoundationRoot:
-            {
-                for(int b=0;b<5;b++)
-                {
-                    int px=35+b*30, py=0;
-                    int len=170+(int)(SiteHash(b,467)%195);
-                    for(int yy=2;yy<len;yy+=3)
-                    {
-                        float t=yy/(float)len;
-                        int xx=35+b*30+(int)(MathF.Sin(yy*.022f+b)*25*t)+(int)((b-2)*24*t);
-                        int thickness=Math.Max(1,(int)((1-t)*(17-b%3*3)));
-                        c.Line(px,py,xx,yy,BarkDark,thickness+3);
-                        c.Line(px+1,py,xx+1,yy,Bark,thickness);
-                        if(thickness>5)c.Line(px+2,py,xx+2,yy,BarkEdge,1);
-                        if(yy%33==2 && yy>20)
-                            c.Line(xx,yy,xx+(b%2==0?-23:23),yy+31,BarkDark,3);
-                        px=xx;py=yy;
-                    }
-                }
+                DrawRoot(c, (158,-12,36),(153,40,35),(137,88,30),(104,135,26),(82,195,20),(86,255,14),(59,306,7),(33,345,1));
+                DrawRoot(c, (139,79,23),(171,113,20),(195,161,16),(202,218,10),(231,260,3));
+                DrawRoot(c, (102,140,18),(61,156,13),(34,194,8),(12,217,1));
+                DrawRoot(c, (86,241,10),(116,276,8),(120,323,3),(138,350,1));
+                DrawRoot(c, (154,37,17),(193,54,13),(230,39,8),(261,58,1));
+                Moss(c,118,4,72,27,257);
                 break;
-            }
             case Kind.GreatRoot:
-                // Interwoven heavy dark-brown roots. Native stepped ridges
-                // and a few chipped branches instead of realistic hairlines.
-                for(int b=0;b<6;b++)
-                {
-                    int len=150+(int)(SiteHash(b,251)%165);
-                    int x=48+b*10,px=x;
-                    for(int y=0;y<len;y+=2)
-                    {
-                        float t=y/(float)len;
-                        int xx=x+(int)((b-2.5f)*13*t)+(int)(MathF.Sin(y*.027f+b)*9);
-                        int rootThickness=Math.Max(2,(int)((1-t)*(16-b%3*3)));
-                        c.Line(px,Math.Max(0,y-2),xx,y,BarkDark,rootThickness+2);
-                        c.Line(px+1,Math.Max(0,y-2),xx+1,y,Bark,rootThickness);
-                        if(rootThickness>=5) c.Line(px+2,Math.Max(0,y-2),xx+2,y,BarkEdge,2);
-                        if(y%36==b*2 && y>30)
-                        {
-                            int dir=b<3?-1:1;
-                            c.Line(xx,y,xx+dir*17,y+20,BarkDark,5);
-                            c.Line(xx+dir*17,y+20,xx+dir*23,y+39,Bark,2);
-                        }
-                        px=xx;
-                    }
-                }
-                Moss(c,34,1,91,23,257);
+                // One load-bearing trunk splits into irregular tapered masses.
+                // Both root shoulders start inside the ceiling masonry.
+                DrawRoot(c, (104,-12,41),(106,30,42),(91,77,35),(65,119,28),(63,173,21),(39,222,13),(43,265,7),(20,297,1));
+                DrawRoot(c, (92,67,25),(125,99,24),(150,151,17),(145,205,10),(175,245,5),(183,283,1));
+                DrawRoot(c, (66,126,15),(29,148,12),(17,184,6),(3,205,1));
+                DrawRoot(c, (143,149,13),(180,160,9),(205,187,4),(210,218,1));
+                DrawRoot(c, (65,190,12),(92,222,8),(88,261,3),(105,277,1));
+                Moss(c,68,0,83,25,257);
                 break;
             case Kind.FloorRoot:
-                // Buried trunks push upwards through the paving before
-                // curling back down; the bottom is clipped by solid tiles.
-                for(int b=0;b<4;b++)
+                DrawRoot(c, (8,88,26),(30,68,23),(53,38,19),(81,28,15),(110,43,11),(140,67,6),(157,76,1));
+                DrawRoot(c, (53,40,13),(77,57,10),(100,75,6),(126,83,1));
+                DrawRoot(c, (81,30,10),(99,15,6),(115,19,1));
+                Moss(c,15,62,55,20,263);
+                break;
+            case Kind.BridgeRail:
+                // Fragmented rear parapet; gaps and missing balusters retain
+                // the open walkable silhouette of the bridge.
+                c.Box(0,43,224,11,Shade);
+                c.Box(0,43,224,3,Edge);
+                foreach (int x in new[] { 8, 30, 51, 93, 144, 166, 188, 210 })
                 {
-                    int x=9+b*13,y=82;
-                    int length=85-b*12;
-                    int px=x,py=y;
-                    for(int q=0;q<=length;q+=2)
-                    {
-                        float t=q/(float)length;
-                        int xx=x+q, yy=82-(int)(MathF.Sin(t*MathHelper.Pi)*(35+b*9));
-                        int rootThickness=Math.Max(3,12-b*2-(int)(t*5));
-                        c.Line(px,py,xx,yy,BarkDark,rootThickness+3);
-                        c.Line(px+1,py+1,xx+1,yy+1,Bark,rootThickness);
-                        c.Line(px+2,py,xx+2,yy,BarkEdge,2);
-                        px=xx;py=yy;
-                    }
-                    c.Line(x+length/2,82-(35+b*9),x+length/2+17,82-(35+b*9)+15,Bark,3);
+                    int h = x == 51 || x == 144 ? 18 : 34;
+                    c.Box(x-4,44-h,9,h,Outline);
+                    c.Box(x-2,45-h,5,h-2,Stone);
+                    c.Box(x-2,46-h,2,h-3,Edge);
                 }
-                Moss(c,14,65,41,14,263);
+                c.Poly(Shade,0,4,72,4,62,13,0,13);
+                c.Poly(Edge,0,4,72,4,68,7,0,7);
+                c.Poly(Shade,139,5,224,5,224,14,151,14);
+                c.Poly(Edge,139,5,224,5,224,8,143,8);
+                c.Diamond(92,36,5,6,Gold);
+                c.Diamond(145,36,5,6,Brass);
                 break;
             case Kind.Rubble:
                 Rock(c, 1, 16, 24, 9); Rock(c, 19, 7, 29, 18);
@@ -1102,6 +1071,50 @@ public sealed class HolyMountainSceneArt : ModSystem
         c.Line(x+4,y+h/3,x+5,b-4,Edge,1);
         c.Line(x+5,y+h/2,x+w-5,y+h/2,Brass,1);
         c.Line(x+w-5,y+h/3,x+w-5,b-3,Shade,1);
+    }
+
+    // Rasterize one continuous tapered polygon, rather than a bundle of
+    // uniform-width lines. Offset interior layers give the bark a lit face
+    // and a shaded side, while longitudinal cracks follow the actual trunk.
+    private static void DrawRoot(Canvas c, params (int X, int Y, int W)[] path)
+    {
+        RootRibbon(c, path, 1f, 0f, BarkDark);
+        RootRibbon(c, path, 0.78f, -1.5f, Bark);
+        RootRibbon(c, path, 0.24f, -4f, BarkEdge);
+        for (int k = 1; k < path.Length; k++)
+        {
+            var a = path[k-1];
+            var b = path[k];
+            if (a.W < 9 || b.W < 5) continue;
+            int offset = Math.Max(2, a.W / 5);
+            c.Line(a.X+offset,a.Y+3,(a.X+b.X)/2+offset,(a.Y+b.Y)/2,BarkDark,2);
+            if (a.W >= 20)
+                c.Line(a.X-offset,a.Y+7,(a.X+b.X)/2-offset,(a.Y+b.Y)/2+5,BarkEdge,1);
+        }
+    }
+
+    private static void RootRibbon(Canvas c, (int X, int Y, int W)[] path,
+        float scale, float shift, Color color)
+    {
+        int n = path.Length;
+        int[] polygon = new int[n * 4];
+        for (int k = 0; k < n; k++)
+        {
+            var p = path[k];
+            var before = path[Math.Max(0,k-1)];
+            var after = path[Math.Min(n-1,k+1)];
+            Vector2 direction = new(after.X-before.X,after.Y-before.Y);
+            float length = Math.Max(1f,direction.Length());
+            Vector2 normal = new(direction.Y/length,-direction.X/length);
+            float half = Math.Max(0.5f,p.W*scale*0.5f);
+            float offset = shift * Math.Min(1f,p.W/12f);
+            int left = k*2, right = (2*n-1-k)*2;
+            polygon[left] = (int)Math.Round(p.X+normal.X*(half+offset));
+            polygon[left+1] = (int)Math.Round(p.Y+normal.Y*(half+offset));
+            polygon[right] = (int)Math.Round(p.X+normal.X*(-half+offset));
+            polygon[right+1] = (int)Math.Round(p.Y+normal.Y*(-half+offset));
+        }
+        c.Poly(color,polygon);
     }
 
     private static void Book(Canvas c, int x, int y, int w, int h, Color cover)

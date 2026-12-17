@@ -19,6 +19,9 @@ public sealed class HolyMountainAmbientSystem : ModSystem
     private const float WarmIntensity = 0.66f;
     private const float CoolIntensity = 0.52f;
     private const float ShaftIntensity = 0.24f;
+    private const float BridgeDeckIntensity = 0.76f;
+    private const float BridgeArchIntensity = 0.34f;
+    private const float BridgeDepthIntensity = 0.13f;
     private const float BeamOpacity = 0.085f;
     private const float HaloOpacity = 0.12f;
     private const float ViewMargin = 900f;
@@ -61,10 +64,13 @@ public sealed class HolyMountainAmbientSystem : ModSystem
             AddLight(x,gallery-12,Warm,0.15f);
         }
 
-        for (int x = passage.Left + 8; x < passage.Right; x += 14)
+        // Light pools on the deck and fades through the arch openings.
+        foreach (int x in new[] { passage.Left+9, passage.Left+31, passage.Left+53 })
         {
-            AddLight(x, floor - 5, Warm, 0.64f);
-            AddLight(x, passage.Top + 5, Warm, 0.38f);
+            AddLight(x, floor - 3, Warm, BridgeDeckIntensity);
+            AddLight(x, passage.Top + 5, Warm, 0.30f);
+            AddLight(x, floor + 12, Warm, BridgeArchIntensity);
+            AddLight(x, floor + 32, Warm, BridgeDepthIntensity);
         }
 
         for (int x = temple.Left + 16; x < temple.Right - 8; x += TempleLightSpacing)

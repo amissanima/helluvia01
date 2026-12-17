@@ -82,6 +82,17 @@ internal static class HolyMountainBackgroundPass
         Niche(shaft, passage.Top + 1, 8, passage.Top - PassageShaftTop - 5, 17, p, true, 2);
         Pilaster(passage.Left + 12, passage.Top + 4, floor - 6, 2, p, false);
         Pilaster(passage.Right - 13, passage.Top + 4, floor - 6, 2, p, false);
+        // Recessed arch bands above the bridge, with a quiet central inlay.
+        Niche(passage.Left + 9, floor - 3, 8, 18, 9, p, true, 0);
+        Niche(passage.Right - 10, floor - 3, 8, 18, 9, p, true, 1);
+        Mandorla(shaft, floor - 11, 7, 8, p.Relief, p);
+        Course(shaft-5, shaft+6, floor-3, 1, p.Warm, p);
+        // Wall-only framing within each actual undercroft opening.
+        foreach (int x in new[] { passage.Left+10, passage.Left+31, passage.Left+53 })
+        {
+            Niche(x, floor+57, 7, 48, 11, p, false, -1);
+            Course(x-5,x+6,floor+53,2,p.Warm,p);
+        }
 
         // The Work: a dominant recessed axial panel, balanced by two
         // secondary niches and pilasters. The shrine is not wallpaper.
