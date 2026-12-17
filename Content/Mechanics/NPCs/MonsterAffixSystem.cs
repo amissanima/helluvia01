@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using helluvia01.Content.Configs;
+using helluvia01.Content.Mechanics.Tower.Runtime;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
@@ -127,6 +128,29 @@ public class AffixSystem : GlobalNPC
             return;
 
         var serverConfig = AffixServerConfig.Instance;
+
+        if (source is TowerEnemySource tower)
+        {
+            if (serverConfig.AffixSpawnChancePercent <= 0)
+                return;
+
+            int count = tower.AffixCount(Main.rand.NextFloat());
+            if (count == 0)
+                return;
+
+            MonsterAffix primary = PickWeightedAffix(null, allowUltimate: false);
+            if (primary == null)
+                return;
+            AddAffixByType(npc, primary.Type);
+            if (count == 2 && serverConfig.SecondAffixChancePercent > 0)
+            {
+                MonsterAffix secondary = PickWeightedAffix(primary, allowUltimate: false);
+                if (secondary != null)
+                    AddAffixByType(npc, secondary.Type);
+            }
+            npc.netUpdate = true;
+            return;
+        }
 
         // 1. Общий шанс спавна моба с аффиксами (по умолчанию 20%)
         if (serverConfig.AffixSpawnChancePercent <= 0 || Main.rand.Next(100) >= serverConfig.AffixSpawnChancePercent)

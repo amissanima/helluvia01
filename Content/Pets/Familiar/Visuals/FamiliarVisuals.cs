@@ -28,17 +28,17 @@ internal static class FamiliarVisuals
     {
         var p=pet.Projectile;var profile=pet.Profile;var skin=pet.Skin;
         var pose=state.State;
-        bool wetManul=pet.IsManul && FamiliarMovement.InWater(p);
+        bool wetManul=pet.HasCustomSwim && FamiliarMovement.InWater(p);
         if(wetManul)pose=Pose.Swim;
         if(!profile.Clips.ContainsKey(pose))pose=Pose.Idle;
         var clip=profile.Clips[pose];var sheet=ModContent.Request<Texture2D>(profile.Path(pet.Mod.Name,pose)).Value;
         var frame=clip.Frame(Math.Max(0,state.Age));
         var preset=profile.Visual.Sprites;
         float phase=(float)(Main.GameUpdateCount%3600)*preset.Frequency;
-        float breath=!pet.IsManul && (pose==Pose.Idle||pose==Pose.Sleep||pose==FamiliarPose.Sit)?MathF.Sin(phase)*preset.Breath:0;
+        float breath=pet.UsesMeme && (pose==Pose.Idle||pose==Pose.Sleep||pose==FamiliarPose.Sit)?MathF.Sin(phase)*preset.Breath:0;
         Vector2 pivot=p.Bottom-Main.screenPosition;
         Vector2 scale=new Vector2(1+breath,1-breath)*profile.Visual.Scale;
-        if(!pet.IsManul && pet.StretchTicks>0 && (pose==Pose.Idle || pose==FamiliarPose.Sit))
+        if(pet.UsesMeme && pet.StretchTicks>0 && (pose==Pose.Idle || pose==FamiliarPose.Sit))
         {float stretch=MathF.Sin(pet.StretchTicks/25f*MathHelper.Pi)*.12f;scale*=new Vector2(1+stretch,1-stretch*.6f);}
         float angle=pose==Pose.Fly?Math.Clamp(p.velocity.X*.012f,-.2f,.2f)+MathF.Sin(phase)*.045f:wetManul?Math.Clamp(p.velocity.Y*.014f*state.Facing,-.13f,.13f):0;
         if(pose==Pose.Fly)pivot.Y+=MathF.Sin(phase)*2;
@@ -47,9 +47,9 @@ internal static class FamiliarVisuals
         if(pose!=Pose.Fly && pose!=Pose.Swim)
         {
             var shadow=EffectDrawing.SoftBloomCircle;
-            Main.EntitySpriteDraw(shadow,pivot+new Vector2(0,1),null,EffectDrawing.Surface(Color.Black,.35f),0,shadow.Size()/2,new Vector2(37f/shadow.Width,9f/shadow.Height),SpriteEffects.None);
+            Main.EntitySpriteDraw(shadow,pivot+new Vector2(0,1),null,EffectDrawing.Surface(Color.Black,.35f),0,shadow.Size()/2,new Vector2((pet.IsWeasel?26f:37f)/shadow.Width,(pet.IsWeasel?6f:9f)/shadow.Height),SpriteEffects.None);
         }
-        if(!pet.IsManul && pet.MemeTicks>0)
+        if(pet.UsesMeme && pet.MemeTicks>0)
         {
             // Fixed upright anchor; the sheet changes yaw, never screen-space rotation.
             FamiliarMeme.Draw(pet,p.Bottom-Main.screenPosition,light);
@@ -59,8 +59,17 @@ internal static class FamiliarVisuals
         Main.EntitySpriteDraw(sheet,pivot,frame,light,angle,clip.Pivot,scale,flip);
         // Wardrobe preferences are local; other players still see the standard skin.
         var care=p.owner==Main.myPlayer?Main.LocalPlayer.GetModPlayer<FamiliarPlayer>().Care:null;
-        var accessory=FamiliarCosmetics.Overlay(skin,clip.Name,care==null?FamiliarAccessory.None:Main.LocalPlayer.GetModPlayer<FamiliarPlayer>().CurrentAccessory);
-        if(accessory!=null)Main.EntitySpriteDraw(accessory,pivot,frame,light,angle,clip.Pivot,scale,flip);
+        var selectedAccessory=care==null?FamiliarAccessory.None:Main.LocalPlayer.GetModPlayer<FamiliarPlayer>().CurrentAccessory;
+        if(pet.IsWeasel)
+        {
+            if(FamiliarWeaselAccessories.TryGet(skin,selectedAccessory,clip,frame,pivot,clip.Pivot,scale,state.Facing,angle,out var jewel,out var jewelAt,out var jewelOrigin))
+                Main.EntitySpriteDraw(jewel,jewelAt,null,light,angle,jewelOrigin,scale,flip);
+        }
+        else
+        {
+            var accessory=FamiliarCosmetics.Overlay(skin,clip.Name,selectedAccessory);
+            if(accessory!=null)Main.EntitySpriteDraw(accessory,pivot,frame,light,angle,clip.Pivot,scale,flip);
+        }
         if(pet.IsManul && pose==Pose.Fly)
         {
             var harness=ModContent.Request<Texture2D>(skin.Prop(pet.Mod.Name,"Harness")).Value;
@@ -81,15 +90,27 @@ internal static class FamiliarVisuals
         {
             if(pet.Task==FamiliarTask.Light)
             {
-                Vector2 pos=pivot+new Vector2(state.Facing*(pet.IsManul?26:19),-15);
                 var glow=EffectDrawing.SoftBloomCircle;
-                Main.EntitySpriteDraw(glow,pos,null,EffectDrawing.Surface(pet.LanternColor,.24f*pet.LightStrength/100f),0,glow.Size()/2,64f/glow.Width,SpriteEffects.None);
-                Prop("Lantern",pos,new Vector2(10,3),FamiliarCosmetics.LanternSprite(pet.LanternColor));
+                if(pet.IsWeasel)
+                {
+                    var at=FamiliarWeaselLantern.Anchor(clip,frame,pivot,scale,state.Facing,angle);
+                    float swing=Math.Clamp(p.velocity.X*.025f,-.2f,.2f)+MathF.Sin(phase)*.07f;
+                    var lantern=ModContent.Request<Texture2D>(skin.Prop(pet.Mod.Name,"Lantern")).Value;
+                    Main.EntitySpriteDraw(glow,at+new Vector2(0,7),null,EffectDrawing.Surface(pet.LanternColor,.24f*pet.LightStrength/100f),0,glow.Size()/2,50f/glow.Width,SpriteEffects.None);
+                    FamiliarWeaselLantern.Draw(Main.spriteBatch,lantern,at,light,pet.LanternColor,swing,FamiliarWeaselLantern.WorldScale);
+                }
+                else
+                {
+                    Vector2 pos=pivot+new Vector2(state.Facing*(pet.IsManul?26:19),-15);
+                    Main.EntitySpriteDraw(glow,pos,null,EffectDrawing.Surface(pet.LanternColor,.24f*pet.LightStrength/100f),0,glow.Size()/2,64f/glow.Width,SpriteEffects.None);
+                    Prop("Lantern",pos,new Vector2(10,3),FamiliarCosmetics.LanternSprite(pet.LanternColor));
+                }
             }
             else if(pet.CarryType>0)DrawItem(pet.CarryType,pivot+new Vector2(state.Facing*(pet.IsManul?25:15),-11),light,16);
+            else if(pet.WeaselGiftType>0)DrawItem(pet.WeaselGiftType,pivot+new Vector2(state.Facing*17,-12),light,12);
             else if(Main.raining && Main.player[p.owner].ZoneOverworldHeight && (pose is Pose.Idle or FamiliarPose.Sit || pet.IsManul && pose==FamiliarPose.Rest))
                 Prop("Umbrella",pivot+new Vector2(0,-29),new Vector2(15,23));
-            else if(!pet.IsManul && pose==FamiliarPose.Sit && state.Age%240<95)
+            else if(pet.UsesMeme && pose==FamiliarPose.Sit && state.Age%240<95)
                 Prop("Book",pivot+new Vector2(state.Facing*10,-3),new Vector2(14,14));
         }
         if(pet.PetTicks>0)
@@ -113,7 +134,7 @@ internal static class FamiliarVisuals
         if(pose==Pose.Sleep && pet.SpeechTicks<=0)
             Utils.DrawBorderString(Main.spriteBatch,"z",pivot+new Vector2(9,-28-MathF.Sin(phase)*4),Paper,.75f);
         if(pet.SpeechTicks>0 && pet.Speech!=FamiliarSpeech.None && pet.Speech!=FamiliarSpeech.Meme)
-            Bubble(FamiliarDialogue.Line(pet.Speech,pet.SpeechVariant,pet.IsManul),p.Top-Main.screenPosition-new Vector2(0,pet.IsManul && pose==Pose.Fly?90:22),Math.Min(1,pet.SpeechTicks/12f));
+            Bubble(pet.IsWeasel?FamiliarWeaselSpeech.Line(pet.Speech,pet.SpeechVariant):FamiliarDialogue.Line(pet.Speech,pet.SpeechVariant,pet.IsManul),p.Top-Main.screenPosition-new Vector2(0,pet.IsManul && pose==Pose.Fly?90:22),Math.Min(1,pet.SpeechTicks/12f));
         else if(p.owner==Main.myPlayer && !Main.playerInventory && !Main.LocalPlayer.mouseInterface && pet.Hovered && Main.LocalPlayer.Distance(p.Center)<FamiliarSettings.InteractionRange)
             Heart(p.Top-Main.screenPosition-new Vector2(0,18),HeartPink);
         if(p.owner==Main.myPlayer && Main.LocalPlayer.GetModPlayer<FamiliarPlayer>().ShowMarkers && pet.Brain.DiscoveryTicks>0 && pet.Brain.Discovery.HasValue)

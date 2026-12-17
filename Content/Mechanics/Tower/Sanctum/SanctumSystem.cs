@@ -37,6 +37,7 @@ public abstract class SanctumModifierDefinition : ILoadable
 
     public virtual void ModifyPlayerStats(Player player, PerkPlayer perkPlayer) { }
     public virtual void ModifyFloorTimer(ref int floorMaxTicks) { }
+    public virtual void ModifyChestLoot(ref float multiplier) { }
     public virtual void ModifySpawnedEnemy(NPC npc) { }
     public virtual void OnEnemyKilled(NPC npc, Player killer) { }
     public virtual void ApplyDistortion(ref ScreenDistortionProfile distortion) { }
@@ -184,6 +185,8 @@ public sealed class PyrebornFleshCurse : SanctumModifierDefinition
         "Tower enemies gain +25% maximum life and +15% damage.",
         "Increases custom chest loot quantity by 35%."
     };
+
+    public override void ModifyChestLoot(ref float multiplier) => multiplier *= 1.35f;
 
     public override void ModifySpawnedEnemy(NPC npc)
     {

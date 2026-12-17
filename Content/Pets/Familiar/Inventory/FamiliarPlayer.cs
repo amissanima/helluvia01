@@ -47,9 +47,12 @@ public sealed class FamiliarPlayer : ModPlayer
     internal bool ShowCombatLog=true;
     internal string SkinId = FamiliarSkins.DefaultId;
     internal bool IsManul=>SkinId==FamiliarSkins.ManulId;
+    internal bool IsWeasel=>SkinId==FamiliarSkins.WeaselId;
+    internal int WeaselGiftCooldown;
+    internal FamiliarAccessory WeaselAccessory;
     internal FamiliarAccessory ManulAccessory;
-    internal string DisplayName=>string.IsNullOrEmpty(Care.Name)?FamiliarText.Get(IsManul?"ManulDefaultName":"DefaultPetName"):Care.Name;
-    internal FamiliarAccessory CurrentAccessory {get=>IsManul?ManulAccessory:Care.Accessory;set{if(IsManul)ManulAccessory=value;else Care.Accessory=value;}}
+    internal string DisplayName=>string.IsNullOrEmpty(Care.Name)?FamiliarText.Get(IsWeasel?"WeaselDefaultName":IsManul?"ManulDefaultName":"DefaultPetName"):Care.Name;
+    internal FamiliarAccessory CurrentAccessory {get=>IsWeasel?WeaselAccessory:IsManul?ManulAccessory:Care.Accessory;set{if(IsWeasel)WeaselAccessory=value;else if(IsManul)ManulAccessory=value;else Care.Accessory=value;}}
     internal int IdleSleep=>IsManul?(Care.Temperament==FamiliarTemperament.Curious?900:720):Care.IdleSleep;
     internal int AttentionDelay=>IsManul?480:Care.AttentionDelay;
     internal int Bond, FedTicks, BagBonusTicks;
@@ -98,7 +101,7 @@ public sealed class FamiliarPlayer : ModPlayer
         Quiet = false; Bond = FedTicks = BagBonusTicks = bondWait = 0; TalkFrequency = 60; LanternBrightness = 100;
         JournalX = .63f; JournalY = .64f;JournalZoom=100;ShowCombatLog=true;
         Tests.Log=CombatLog.Add;
-        SkinId = FamiliarSkins.DefaultId;ManulAccessory=FamiliarAccessory.None;
+        SkinId = FamiliarSkins.DefaultId;ManulAccessory=FamiliarAccessory.None;WeaselGiftCooldown=0;WeaselAccessory=FamiliarAccessory.None;
     }
     public override void SaveData(TagCompound tag)
     {
@@ -115,6 +118,8 @@ public sealed class FamiliarPlayer : ModPlayer
         tag["journalX"] = JournalX; tag["journalY"] = JournalY;
         tag["journalZoom"]=JournalZoom;tag["showCombatLog"]=ShowCombatLog;
         tag["manulAccessory"]=(int)ManulAccessory;
+        tag["weaselGiftCooldown"]=WeaselGiftCooldown;
+        tag["weaselAccessory"]=(int)WeaselAccessory;
     }
     public override void LoadData(TagCompound tag)
     {
@@ -144,6 +149,8 @@ public sealed class FamiliarPlayer : ModPlayer
         JournalZoom=tag.ContainsKey("journalZoom")?Math.Clamp(tag.GetInt("journalZoom"),70,160):100;
         ShowCombatLog=!tag.ContainsKey("showCombatLog")||tag.GetBool("showCombatLog");
         ManulAccessory=(FamiliarAccessory)Math.Clamp(tag.GetInt("manulAccessory"),0,3);
+        WeaselGiftCooldown=Math.Clamp(tag.GetInt("weaselGiftCooldown"),0,FamiliarWeaselHome.SuccessCooldown);
+        WeaselAccessory=(FamiliarAccessory)Math.Clamp(tag.GetInt("weaselAccessory"),0,3);
     }
     private static float LoadPosition(TagCompound tag,string key,float fallback)
     {
@@ -399,6 +406,7 @@ public sealed class FamiliarPlayer : ModPlayer
         if(completed!=null)ReportBoss(completed);
         if(!Player.dead)
         {
+            if(Main.netMode==NetmodeID.SinglePlayer && WeaselGiftCooldown>0)WeaselGiftCooldown--;
             if(FedTicks>0)FedTicks--;
             if(bondWait>0)bondWait--;
             if(Main.netMode==NetmodeID.SinglePlayer && BagBonusTicks>0)BagBonusTicks--;

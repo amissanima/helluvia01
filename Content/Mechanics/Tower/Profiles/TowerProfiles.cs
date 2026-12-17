@@ -200,6 +200,9 @@ public static class TowerFloorRegistry
     public static bool TryGet(int floorIndex, out TowerFloorProfile? profile) =>
         _floors.TryGetValue(floorIndex, out profile);
 
+    public static TowerFloorProfile GetOrDefault(int floorIndex) =>
+        _floors.TryGetValue(floorIndex, out var profile) ? profile : _ordered[0];
+
     private static void RegisterDefaultFloors()
     {
         string[] names =
