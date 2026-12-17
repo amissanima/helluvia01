@@ -468,6 +468,9 @@ Projectiles: {
 	DesperateAttack5AmbientGlyphsProjectile.DisplayName: Desperate Attack5 Ambient Glyphs Projectile
 	DesperateSpinningSquareGridProjectile.DisplayName: Desperate Spinning Square Grid Projectile
 	DesperateNoitaGoldEscapeProjectile.DisplayName: Desperate Noita Gold Escape Projectile
+	SaltDeathiumEyeLaserProjectile.DisplayName: Salt Deathium Eye Laser Projectile
+	SaltDeathiumLabyrinthProjectile.DisplayName: Salt Deathium Labyrinth Projectile
+	SaltDeathiumNeedleProjectile.DisplayName: Salt Deathium Needle Projectile
 }
 
 MonsterAffixes: {

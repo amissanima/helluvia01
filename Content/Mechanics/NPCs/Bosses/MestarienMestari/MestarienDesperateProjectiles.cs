@@ -2281,7 +2281,7 @@ public sealed class DesperateRedGridLaserProjectile : ModProjectile, IDeferredCo
     private const float BeamHitboxWidth = 20f;
 
     private bool IsGoldenEscape => Projectile.ai[1] >= 1.5f;
-    private int TelegraphTicks => IsGoldenEscape ? 32 : 28;
+    private int TelegraphTicks => 28;
     private int TotalTicks => TelegraphTicks + ActiveTicks + FadeTicks;
 
     private int Elapsed => TotalTicks - Projectile.timeLeft;
@@ -3382,22 +3382,22 @@ public sealed class DesperateNoitaGoldEscapeProjectile : ModProjectile, IDeferre
 
         if (baseWaveX > _arenaCenter.X - visibleHalfW - 140f)
         {
-            // 1. Много вылетающих 3D-монет с изогнутого гребня волны каждый тик (по 4 монеты/тик!)
+            // 1. Вылетающие монеты стартуют из толщи волны (-135..+10px), не рисуя контур по краю
             for (int m = 0; m < 4; m++)
             {
                 float wy = _arenaCenter.Y + Main.rand.NextFloat(-visibleHalfH * 0.92f, visibleHalfH * 0.92f);
                 float wx = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
-                SpawnFlyingCoin(new Vector2(wx + Main.rand.NextFloat(-12f, 16f), wy));
+                SpawnFlyingCoin(new Vector2(wx + Main.rand.NextFloat(-135f, 10f), wy));
             }
 
-            // 2. Много золотых ParallaxNeedle каждый тик по всей дуге (вперёд и в камеру!)
+            // 2. Золотые ParallaxNeedle вырываются из разной глубины волны
             for (int n = 0; n < 3; n++)
             {
                 float wy = _arenaCenter.Y + Main.rand.NextFloat(-visibleHalfH * 0.95f, visibleHalfH * 0.95f);
                 float wx = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
 
                 EffectDrawing.SpawnParallaxNeedleWave(
-                    epicenterWorld: new Vector2(wx, wy),
+                    epicenterWorld: new Vector2(wx + Main.rand.NextFloat(-150f, 10f), wy),
                     count: 4,
                     minSpeed: 14f,
                     maxSpeed: 38f,
@@ -3412,13 +3412,13 @@ public sealed class DesperateNoitaGoldEscapeProjectile : ModProjectile, IDeferre
                 );
             }
 
-            // 3. Золотая пыльца трансмутации
+            // 3. Золотая пыльца трансмутации (широкий разброс по X)
             for (int k = 0; k < 6; k++)
             {
                 float wy = _arenaCenter.Y + Main.rand.NextFloat(-visibleHalfH, visibleHalfH);
                 float wx = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
                 Dust d = Dust.NewDustPerfect(
-                    new Vector2(wx + Main.rand.NextFloat(-24f, 18f), wy),
+                    new Vector2(wx + Main.rand.NextFloat(-160f, 20f), wy),
                     k % 2 == 0 ? DustID.GoldFlame : DustID.GoldCoin,
                     new Vector2(Main.rand.NextFloat(10f, 26f), Main.rand.NextFloat(-4f, 4f)),
                     Alpha: 20,
@@ -3468,8 +3468,9 @@ public sealed class DesperateNoitaGoldEscapeProjectile : ModProjectile, IDeferre
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
         Texture2D swirl = EffectDrawing.SoftVortexSwirl;
         Texture2D diamond = EffectDrawing.SoftSharpDiamond;
-        Texture2D seraphic = EffectDrawing.SeraphicRuneRing;
         Texture2D demonic = EffectDrawing.DemonicRuneRing;
+        Texture2D shock = EffectDrawing.SoftShockwaveRing;
+        Texture2D starRay = EffectDrawing.PointedStarRay;
 
         int targetIdx = TargetIndex;
         Vector2 playerWorld = (targetIdx >= 0 && targetIdx < Main.maxPlayers && Main.player[targetIdx].active)
@@ -3689,8 +3690,8 @@ public sealed class DesperateNoitaGoldEscapeProjectile : ModProjectile, IDeferre
             );
         }
 
-        // ---------------------------------------------------------------------
-        // 3. НАСЫЩЕННАЯ ИЗОГНУТАЯ ВОЛНА ЗОЛОТА (вихри + глифы + печати под PixelSort)
+     // ---------------------------------------------------------------------
+        // 3. ЛАКОНИЧНАЯ ИЗОГНУТАЯ ВОЛНА РАССЕИВАЮЩЕГОСЯ ЗОЛОТОГО СВЕТА
         // ---------------------------------------------------------------------
         float baseWaveX = ComputeWaveBaseWorldX(_arenaCenter, _waveTrackX, _scrollPx, visibleHalfW);
         float leftScreenEdgeX = _arenaCenter.X - visibleHalfW - 260f;
@@ -3707,155 +3708,203 @@ public sealed class DesperateNoitaGoldEscapeProjectile : ModProjectile, IDeferre
                 float u = i / (float)(arcPts - 1);
                 float wy = MathHelper.Lerp(topY, botY, u);
                 float wx = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
-                float ripple = MathF.Sin(u * 12f - time * 9.5f) * 11f + MathF.Cos(u * 21f + time * 6.5f) * 5.5f;
+                float ripple = MathF.Sin(u * 9f - time * 5.5f) * 8f + MathF.Cos(u * 15f + time * 4.0f) * 4f;
                 frontier[i] = new Vector2(wx + ripple, wy);
             }
 
-            // 3a. Базовая многослойная золотая заливка слева от дуги
+            // 3a. Бесшовная золотая заливка, плавно растворяющаяся в прозрачность на ширине 340px
             EffectDrawing.DrawCurvedWaveFillMesh(
                 sb: sb,
                 frontierWorld: frontier,
                 leftEdgeWorldX: leftScreenEdgeX,
-                crestColor: pureCore,
+                crestColor: warmGold,
                 bodyGoldColor: moltenGold,
-                deepGoldColor: new Color(188, 114, 12),
+                deepGoldColor: new Color(214, 144, 18),
                 opacity: 0.96f * appear,
-                transformMatrix: targetTransform
+                transformMatrix: targetTransform,
+                softLeadingEdge: true,
+                softEdgeWidthPx: 340f
             );
 
-            // 3b. Живая кипящая фактура ВНУТРИ волны: вихри расплавленного золота, тёмно-бронзовые прожилки,
-            //     вращающиеся печати и рой глифов (дают жирный контраст для PixelSort назад!)
+            // 3b. Течения расплавленного золота, кипящие кольца и редкие глифы ВНУТРИ толщи волны
             float waveInteriorWidth = Math.Max(80f, baseWaveX - leftScreenEdgeX);
 
-            // Вертикальный столб кипящих вихрей жидкого золота внутри тела волны
-            for (int v = 0; v < 7; v++)
-            {
-                float vY = MathHelper.Lerp(topY + 120f, botY - 120f, v / 6f) + MathF.Sin(time * 2.2f + v * 1.4f) * 45f;
-                float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, vY, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
-                float depthOff = 110f + (v % 3) * 145f;
-                Vector2 vScreen = new Vector2(edgeAtY - depthOff, vY) - Main.screenPosition;
+          
 
-                sb.Draw(swirl, vScreen, null, EffectDrawing.Surface(darkAmber, 0.42f * appear),
-                    time * (v % 2 == 0 ? 1.8f : -1.5f) + v, swirl.Size() * 0.5f, 380f / swirl.Width, SpriteEffects.None, 0f);
-                sb.Draw(swirl, vScreen, null, EffectDrawing.Emission(pureCore, 0.52f * appear),
-                    -time * 2.6f + v, swirl.Size() * 0.5f, 270f / swirl.Width, SpriteEffects.None, 0f);
+            // 2) Мягкие вихри и кипящие кольца трансмутации
+            for (int v = 0; v < 5; v++)
+            {
+                float vY = MathHelper.Lerp(topY + 140f, botY - 140f, v / 4f) + MathF.Sin(time * 1.8f + v * 1.5f) * 38f;
+                float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, vY, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
+                Vector2 vScreen = new Vector2(edgeAtY - (145f + (v % 2) * 145f), vY) - Main.screenPosition;
+
+                sb.Draw(swirl, vScreen, null, EffectDrawing.Emission(warmGold, 0.24f * appear),
+                    time * (v % 2 == 0 ? 1.1f : -0.9f) + v, swirl.Size() * 0.5f, 440f / swirl.Width, SpriteEffects.None, 0f);
             }
 
-            // Тройная вращающаяся печать Сампо в толще золота
-            Vector2 sampoCenter = new Vector2(baseWaveX - 310f, _arenaCenter.Y) - Main.screenPosition;
-            sb.Draw(seraphic, sampoCenter, null, EffectDrawing.Surface(darkAmber, 0.58f * appear),
-                time * 0.65f, seraphic.Size() * 0.5f, 780f / seraphic.Width, SpriteEffects.None, 0f);
-            sb.Draw(demonic, sampoCenter, null, EffectDrawing.Surface(deepBronze, 0.55f * appear),
-                -time * 0.95f, demonic.Size() * 0.5f, 540f / demonic.Width, SpriteEffects.None, 0f);
-            EffectDrawing.DrawDemonicHexSeal(
-                sb, sampoCenter, 360f, time * 1.1f,
-                0.78f * appear, darkAmber, pureCore,
-                blackOuterRing: true, includePentagram: true, transformMatrix: targetTransform
-            );
+            const int boilRingCount = 6;
+            for (int b = 0; b < boilRingCount; b++)
+            {
+                float cycle = (time * (0.48f + (b % 3) * 0.14f) + b * 0.37f) % 1f;
+                float seed = b * 43.7f + MathF.Floor(time * (0.48f + (b % 3) * 0.14f) + b * 0.37f) * 19.1f;
+                float hx = MathF.Sin(seed * 12.9898f) * 43758.5453f; hx -= MathF.Floor(hx);
+                float hy = MathF.Sin((seed + 5.1f) * 78.233f) * 43758.5453f; hy -= MathF.Floor(hy);
 
-            // Плотный рой контрастных глифов и золотых ромбов ВНУТРИ волны (PixelSort тянет их длинными шлейфами назад!)
-            const int waveGlyphCount = 24;
+                float wy = MathHelper.Lerp(topY + 120f, botY - 120f, hy);
+                float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
+                float wx = edgeAtY - (120f + hx * Math.Min(waveInteriorWidth, 520f));
+                if (wx < leftScreenEdgeX)
+                    continue;
+
+                float easeOut = 1f - MathF.Pow(1f - cycle, 2.2f);
+                float ringAlpha = MathF.Sin(cycle * MathHelper.Pi) * 0.32f * appear;
+                float diam = MathHelper.Lerp(32f, 240f, easeOut);
+                Vector2 rScreen = new Vector2(wx, wy) - Main.screenPosition;
+
+                sb.Draw(shock, rScreen, null, EffectDrawing.Emission(pureCore, ringAlpha),
+                    time * 1.6f + b, shock.Size() * 0.5f, diam / shock.Width, SpriteEffects.None, 0f);
+            }
+
+            // 3) Редкие короткие алхимические разряды глубоко внутри золота
+            if (waveInteriorWidth > 220f)
+            {
+                float arcTick = MathF.Floor(time * 10f);
+                for (int a = 0; a < 4; a++)
+                {
+                    float aSeed = arcTick * 11.3f + a * 29.7f;
+                    float hy = MathF.Sin(aSeed * 12.9898f) * 43758.5453f; hy -= MathF.Floor(hy);
+                    float hx = MathF.Sin((aSeed + 3.1f) * 78.233f) * 43758.5453f; hx -= MathF.Floor(hx);
+
+                    float wy = MathHelper.Lerp(topY + 150f, botY - 150f, hy);
+                    float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
+                    float startXArc = edgeAtY - (140f + hx * Math.Min(waveInteriorWidth - 150f, 440f));
+                    if (startXArc < leftScreenEdgeX + 40f)
+                        continue;
+
+                    Vector2 p0 = new Vector2(startXArc, wy) - Main.screenPosition;
+                    Vector2 p1 = p0 + new Vector2(Main.rand.NextFloat(-55f, 55f), Main.rand.NextFloat(-135f, 135f));
+
+                    EffectDrawing.DrawUltraHDLightning(
+                        sb, p0, p1,
+                        seed: aSeed,
+                        thicknessPx: 2.4f,
+                        maxDisplacementPx: 18f,
+                        opacity: 0.36f * appear,
+                        darkShadowColor: deepBronze,
+                        primaryGlowColor: warmGold,
+                        coreColor: pureCore,
+                        spawnBranches: false
+                    );
+                }
+            }
+
+            // 4) Редкие тающие светлые глифы внутри волны
+            const int waveGlyphCount = 10;
             for (int wg = 0; wg < waveGlyphCount; wg++)
             {
                 Texture2D? glyphTex = EffectDrawing.GetOccultGlyph(wg);
                 if (glyphTex == null)
                     continue;
 
-                float seed = wg * 31.7f + 5.3f;
+                float seed = wg * 37.3f + 5.3f;
                 float hx = MathF.Sin(seed * 12.9898f) * 43758.5453f; hx -= MathF.Floor(hx);
                 float hy = MathF.Sin((seed + 3.7f) * 78.233f) * 43758.5453f; hy -= MathF.Floor(hy);
 
-                float wy = MathHelper.Lerp(topY + 90f, botY - 90f, hy);
+                float wy = MathHelper.Lerp(topY + 110f, botY - 110f, hy);
                 float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
-                float driftBack = ((hx + time * 0.28f) % 1f);
-                float wx = edgeAtY - (38f + driftBack * Math.Min(waveInteriorWidth, 680f));
+                float driftBack = (hx + time * 0.18f) % 1f;
+                float wx = edgeAtY - (85f + driftBack * Math.Min(waveInteriorWidth, 580f));
                 if (wx < leftScreenEdgeX)
                     continue;
 
                 Vector2 gScreen = new Vector2(wx, wy) - Main.screenPosition;
-                float scale = 0.55f + (wg % 4) * 0.28f;
+                float scale = 0.52f + (wg % 3) * 0.22f;
                 float env = MathF.Sin(driftBack * MathHelper.Pi);
-                float rot = time * (wg % 2 == 0 ? 0.9f : -0.9f) + wg;
 
-                // Чередуем резкие тёмно-бронзовые и ослепительно белые глифы внутри золота
-                if (wg % 2 == 0)
-                {
-                    sb.Draw(glyphTex, gScreen, null, EffectDrawing.Surface(darkAmber, 0.78f * env * appear),
-                        rot, glyphTex.Size() * 0.5f, scale * 1.12f, SpriteEffects.None, 0f);
-                }
-                else
-                {
-                    sb.Draw(glyphTex, gScreen, null, EffectDrawing.Emission(pureCore, 0.92f * env * appear),
-                        rot, glyphTex.Size() * 0.5f, scale, SpriteEffects.None, 0f);
-                }
+                sb.Draw(glyphTex, gScreen, null, EffectDrawing.Emission(pureCore, 0.34f * env * appear),
+                    time * 0.45f * (wg % 2 == 0 ? 1f : -1f) + wg, glyphTex.Size() * 0.5f, scale, SpriteEffects.None, 0f);
             }
 
-            // 3c. Гладкий рассеивающийся золотой свет вперёд вправо от дуги
-            EffectDrawing.DrawOutwardCorridorGlowMesh(
-                sb, frontier, outwardSignX: 1f, totalWidthPx: 360f,
-                glowColor: moltenGold, opacity: 0.92f * appear, transformMatrix: targetTransform
-            );
+            // 3c. Монеты (золотые + раскалённые платиновые) и металлические звёздочки-блики внутри волны
+            Texture2D goldCoinTex = TextureAssets.Coin[2].Value;
+            Texture2D platCoinTex = TextureAssets.Coin[3].Value;
+            int goldFrameH = goldCoinTex.Height / 8;
+            int platFrameH = platCoinTex.Height / 8;
+            Vector2 goldOrigin = new(goldCoinTex.Width * 0.5f, goldFrameH * 0.5f);
+            Vector2 platOrigin = new(platCoinTex.Width * 0.5f, platFrameH * 0.5f);
+            const int interiorCoinCount = 48;
 
-            // 3d. Изогнутый шейдерный гребень волны (ScrollRibbon.fx)
-            EffectDrawing.DrawCurvedRibbonMesh(
-                worldPoints: frontier,
-                maxWidthPx: 74f,
-                darkColor: darkAmber,
-                primaryColor: moltenGold,
-                coreColor: warmGold,
-                scrollSpeed: 7.5f,
-                turbulence: 0.92f,
-                opacity: 0.98f * appear,
-                taperStart: false,
-                taperEnd: false,
-                transformMatrix: targetTransform
-            );
-            EffectDrawing.DrawCurvedRibbonMesh(
-                worldPoints: frontier,
-                maxWidthPx: 30f,
-                darkColor: moltenGold,
-                primaryColor: warmGold,
-                coreColor: pureCore,
-                scrollSpeed: 12.0f,
-                turbulence: 1.0f,
-                opacity: appear,
-                taperStart: false,
-                taperEnd: false,
-                transformMatrix: targetTransform
-            );
-
-            // 3e. Изогнутые золотые HD-молнии вдоль гребня + кристаллы трансмутации воздуха
-            for (int i = 0; i < arcPts - 3; i += 3)
+            for (int ic = 0; ic < interiorCoinCount; ic++)
             {
-                EffectDrawing.DrawUltraHDLightning(
-                    sb,
-                    frontier[i] - Main.screenPosition,
-                    frontier[Math.Min(arcPts - 1, i + 3)] - Main.screenPosition,
-                    seed: MathF.Floor(time * 22f) * 3.1f + i * 7.9f,
-                    thicknessPx: 4.0f,
-                    maxDisplacementPx: 16f,
-                    opacity: 0.92f * appear,
-                    darkShadowColor: darkAmber,
-                    primaryGlowColor: warmGold,
-                    coreColor: pureCore,
-                    spawnBranches: false
+                float seed = ic * 27.91f + 3.7f;
+                float hx = MathF.Sin(seed * 12.9898f) * 43758.5453f; hx -= MathF.Floor(hx);
+                float hy = MathF.Sin((seed + 4.3f) * 78.233f) * 43758.5453f; hy -= MathF.Floor(hy);
+                float hs = MathF.Sin((seed + 8.7f) * 39.425f) * 43758.5453f; hs -= MathF.Floor(hs);
+
+                float wy = MathHelper.Lerp(topY + 95f, botY - 95f, hy) + MathF.Sin(time * 2.4f + ic) * 16f;
+                float edgeAtY = ComputeWaveWorldXAtY(_arenaCenter, wy, _waveTrackX, _scrollPx, visibleHalfW, visibleHalfH);
+
+                float drift = (hx + time * (0.14f + (ic % 3) * 0.05f)) % 1f;
+                float wx = edgeAtY - (45f + drift * Math.Min(waveInteriorWidth, 760f));
+                if (wx < leftScreenEdgeX)
+                    continue;
+
+                float env = MathF.Sin(drift * MathHelper.Pi);
+                float scale = MathHelper.Lerp(0.85f, 2.0f, hs);
+                int frame = ((int)(time * 16f) + ic * 3) % 8;
+                bool isWhiteHot = (ic % 4) == 0;
+
+                Texture2D cTex = isWhiteHot ? platCoinTex : goldCoinTex;
+                int cFrameH = isWhiteHot ? platFrameH : goldFrameH;
+                Vector2 cOrig = isWhiteHot ? platOrigin : goldOrigin;
+                Rectangle src = new(0, frame * cFrameH, cTex.Width, cFrameH);
+                Vector2 cScreen = new Vector2(wx, wy) - Main.screenPosition;
+                float rot = time * (ic % 2 == 0 ? 1.8f : -1.5f) + ic;
+                float glint = 0.5f + 0.5f * MathF.Cos(time * 7f + ic * 2.1f);
+
+                sb.Draw(
+                    cTex, cScreen + new Vector2(-2f, 2f), src,
+                    EffectDrawing.Surface(darkAmber, 0.42f * env * appear),
+                    rot, cOrig, scale * 1.08f, SpriteEffects.None, 0f
                 );
+
+                Color coinTint = isWhiteHot
+                    ? Color.Lerp(warmGold, pureCore, 0.65f + glint * 0.35f)
+                    : Color.Lerp(new Color(185, 108, 18), pureCore, glint * 0.72f);
+
+                sb.Draw(
+                    cTex, cScreen, src,
+                    coinTint * (0.85f * env * appear),
+                    rot, cOrig, scale, SpriteEffects.None, 0f
+                );
+
+                // Короткий 4-лучевой металлический блик на пике перелива части монет
+                if (ic % 3 == 0 && glint > 0.78f)
+                {
+                    float sparkT = (glint - 0.78f) / 0.22f;
+                    float sparkSpan = (28f + 22f * hs) * sparkT;
+                    float sparkThick = 4.5f * sparkT;
+                    sb.Draw(starRay, cScreen, null, EffectDrawing.Emission(pureCore, 0.85f * sparkT * env * appear),
+                        0f, starRay.Size() * 0.5f, new Vector2(sparkSpan / starRay.Width, sparkThick / starRay.Height), SpriteEffects.None, 0f);
+                    sb.Draw(starRay, cScreen, null, EffectDrawing.Emission(pureCore, 0.85f * sparkT * env * appear),
+                        MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2(sparkSpan / starRay.Width, sparkThick / starRay.Height), SpriteEffects.None, 0f);
+                }
             }
 
-            for (int c = 0; c < 10; c++)
-            {
-                float phase = (time * 1.4f + c * 0.23f) % 1f;
-                float u = (c + 0.5f) / 10f;
-                int idx = Math.Clamp((int)(u * (arcPts - 1)), 0, arcPts - 1);
-                Vector2 crystalPos = (frontier[idx] + new Vector2(MathHelper.Lerp(115f, 8f, phase), MathF.Sin(time * 4f + c) * 18f)) - Main.screenPosition;
-                float cEnv = MathF.Sin(phase * MathHelper.Pi);
-                float cSize = (14f + (c % 3) * 7f) * cEnv;
-
-                sb.Draw(diamond, crystalPos, null, EffectDrawing.Emission(moltenGold, 0.85f * cEnv * appear),
-                    time * 3f + c, diamond.Size() * 0.5f, new Vector2(cSize / diamond.Width, cSize / diamond.Height), SpriteEffects.None, 0f);
-                sb.Draw(bloom, crystalPos, null, EffectDrawing.Emission(pureCore, 0.65f * cEnv * appear),
-                    0f, bloom.Size() * 0.5f, (cSize * 2.2f) / bloom.Width, SpriteEffects.None, 0f);
-            }
+            // 3d. Воздушное игольчатое рассеивание света (без жёсткого контура DrawOutwardCorridorGlowMesh!)
+            EffectDrawing.DrawNeedleLightWaveFront(
+                sb: sb,
+                frontierWorld: frontier,
+                directionSignX: 1f,
+                time: time,
+                outerGlowColor: moltenGold,
+                midColor: warmGold,
+                coreColor: pureCore,
+                opacity: appear,
+                needleCount: 84,
+                minLengthPx: 180f,
+                maxLengthPx: 500f
+            );
         }
 
         // ---------------------------------------------------------------------

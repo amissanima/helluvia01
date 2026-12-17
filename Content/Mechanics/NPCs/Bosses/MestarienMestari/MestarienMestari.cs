@@ -2956,6 +2956,8 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
             EffectDrawing.DrawSupernovaCrispStar(spriteBatch, NPC.Center, _stateTimer, power);
             return false;
         }
+        if (_state == BossPhaseState.Desperate_SaltApotheosis)
+            return false;
 
         Texture2D texture = TextureAssets.Npc[Type].Value;
         if (!_glowChecked)

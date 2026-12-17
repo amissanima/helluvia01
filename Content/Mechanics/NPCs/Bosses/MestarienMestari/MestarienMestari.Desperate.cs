@@ -233,7 +233,10 @@ public sealed partial class MestarienMestari
 
     public bool TryGetDesperateCameraLock(out Vector2 center)
     {
-        if (_state is BossPhaseState.Desperate_AstrolabeCollapse or BossPhaseState.Desperate_SaltApotheosis
+        if (_state == BossPhaseState.Desperate_SaltApotheosis)
+            return TryGetSaltCameraLock(out center);
+
+        if (_state == BossPhaseState.Desperate_AstrolabeCollapse
             && _desperate.ArenaCenter != Vector2.Zero)
         {
             center = _desperate.ArenaCenter;
@@ -250,10 +253,11 @@ public sealed partial class MestarienMestari
             && _desperate.CameraZoom > 0.1f)
         {
             zoom = _desperate.CameraZoom;
-            // Резкий вход в зум на босса в первые 2 тика Атаки 2
-            snap = _state == BossPhaseState.Desperate_AstrolabeCollapse
-                && _desperate.SubStage == AstrolabeSubStage.Attack2_TentacleShrinkAndGreenSeal
-                && _desperate.SubTimer <= 2;
+            snap = (_state == BossPhaseState.Desperate_AstrolabeCollapse
+                    && _desperate.SubStage == AstrolabeSubStage.Attack2_TentacleShrinkAndGreenSeal
+                    && _desperate.SubTimer <= 2)
+                || (_state == BossPhaseState.Desperate_SaltApotheosis
+                    && _stateTimer <= 2);
             return true;
         }
 
@@ -1450,24 +1454,6 @@ public sealed partial class MestarienMestari
         }
     }
 
-    private void RunDesperateSaltApotheosis(Player target)
-    {
-        _stance = AnimationStance.HexConclavePose;
-        NPC.dontTakeDamage = true;
-
-        if (_stateTimer == 1 && _desperate.ArenaCenter == Vector2.Zero)
-            _desperate.ArenaCenter = target.Center;
-
-        RequestScreenPostProcess(
-            _desperate.ArenaCenter, 0.65f, 0.35f, 0.90f, 0f, 0.55f, 0.35f,
-            nuclearBwTicks: _stateTimer % 120 == 0 ? 5 : 0,
-            pixelSortTicks: _stateTimer == 1 ? 10 : 0
-        );
-
-        if (_stateTimer >= Balance.TrueApotheosisTicks)
-            TransitionTo(BossPhaseState.DeathSupernova);
-    }
-
     internal void DebugForcePhase(BossPhaseState targetState, Player target, int? overrideOrbCount = null)
     {
         if (!_initialized)
@@ -1478,7 +1464,7 @@ public sealed partial class MestarienMestari
 
         int? effectiveOrbs = overrideOrbCount;
         if (!effectiveOrbs.HasValue && targetState == BossPhaseState.Desperate_SaltApotheosis && !_orbProfile.UnlocksSaltApotheosis)
-            effectiveOrbs = 11;
+            effectiveOrbs = 12;
 
         if (effectiveOrbs.HasValue)
         {
@@ -2002,16 +1988,16 @@ public sealed partial class MestarienMestari
             }
         }
 
-        // Медленное, но неумолимое продвижение волны золотой трансформации слева направо
+        // Золотая середина: уверенное давление без мгновенного обгона
         float orbRatio = Math.Clamp(_orbProfile.OrbCount / 12f, 0f, 1f);
-        float waveRamp = Math.Clamp(t / 45f, 0f, 1f);
-        float waveSpeed = MathHelper.Lerp(5.4f, 6.8f, orbRatio) * waveRamp;
+        float waveRamp = Math.Clamp(t / 42f, 0f, 1f);
+        float waveSpeed = MathHelper.Lerp(6.7f, 8.1f, orbRatio) * waveRamp;
         _desperate.GoldWaveTrackX += waveSpeed;
 
-        // Если игрок сильно оторвался — мягко подтягиваем волну к левой кромке экрана
-        float minVisibleTrackX = _desperate.CorridorScrollPx - 145f;
-        if (t > 45 && _desperate.GoldWaveTrackX < minVisibleTrackX)
-            _desperate.GoldWaveTrackX = MathHelper.Lerp(_desperate.GoldWaveTrackX, minVisibleTrackX, 0.035f);
+        // Мягко держим волну в поле зрения, если игрок сильно рванул вперёд
+        float minVisibleTrackX = _desperate.CorridorScrollPx - 105f;
+        if (t > 42 && _desperate.GoldWaveTrackX < minVisibleTrackX)
+            _desperate.GoldWaveTrackX = MathHelper.Lerp(_desperate.GoldWaveTrackX, minVisibleTrackX, 0.045f);
 
         float waveCenterWorldX = DesperateNoitaGoldEscapeProjectile.ComputeWaveBaseWorldX(_desperate.ArenaCenter, _desperate.GoldWaveTrackX, _desperate.CorridorScrollPx, half.X);
         float distPlayerToWave = target.Center.X - DesperateNoitaGoldEscapeProjectile.ComputeWaveWorldXAtY(_desperate.ArenaCenter, target.Center.Y, _desperate.GoldWaveTrackX, _desperate.CorridorScrollPx, half.X, half.Y);
@@ -2027,9 +2013,9 @@ public sealed partial class MestarienMestari
 
             // 1. Вечный PixelSort строго НАЗАД (влево, MathHelper.Pi) на золотую волну!
             //    Во время вспышки The Work усиливается, размывая детали PNG в абстрактный силуэт
-            float sortStrength = workFlash ? Math.Max(0.92f, 0.68f + workAlpha * 0.32f) : (0.68f + proximity * 0.26f);
-            float sortThreshold = workFlash ? 0.15f : 0.28f;
-            float sortStreak = workFlash ? 0.26f : (0.17f + proximity * 0.09f);
+            float sortStrength = workFlash ? Math.Max(0.88f, 0.64f + workAlpha * 0.32f) : (0.44f + proximity * 0.28f);
+            float sortThreshold = workFlash ? 0.16f : 0.46f;
+            float sortStreak = workFlash ? 0.24f : (0.11f + proximity * 0.07f);
 
             ScreenPostProcessSystem.TriggerPixelSort(
                 worldCenter: new Vector2(waveCenterWorldX, _desperate.ArenaCenter.Y),
@@ -2098,11 +2084,10 @@ public sealed partial class MestarienMestari
             });
         }
 
-        // Препятствия на пути (ArcaneNeedle убраны — больше угловых/диагональных золотых лазеров + редкие звёзды)
-        if (Main.netMode != NetmodeID.MultiplayerClient && t >= 26)
+        // Препятствия на пути: ритмичные золотые лазеры (~раз в 0.5 сек) + редкие звёзды
+        if (Main.netMode != NetmodeID.MultiplayerClient && t >= 24)
         {
-            // 1. Малое количество золотых звёзд навстречу справа
-            if (t % 42 == 0)
+            if (t % 36 == 0)
             {
                 float minY = _desperate.ArenaCenter.Y - (DesperateNoitaGoldEscapeProjectile.CorridorHalfHeight - 40f);
                 float maxY = _desperate.ArenaCenter.Y + (DesperateNoitaGoldEscapeProjectile.CorridorHalfHeight - 40f);
@@ -2111,7 +2096,7 @@ public sealed partial class MestarienMestari
                 Projectile.NewProjectile(
                     NPC.GetSource_FromAI(),
                     starSpawn,
-                    new Vector2(-Main.rand.NextFloat(6.2f, 8.6f), Main.rand.NextFloat(-0.55f, 0.55f)),
+                    new Vector2(-Main.rand.NextFloat(6.6f, 9.0f), Main.rand.NextFloat(-0.6f, 0.6f)),
                     ModContent.ProjectileType<ConclaveCrimsonStarProjectile>(),
                     GetScaledProjectileDamage(1.10f),
                     0f,
@@ -2122,12 +2107,16 @@ public sealed partial class MestarienMestari
                 );
             }
 
-            // 2. Частые угловые, перекрёстные и прямые золотые лазеры
-            if (t % 40 == 12)
+            int laserInterval = Math.Max(24, 30 - _orbProfile.OrbCount / 4);
+            if ((t - 24) % laserInterval == 0)
                 SpawnAttack8GoldenLasers(target, _desperate.VolleyCount++);
         }
 
-        // Проверка: догнала ли изогнутая дуга золотой волны игрока (точное совпадение с кривой!)
+        // Зловещий щелчок в момент появления секретных вспышек "GO BACK" (тик 48) и "DO NOT BE AFRAID" (тик 288) при 12+ Axiom
+        if (!Main.dedServ && HasSecretApotheosisOrbs && (t == 48 || t == 288))
+            SoundEngine.PlaySound(SoundID.Item103 with { Pitch = -0.65f, Volume = 1.15f }, target.Center);
+
+        // Проверка: догнала ли изогнутая дуга золотой волны игрока
         if (t >= 34)
         {
             for (int i = 0; i < Main.maxPlayers; i++)
@@ -2140,17 +2129,27 @@ public sealed partial class MestarienMestari
                     _desperate.ArenaCenter, p.Center.Y, _desperate.GoldWaveTrackX, _desperate.CorridorScrollPx, half.X, half.Y
                 );
 
-                if (p.Center.X <= waveAtPlayerY + 8f && p.whoAmI == Main.myPlayer)
+                if (p.Center.X <= waveAtPlayerY + 8f)
                 {
-                    ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 212, 62), peakAlpha: 0.85f, fadeInTicks: 1, fadeOutTicks: 24, worldCenter: p.Center);
-                    ScreenPostProcessSystem.TriggerPureInvert(14);
-                    p.KillMe(
-                        PlayerDeathReason.ByCustomReason(
-                            NetworkText.FromLiteral($"{p.name} was transmuted into eternal gold.")
-                        ),
-                        9999.0,
-                        0
-                    );
+                    // СЕКРЕТНЫЙ ТРИГГЕР (12+ Axiom): золотой взрыв вместо смерти -> финал в Deathium-лабиринте!
+                    if (HasSecretApotheosisOrbs)
+                    {
+                        TriggerSecretGoldAbsorptionTransition(p.Center);
+                        return;
+                    }
+
+                    if (p.whoAmI == Main.myPlayer)
+                    {
+                        ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 212, 62), peakAlpha: 0.85f, fadeInTicks: 1, fadeOutTicks: 24, worldCenter: p.Center);
+                        ScreenPostProcessSystem.TriggerPureInvert(14);
+                        p.KillMe(
+                            PlayerDeathReason.ByCustomReason(
+                                NetworkText.FromLiteral($"{p.name} was transmuted into eternal gold.")
+                            ),
+                            9999.0,
+                            0
+                        );
+                    }
                 }
             }
         }
@@ -2178,43 +2177,43 @@ public sealed partial class MestarienMestari
                 0f,
                 Main.myPlayer,
                 ai0: angleRad,
-                ai1: 2f, // Золотой режим The Work
+                ai1: 2f,
                 ai2: soundAnchor ? 0f : 1f
             );
         }
 
-        float corrH = DesperateNoitaGoldEscapeProjectile.CorridorHalfHeight - 50f;
+        float corrH = DesperateNoitaGoldEscapeProjectile.CorridorHalfHeight - 52f;
+        float clampedTargetY = Math.Clamp(target.Center.Y, _desperate.ArenaCenter.Y - corrH, _desperate.ArenaCenter.Y + corrH);
         int pattern = waveIdx % 4;
 
         switch (pattern)
         {
-            case 0: // 2 параллельных наклонных (угловых) лазера вперёд по коридору
+            case 0: // 2 наклонных луча впереди по коридору
             {
-                float diagAng = Main.rand.NextBool() ? 0.62f : -0.62f;
-                SpawnLineThrough(new Vector2(target.Center.X + 260f, _desperate.ArenaCenter.Y), diagAng, soundAnchor: true);
-                SpawnLineThrough(new Vector2(target.Center.X + 680f, _desperate.ArenaCenter.Y), diagAng, soundAnchor: false);
+                float diagAng = Main.rand.NextBool() ? 0.65f : -0.65f;
+                SpawnLineThrough(new Vector2(target.Center.X + 240f, _desperate.ArenaCenter.Y), diagAng, soundAnchor: true);
+                SpawnLineThrough(new Vector2(target.Center.X + 580f, _desperate.ArenaCenter.Y), diagAng, soundAnchor: false);
                 break;
             }
-            case 1: // Угловой X-перекрёст впереди игрока (требует пройти над/под узлом или в карман)
+            case 1: // Угловой X-перекрёст впереди (легко обойти сверху или снизу)
             {
-                float crossX = target.Center.X + 420f + Main.rand.NextFloat(-60f, 60f);
-                float crossY = _desperate.ArenaCenter.Y + Main.rand.NextFloat(-corrH * 0.55f, corrH * 0.55f);
+                float crossX = target.Center.X + 360f + Main.rand.NextFloat(-45f, 45f);
+                float crossY = MathHelper.Lerp(clampedTargetY, _desperate.ArenaCenter.Y, 0.35f);
                 SpawnLineThrough(new Vector2(crossX, crossY), 0.72f, soundAnchor: true);
                 SpawnLineThrough(new Vector2(crossX, crossY), -0.72f, soundAnchor: false);
                 break;
             }
-            case 2: // Вертикальный + острый угловой луч
+            case 2: // Вертикальный луч + диагональный срез дальше по ходу
             {
-                float vx = target.Center.X + 340f + Main.rand.NextFloat(-50f, 50f);
+                float vx = target.Center.X + 300f + Main.rand.NextFloat(-45f, 45f);
                 SpawnLineThrough(new Vector2(vx, _desperate.ArenaCenter.Y), MathHelper.PiOver2, soundAnchor: true);
-                SpawnLineThrough(new Vector2(vx + 360f, _desperate.ArenaCenter.Y), Main.rand.NextBool() ? 1.05f : -1.05f, soundAnchor: false);
+                SpawnLineThrough(new Vector2(vx + 340f, _desperate.ArenaCenter.Y), Main.rand.NextBool() ? 0.95f : -0.95f, soundAnchor: false);
                 break;
             }
-            default: // Горизонтальный луч + встречный угловой срез
+            default: // Горизонтальный луч по высоте игрока + одиночный наклонный срез впереди
             {
-                float laneY = _desperate.ArenaCenter.Y + Main.rand.NextFloat(-corrH, corrH);
-                SpawnLineThrough(new Vector2(_desperate.ArenaCenter.X, laneY), 0f, soundAnchor: true);
-                SpawnLineThrough(new Vector2(target.Center.X + 510f, _desperate.ArenaCenter.Y), Main.rand.NextBool() ? 0.55f : -0.55f, soundAnchor: false);
+                SpawnLineThrough(new Vector2(_desperate.ArenaCenter.X, clampedTargetY), 0f, soundAnchor: true);
+                SpawnLineThrough(new Vector2(target.Center.X + 460f, _desperate.ArenaCenter.Y), Main.rand.NextBool() ? 0.58f : -0.58f, soundAnchor: false);
                 break;
             }
         }
@@ -2284,13 +2283,171 @@ public sealed partial class MestarienMestari
 
         if (_orbProfile.UnlocksSaltApotheosis)
         {
-            BroadcastLine("Eleven axioms humming in unison... Behold the Salt of the Firmament!", Visuals.BlindingCore);
-            TransitionTo(BossPhaseState.Desperate_SaltApotheosis);
-        }
-        else
-        {
             BroadcastLine("The Work is undone... The Throne of Ash crumbles.", Visuals.MoltenGold);
-            TransitionTo(BossPhaseState.DeathSupernova);
+        TransitionTo(BossPhaseState.DeathSupernova);
         }
+    }
+    
+/// <summary>
+    /// Запускает конкретную атаку текущей фазы (Фаза 2, Фаза 3 или Astrolabe) для быстрого дебага.
+    /// </summary>
+    internal bool DebugTriggerAttack(string attackKey, Player target, out string description)
+    {
+        string key = attackKey.ToLowerInvariant();
+        description = string.Empty;
+
+        // ФАЗА 2: Phase2_UnboundWandcraft
+        if (_state == BossPhaseState.Phase2_UnboundWandcraft)
+        {
+            _tentacleArenaCooldown = 0;
+            _acidCirclesCooldown = 0;
+            _cornerFlameLaserCooldown = 0;
+            _polymorphCooldown = 0;
+            _orbitBlackHoleCooldown = 0;
+            _flamePillarsCooldown = 0;
+            _ultimateCooldown = 0;
+            _fireballCircleCooldown = 0;
+            _stateTimer = 110;
+
+            switch (key)
+            {
+                case "flame" or "pillars":
+                    SpawnAlchemicalFlamePillars(target);
+                    description = "Phase 2 -> Alchemical Flame Pillars";
+                    return true;
+                case "corner" or "lasers":
+                    SpawnCornerFlameLasers(target);
+                    description = "Phase 2 -> Corner Flame Lasers";
+                    return true;
+                case "orbit" or "holes":
+                    ForceTriggerOrbitingBlackHoles(target);
+                    description = "Phase 2 -> 5 Orbiting Black Holes";
+                    return true;
+                case "rift" or "tentacles":
+                    SpawnDimensionalRiftTentacles(target);
+                    description = "Phase 2 -> Dimensional Rift Tentacles";
+                    return true;
+                case "arena" or "drag":
+                    StartTentacleDragArena();
+                    description = "Phase 2 -> Tentacle Drag Arena";
+                    return true;
+                case "acid":
+                    SpawnAlchemicalAcidCircles(target);
+                    description = "Phase 2 -> Alchemical Acid Circles";
+                    return true;
+                case "poly" or "morph":
+                    FirePolymorphOrb(target);
+                    description = "Phase 2 -> Polymorph Orb";
+                    return true;
+                case "tp" or "teleport":
+                    StartCinematicTeleport(target);
+                    description = "Phase 2 -> Cinematic Teleport + Needle Arc";
+                    return true;
+                case "deluge":
+                    SpawnCrimsonDelugePillars(target);
+                    description = "Phase 2 -> Crimson Deluge Pillars";
+                    return true;
+                case "circle" or "fireballs":
+                    StartFireballCircle(target);
+                    description = "Phase 2 -> Fireball Circle";
+                    return true;
+                case "needles" or "arc":
+                    FireLevitatingNeedleArc(target, count: 8);
+                    description = "Phase 2 -> Levitating Needle Arc";
+                    return true;
+            }
+
+            return false;
+        }
+
+        // ФАЗА 3: Phase3_SovereignConclave
+        if (_state == BossPhaseState.Phase3_SovereignConclave)
+        {
+            _phase3ColossalFireballCooldown = 0;
+
+            switch (key)
+            {
+                case "corners" or "holes" or "a1":
+                    _phase3PatternIndex = 0;
+                    _phase3PatternTimer = 0;
+                    description = "Phase 3 -> Pattern 1: Corner Black Holes + Limiters";
+                    return true;
+                case "arbiter" or "circles" or "a2":
+                    _phase3PatternIndex = 1;
+                    _phase3PatternTimer = 0;
+                    description = "Phase 3 -> Pattern 2: 5 Arbiter Safe Circles";
+                    return true;
+                case "saws" or "portals" or "a3":
+                    _phase3PatternIndex = 2;
+                    _phase3PatternTimer = 0;
+                    description = "Phase 3 -> Pattern 3: Ballistic Portals + Colossal Saws";
+                    return true;
+                case "stars" or "corridor" or "a4":
+                    _phase3PatternIndex = 3;
+                    _phase3PatternTimer = 0;
+                    description = "Phase 3 -> Pattern 4: Horizontal Star Corridor";
+                    return true;
+                case "colossal" or "fireball":
+                    _phase3PatternTimer = 320;
+                    FireColossalFireball(target);
+                    description = "Phase 3 -> Colossal Fireball";
+                    return true;
+                case "sweep" or "laser":
+                    _phase3PatternTimer = 260;
+                    _phase3SweepTimer = 260;
+                    SpawnSweepingVerticalLaser(target, _phase3SweepSide);
+                    _phase3SweepSide *= -1f;
+                    description = "Phase 3 -> Sweeping Vertical Laser";
+                    return true;
+                case "dropsaw" or "centersaw":
+                    _phase3PatternTimer = 180;
+                    _sawDropAnchorX = target.Center.X;
+                    SpawnCenterDropSaw(target);
+                    description = "Phase 3 -> Center Drop Saw";
+                    return true;
+                case "lattice":
+                    _phase3PatternTimer = 180;
+                    _lastLatticeMoveAngle = Main.rand.NextFloat(MathHelper.TwoPi);
+                    SpawnLatticeVerdictWave(target, 0);
+                    description = "Phase 3 -> Lattice Verdict Wave";
+                    return true;
+            }
+
+            return false;
+        }
+
+        // DESPERATE ASTROLABE: прыжок напрямую в любую из 8 атак (a1..a8)
+        if (_state == BossPhaseState.Desperate_AstrolabeCollapse)
+        {
+            AstrolabeSubStage? subStage = key switch
+            {
+                "a1" or "eyes" or "ovals" => AstrolabeSubStage.Attack1_EyePocketBarrage,
+                "a2" or "bw" or "stars" or "tentacles" => AstrolabeSubStage.Attack2_TentacleShrinkAndGreenSeal,
+                "a3" or "giant" or "gyro" => AstrolabeSubStage.Attack3_WheelWipeAndGiantEyes,
+                "a4" or "rapid" or "center" => AstrolabeSubStage.Attack4_CenterEyeRapidVolley,
+                "a5" or "grid" or "blink" => AstrolabeSubStage.Attack5_ZoomBlinkAndDualGrid,
+                "a6" or "spin" or "cage" => AstrolabeSubStage.Attack6_SpinningSquareGrid,
+                "a7" or "corridor" or "climb" => AstrolabeSubStage.Attack7_AbyssFallCorridor,
+                "a8" or "gold" or "work" or "noita" => AstrolabeSubStage.Attack8_NoitaGoldEscape,
+                _ => null
+            };
+
+            if (!subStage.HasValue)
+                return false;
+
+            _desperate.Reset();
+            _desperate.ArenaCenter = NPC.Center;
+            _desperate.CameraZoom = DesperateBaseZoom;
+            _desperate.PocketAngle = (target.Center - _desperate.ArenaCenter).SafeNormalize(Vector2.UnitX).ToRotation();
+            _desperate.SubStage = subStage.Value;
+            _desperate.SubTimer = 0;
+            _stateTimer = 2;
+            NPC.netUpdate = true;
+
+            description = $"Astrolabe -> {subStage.Value}";
+            return true;
+        }
+
+        return false;
     }
 }

@@ -1285,8 +1285,8 @@ public static void DrawFleshTentacle(
         );
     }
     /// <summary>
-    /// Заливает область от изогнутой кривой frontierWorld до leftEdgeWorldX плотным золотым градиентом
-    /// (1:1 с дугой волны трансмутации, без отрывов и артефактов).
+    /// Заливает область от изогнутой кривой frontierWorld до leftEdgeWorldX плотным золотым градиентом.
+    /// При softLeadingEdge = true передняя кромка плавно растворяется в 4 ступени без видимого шва.
     /// </summary>
     public static void DrawCurvedWaveFillMesh(
         SpriteBatch sb,
@@ -1296,7 +1296,9 @@ public static void DrawFleshTentacle(
         Color bodyGoldColor,
         Color deepGoldColor,
         float opacity,
-        Matrix? transformMatrix = null)
+        Matrix? transformMatrix = null,
+        bool softLeadingEdge = false,
+        float softEdgeWidthPx = 320f)
     {
         if (Main.dedServ || frontierWorld.Length < 2 || opacity <= 0.01f)
             return;
@@ -1323,7 +1325,6 @@ public static void DrawFleshTentacle(
         _whipFanEffect.Projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
 
         float leftEdgeScreenX = leftEdgeWorldX - Main.screenPosition.X;
-        Color cCrest = crestColor * opacity;
         Color cBody = bodyGoldColor * opacity;
         Color cDeep = deepGoldColor * opacity;
 
@@ -1337,25 +1338,66 @@ public static void DrawFleshTentacle(
         {
             pass.Apply();
 
-            // Пояс 1: глубокое плотное золото от левого края экрана до -95px за дугой
-            for (int i = 0; i < count; i++)
+            if (!softLeadingEdge)
             {
-                Vector2 pt = frontierWorld[i] - Main.screenPosition;
-                float innerX = Math.Max(leftEdgeScreenX, pt.X - 95f);
-                _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(leftEdgeScreenX, pt.Y, 0f), cDeep);
-                _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
-            }
-            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+                const float bandWidth = 95f;
+                Color cCrest = crestColor * opacity;
 
-            // Пояс 2: раскалённая полоса 95px прямо к самому изогнутому гребню волны
-            for (int i = 0; i < count; i++)
-            {
-                Vector2 pt = frontierWorld[i] - Main.screenPosition;
-                float innerX = Math.Max(leftEdgeScreenX, pt.X - 95f);
-                _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
-                _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(pt.X, pt.Y, 0f), cCrest);
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                    float innerX = Math.Max(leftEdgeScreenX, pt.X - bandWidth);
+                    _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(leftEdgeScreenX, pt.Y, 0f), cDeep);
+                    _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
+                }
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                    float innerX = Math.Max(leftEdgeScreenX, pt.X - bandWidth);
+                    _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
+                    _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(pt.X, pt.Y, 0f), cCrest);
+                }
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
             }
-            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+            else
+            {
+                float bandW = Math.Max(120f, softEdgeWidthPx);
+                float startBack = bandW * 0.78f; // Начинаем растворять глубоко внутри тела волны
+
+                // Плотное тело золота слева от зоны растворения
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                    float solidEndX = Math.Max(leftEdgeScreenX, pt.X - startBack);
+                    _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(leftEdgeScreenX, pt.Y, 0f), cDeep);
+                    _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(solidEndX, pt.Y, 0f), cBody);
+                }
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                // 4-ступенчатый квадратичный спад в прозрачность (полностью убирает границу между заливкой и лучами)
+                ReadOnlySpan<float> posStops = [-0.78f, -0.44f, -0.14f, 0.14f, 0.42f];
+                ReadOnlySpan<float> alphaStops = [1.0f, 0.64f, 0.28f, 0.07f, 0.0f];
+
+                for (int s = 0; s < 4; s++)
+                {
+                    float xOff0 = bandW * posStops[s];
+                    float xOff1 = bandW * posStops[s + 1];
+                    Color col0 = Color.Lerp(bodyGoldColor, crestColor, s / 4f) * (alphaStops[s] * opacity);
+                    Color col1 = Color.Lerp(bodyGoldColor, crestColor, (s + 1) / 4f) * (alphaStops[s + 1] * opacity);
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                        float x0 = Math.Max(leftEdgeScreenX, pt.X + xOff0);
+                        float x1 = Math.Max(leftEdgeScreenX, pt.X + xOff1);
+                        _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(x0, pt.Y, 0f), col0);
+                        _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(x1, pt.Y, 0f), col1);
+                    }
+                    gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+                }
+            }
         }
 
         sb.Begin(
@@ -1367,5 +1409,686 @@ public static void DrawFleshTentacle(
             null,
             activeTransform
         );
+    }
+    /// <summary>
+    /// Рисует рваный игольчатый фронт света вдоль изогнутой волны (без жёсткого контура):
+    /// десятки разнодлинных световых игл вырываются из толщи волны вперёд.
+    /// </summary>
+ /// <summary>
+    /// Рисует бесшовное игольчатое рассеивание света от изогнутого фронта волны:
+    /// мягкие объёмные световые потоки (SoftBloomCircle) + деликатные световые иглы (SoftDiamondShard),
+    /// органично вытекающие из толщи волны без жёстких границ.
+    /// </summary>
+    public static void DrawNeedleLightWaveFront(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> frontierWorld,
+        float directionSignX,
+        float time,
+        Color outerGlowColor,
+        Color midColor,
+        Color coreColor,
+        float opacity,
+        int needleCount = 72,
+        float minLengthPx = 150f,
+        float maxLengthPx = 460f)
+    {
+        if (Main.dedServ || frontierWorld.Length < 2 || opacity <= 0.01f || needleCount <= 0)
+            return;
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D shard = SoftDiamondShard; // Мягкий гауссов профиль без жёсткого стержня
+        Vector2 bloomOrigin = new(bloom.Width * 0.24f, bloom.Height * 0.5f);
+        Vector2 shardOrigin = new(shard.Width * 0.14f, shard.Height * 0.5f);
+
+        float baseAngle = directionSignX >= 0f ? 0f : MathHelper.Pi;
+        int maxIdx = frontierWorld.Length - 1;
+
+        // Слой 1: Широкие мягкие потоки рассеивающегося света (полностью сглаживают переход от заливки к иглам)
+        int softShaftCount = Math.Max(18, needleCount / 2);
+        for (int i = 0; i < softShaftCount; i++)
+        {
+            float u = (i + 0.5f) / softShaftCount;
+            float fIdx = u * maxIdx;
+            int idx0 = Math.Clamp((int)fIdx, 0, maxIdx);
+            int idx1 = Math.Min(maxIdx, idx0 + 1);
+            Vector2 ptWorld = Vector2.Lerp(frontierWorld[idx0], frontierWorld[idx1], fIdx - idx0);
+
+            float hLen = Hash01(i * 17.31f + 1.9f);
+            float hBack = Hash01(i * 31.17f + 5.3f);
+            float hAng = Hash01(i * 43.71f + 3.1f) - 0.5f;
+            float breathe = 0.5f + 0.5f * MathF.Sin(time * (3.2f + (i % 4) * 0.9f) + i * 1.9f);
+
+            float shaftLen = MathHelper.Lerp(minLengthPx * 1.25f, maxLengthPx * 1.25f, hLen * 0.7f + breathe * 0.3f);
+            float shaftThick = MathHelper.Lerp(54f, 128f, Hash01(i * 23.11f + 8.2f));
+            float startBackPx = MathHelper.Lerp(110f, 230f, hBack);
+
+            Vector2 rootScreen = (ptWorld - new Vector2(directionSignX * startBackPx, 0f)) - Main.screenPosition;
+            float angle = baseAngle + hAng * 0.08f;
+            float alpha = opacity * (0.09f + 0.08f * breathe);
+
+            sb.Draw(
+                bloom,
+                rootScreen,
+                null,
+                Emission(outerGlowColor, alpha),
+                angle,
+                bloomOrigin,
+                new Vector2(shaftLen / bloom.Width, shaftThick / bloom.Height),
+                SpriteEffects.None,
+                0f
+            );
+        }
+
+        // Слой 2: Деликатные световые иглы-лучи (тонкие, вытянутые, с плавным спадом альфы к острию)
+        for (int i = 0; i < needleCount; i++)
+        {
+            float u = (i + 0.5f) / needleCount;
+            float fIdx = u * maxIdx;
+            int idx0 = Math.Clamp((int)fIdx, 0, maxIdx);
+            int idx1 = Math.Min(maxIdx, idx0 + 1);
+            Vector2 ptWorld = Vector2.Lerp(frontierWorld[idx0], frontierWorld[idx1], fIdx - idx0);
+
+            Vector2 tangent = (frontierWorld[Math.Min(maxIdx, idx0 + 1)] - frontierWorld[Math.Max(0, idx0 - 1)]).SafeNormalize(Vector2.UnitY);
+            Vector2 outwardNormal = new(-tangent.Y, tangent.X);
+            if (outwardNormal.X * directionSignX < 0f)
+                outwardNormal = -outwardNormal;
+
+            float hLen = Hash01(i * 13.71f + 2.3f);
+            float hBack = Hash01(i * 29.13f + 7.1f);
+            float hAng = Hash01(i * 41.89f + 4.7f) - 0.5f;
+            float hThick = Hash01(i * 19.37f + 9.4f);
+
+            float surge = 0.5f + 0.5f * MathF.Sin(time * (4.8f + (i % 5) * 1.3f) + i * 2.37f);
+            float cluster = 0.5f + 0.5f * MathF.Sin(u * 17f - time * 3.4f);
+            float reachT = MathF.Pow(hLen * 0.58f + surge * 0.24f + cluster * 0.18f, 1.25f);
+
+            float rayLen = MathHelper.Lerp(minLengthPx, maxLengthPx, reachT);
+            float rayThick = MathHelper.Lerp(10f, 34f, hThick) * (0.85f + 0.20f * surge);
+            float startBackPx = MathHelper.Lerp(85f, 225f, hBack);
+
+            Vector2 rootScreen = (ptWorld - new Vector2(directionSignX * startBackPx, 0f)) - Main.screenPosition;
+            float curveTilt = MathHelper.WrapAngle(outwardNormal.ToRotation() - baseAngle) * 0.24f;
+            float angle = baseAngle + curveTilt + hAng * 0.11f;
+
+            // Низкая аддитивная альфа на каждый луч: в сумме дают гладкий сияющий свет, а на концах — воздушные иглы
+            float baseAlpha = opacity * (0.14f + 0.18f * surge);
+
+            // Мягкий золотой ореол луча
+            sb.Draw(
+                shard,
+                rootScreen,
+                null,
+                Emission(midColor, baseAlpha),
+                angle,
+                shardOrigin,
+                new Vector2(rayLen / shard.Width, (rayThick * 1.45f) / shard.Height),
+                SpriteEffects.None,
+                0f
+            );
+
+            // Тонкая светло-золотая нить только на самых протяжённых лучах
+            if (reachT > 0.42f)
+            {
+                float coreAlpha = baseAlpha * MathHelper.Lerp(0.45f, 0.95f, (reachT - 0.42f) / 0.58f);
+                sb.Draw(
+                    shard,
+                    rootScreen,
+                    null,
+                    Emission(coreColor, coreAlpha),
+                    angle,
+                    shardOrigin,
+                    new Vector2((rayLen * 0.92f) / shard.Width, Math.Max(3.5f, rayThick * 0.36f) / shard.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+            }
+        }
+    }
+    /// <summary>
+    /// Рисует гладкую линию или дугу чёрного Deathium-лазера через непрерывный TriangleStrip:
+    /// мягкий тёмно-фиолетовый/чернильный ореол + абсолютно чёрное ядро.
+    /// </summary>
+    /// <summary>
+    /// Рисует гладкую линию или дугу чёрного Deathium-лазера через непрерывный TriangleStrip.
+    /// При energyStyle = true добавляет пульсирующие волновые кромки и яркую фиолетовую сердцевину.
+    /// </summary>
+    public static void DrawDeathiumPolylineMesh(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        float coreWidthPx,
+        float auraWidthPx,
+        Color auraColor,
+        Color coreColor,
+        float opacity,
+        Matrix? transformMatrix = null,
+        float time = 0f,
+        float seed = 0f,
+        bool energyStyle = false)
+    {
+        if (Main.dedServ || worldPoints.Length < 2 || opacity <= 0.01f)
+            return;
+
+        GraphicsDevice gd = Main.graphics.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        int count = worldPoints.Length;
+        int vertCount = count * 2;
+        if (_corridorGlowVerts.Length < vertCount)
+            _corridorGlowVerts = new VertexPositionColor[vertCount * 2];
+
+        _whipFanEffect ??= new BasicEffect(gd)
+        {
+            VertexColorEnabled = true,
+            TextureEnabled = false
+        };
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        _whipFanEffect.World = Matrix.Identity;
+        _whipFanEffect.View = activeTransform;
+        _whipFanEffect.Projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
+
+        static void FillRibbon(
+            ReadOnlySpan<Vector2> pts,
+            VertexPositionColor[] verts,
+            float halfWidth,
+            Color c,
+            float waveAmp,
+            float waveFreq,
+            float wavePhase)
+        {
+            int n = pts.Length;
+            Vector2 screenOffset = Main.screenPosition;
+            float invN = n > 1 ? 1f / (n - 1) : 0f;
+
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 tangent;
+                if (i == 0)
+                    tangent = pts[1] - pts[0];
+                else if (i == n - 1)
+                    tangent = pts[n - 1] - pts[n - 2];
+                else
+                    tangent = pts[i + 1] - pts[i - 1];
+
+                tangent = tangent.SafeNormalize(Vector2.UnitX);
+                Vector2 normal = new(-tangent.Y, tangent.X);
+                Vector2 screenPt = pts[i] - screenOffset;
+
+                float w = halfWidth;
+                float shift = 0f;
+                if (waveAmp > 0.01f && n > 2)
+                {
+                    float u = i * invN;
+                    float s1 = MathF.Sin(u * waveFreq + wavePhase);
+                    float s2 = MathF.Cos(u * (waveFreq * 1.73f) - wavePhase * 1.35f);
+                    w = Math.Max(1.5f, halfWidth + (s1 * 0.65f + s2 * 0.35f) * waveAmp);
+                    shift = s2 * waveAmp * 0.42f;
+                }
+
+                Vector2 shifted = screenPt + normal * shift;
+                verts[i * 2] = new VertexPositionColor(new Vector3(shifted - normal * w, 0f), c);
+                verts[i * 2 + 1] = new VertexPositionColor(new Vector3(shifted + normal * w, 0f), c);
+            }
+        }
+
+        sb.End();
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.DepthStencilState = DepthStencilState.None;
+
+        foreach (EffectPass pass in _whipFanEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+
+            if (!energyStyle)
+            {
+                FillRibbon(worldPoints, _corridorGlowVerts, auraWidthPx * 0.5f, auraColor * (0.34f * opacity), 0f, 0f, 0f);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                FillRibbon(worldPoints, _corridorGlowVerts, MathHelper.Lerp(coreWidthPx, auraWidthPx, 0.35f) * 0.5f, auraColor * (0.68f * opacity), 0f, 0f, 0f);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                FillRibbon(worldPoints, _corridorGlowVerts, coreWidthPx * 0.5f, coreColor * opacity, 0f, 0f, 0f);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+            }
+            else
+            {
+                Color deepAura = new(68, 14, 112);
+                Color electricViolet = new(168, 56, 255);
+                Color innerFilament = new(232, 185, 255);
+
+                // 1. Широкий дымящийся внешний ореол
+                FillRibbon(worldPoints, _corridorGlowVerts, auraWidthPx * 0.72f, deepAura * (0.20f * opacity), 6.5f, 18f, -time * 11f + seed);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                // 2. Кипящая тёмно-фиолетовая плазменная оболочка
+                FillRibbon(worldPoints, _corridorGlowVerts, auraWidthPx * 0.46f, auraColor * (0.48f * opacity), 4.8f, 26f, time * 14f + seed * 1.7f);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                // 3. Плотная вибрирующая тёмная кромка
+                FillRibbon(worldPoints, _corridorGlowVerts, MathHelper.Lerp(coreWidthPx, auraWidthPx, 0.28f) * 0.5f, new Color(24, 4, 36) * (0.86f * opacity), 2.8f, 34f, -time * 17f + seed);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                // 4. Толстое абсолютно чёрное смертельное ядро Deathium
+                FillRibbon(worldPoints, _corridorGlowVerts, coreWidthPx * 0.5f, coreColor * opacity, 1.3f, 28f, time * 19f + seed);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+                // 5. Тонкая пульсирующая фиолетовая энергетическая жила строго в центре чёрного луча
+                float spinePulse = 0.65f + 0.35f * MathF.Sin(time * 22f + seed);
+                FillRibbon(worldPoints, _corridorGlowVerts, Math.Max(1.8f, coreWidthPx * 0.16f), Color.Lerp(electricViolet, innerFilament, spinePulse * 0.45f) * (0.82f * opacity), 1.4f, 40f, -time * 24f + seed);
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+            }
+        }
+
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            activeTransform
+        );
+    }
+    /// <summary>
+    /// Настоящий шейдерный лазер Deathium для светлого/белого фона:
+    /// 1) мягко растворяющееся чёрное рассеивание по краям (градиент в Transparent),
+    /// 2) два встречных слоя кипящей плазмы (ScrollRibbon.fx),
+    /// 3) угольно-чёрное ядро с бегущими световыми пульсациями внутри,
+    /// 4) периодические чёрные молнии с ветками, пробегающие вдоль луча.
+    /// </summary>
+    public static void DrawDeathiumLaserCurve(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        float coreWidthPx,
+        float auraWidthPx,
+        float time,
+        float seed,
+        float opacity = 1f,
+        Matrix? transformMatrix = null,
+        bool drawRunningLightning = true,
+        bool drawLightPulse = true)
+    {
+        if (Main.dedServ || worldPoints.Length < 2 || opacity <= 0.01f)
+            return;
+
+        GraphicsDevice gd = Main.graphics.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        int count = worldPoints.Length;
+        int vertCount = count * 2;
+        if (_corridorGlowVerts.Length < vertCount)
+            _corridorGlowVerts = new VertexPositionColor[vertCount * 2];
+        if (_ribbonVertices.Length < vertCount)
+            _ribbonVertices = new VertexPositionColorTexture[vertCount * 2];
+
+        // Считаем реальную длину кривой (нужно для равномерных пульсаций и UV)
+        float totalLength = 0f;
+        for (int i = 1; i < count; i++)
+            totalLength += Vector2.Distance(worldPoints[i - 1], worldPoints[i]);
+        if (totalLength < 2f)
+            return;
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
+
+        _whipFanEffect ??= new BasicEffect(gd)
+        {
+            VertexColorEnabled = true,
+            TextureEnabled = false
+        };
+        _whipFanEffect.World = Matrix.Identity;
+        _whipFanEffect.View = activeTransform;
+        _whipFanEffect.Projection = projection;
+
+        // Вспомогательная статическая функция: рисует плавно растворяющуюся от центра к краям (alpha -> 0) ленту
+        static void DrawFeatheredStrip(
+            GraphicsDevice device,
+            BasicEffect fx,
+            ReadOnlySpan<Vector2> pts,
+            VertexPositionColor[] verts,
+            float halfWidth,
+            Color centerColor,
+            Color edgeColor,
+            float waveAmp,
+            float waveFreq,
+            float wavePhase,
+            float pulseSpeed,
+            float pulseSeed,
+            bool modulateLightPulse)
+        {
+            int n = pts.Length;
+            int vc = n * 2;
+            Vector2 screenOff = Main.screenPosition;
+            Color pulsePeakColor = new(246, 224, 255);
+
+            // Проходим 2 стороны от центральной оси (-1 и +1), чтобы на внешней кромке альфа уходила строго в 0
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float accum = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0)
+                        accum += Vector2.Distance(pts[i - 1], pts[i]);
+
+                    Vector2 tangent = i == 0
+                        ? pts[1] - pts[0]
+                        : (i == n - 1 ? pts[n - 1] - pts[n - 2] : pts[i + 1] - pts[i - 1]);
+                    tangent = tangent.SafeNormalize(Vector2.UnitX);
+                    Vector2 normal = new(-tangent.Y, tangent.X);
+                    Vector2 centerScreen = pts[i] - screenOff;
+
+                    float w = halfWidth;
+                    float shift = 0f;
+                    if (waveAmp > 0.01f && n > 2)
+                    {
+                        float s1 = MathF.Sin(accum * waveFreq + wavePhase);
+                        float s2 = MathF.Cos(accum * (waveFreq * 1.67f) - wavePhase * 1.28f);
+                        w = Math.Max(1.5f, halfWidth + (s1 * 0.65f + s2 * 0.35f) * waveAmp);
+                        shift = s2 * waveAmp * 0.25f;
+                    }
+
+                    Color cCenter = centerColor;
+                    if (modulateLightPulse)
+                    {
+                        // Бегущая световая волна пульсации вдоль лазера
+                        float w1 = 0.5f + 0.5f * MathF.Sin(accum * 0.0085f - pulseSpeed + pulseSeed);
+                        float w2 = 0.5f + 0.5f * MathF.Sin(accum * 0.019f + pulseSpeed * 0.62f - pulseSeed * 1.4f);
+                        float surge = Math.Clamp(MathF.Pow(w1, 2.8f) * 0.80f + MathF.Pow(w2, 3.6f) * 0.45f, 0f, 1f);
+                        w *= MathHelper.Lerp(0.70f, 1.85f, surge);
+                        cCenter = Color.Lerp(centerColor, pulsePeakColor * (centerColor.A / 255f), surge * 0.85f);
+                    }
+
+                    Vector2 shiftedCenter = centerScreen + normal * shift;
+                    Vector2 outerPt = shiftedCenter + normal * (side * w);
+
+                    verts[i * 2] = new VertexPositionColor(new Vector3(shiftedCenter, 0f), cCenter);
+                    verts[i * 2 + 1] = new VertexPositionColor(new Vector3(outerPt, 0f), edgeColor);
+                }
+
+                foreach (EffectPass pass in fx.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+                    device.DrawUserPrimitives(PrimitiveType.TriangleStrip, verts, 0, vc - 2);
+                }
+            }
+        }
+
+        // Заполняем UV-вершины для шейдера ScrollRibbon.fx
+        static void FillScrollRibbonVerts(
+            ReadOnlySpan<Vector2> pts,
+            VertexPositionColorTexture[] verts,
+            float totalLen,
+            float maxWidth)
+        {
+            int n = pts.Length;
+            float halfW = maxWidth * 0.5f;
+            Vector2 screenOff = Main.screenPosition;
+            float accum = 0f;
+
+            for (int i = 0; i < n; i++)
+            {
+                if (i > 0)
+                    accum += Vector2.Distance(pts[i - 1], pts[i]);
+
+                float u = accum / totalLen;
+                Vector2 tangent = i == 0
+                    ? pts[1] - pts[0]
+                    : (i == n - 1 ? pts[n - 1] - pts[n - 2] : pts[i + 1] - pts[i - 1]);
+                tangent = tangent.SafeNormalize(Vector2.UnitX);
+                Vector2 normal = new(-tangent.Y, tangent.X);
+                Vector2 centerScreen = pts[i] - screenOff;
+
+                verts[i * 2] = new VertexPositionColorTexture(new Vector3(centerScreen - normal * halfW, 0f), Color.White, new Vector2(u, 0f));
+                verts[i * 2 + 1] = new VertexPositionColorTexture(new Vector3(centerScreen + normal * halfW, 0f), Color.White, new Vector2(u, 1f));
+            }
+        }
+
+        sb.End();
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.DepthStencilState = DepthStencilState.None;
+
+        float breath = 0.90f + 0.10f * MathF.Sin(time * 6.4f + seed);
+
+        // 1. МЯГКОЕ ЧЁРНОЕ РАССЕИВАНИЕ / РАСТВОРЕНИЕ ПО КРАЯМ (градиент в 0% альфы, ноль жёстких кромок)
+        DrawFeatheredStrip(
+            gd, _whipFanEffect, worldPoints, _corridorGlowVerts,
+            halfWidth: auraWidthPx * 1.15f * breath,
+            centerColor: new Color(16, 3, 28) * (0.36f * opacity),
+            edgeColor: Color.Transparent,
+            waveAmp: 8.5f, waveFreq: 0.011f, wavePhase: -time * 5.5f + seed,
+            pulseSpeed: 0f, pulseSeed: 0f, modulateLightPulse: false
+        );
+
+        DrawFeatheredStrip(
+            gd, _whipFanEffect, worldPoints, _corridorGlowVerts,
+            halfWidth: auraWidthPx * 0.66f * breath,
+            centerColor: Color.Black * (0.76f * opacity),
+            edgeColor: Color.Transparent,
+            waveAmp: 5.2f, waveFreq: 0.018f, wavePhase: time * 8.2f + seed * 1.7f,
+            pulseSpeed: 0f, pulseSeed: 0f, modulateLightPulse: false
+        );
+
+        // 2. НАСТОЯЩИЙ ШЕЙДЕРНЫЙ ПОТОК ПЛАЗМЫ (ScrollRibbon.fx — два встречных слоя с шумом Перлина)
+        Effect? ribbonFx = ScrollRibbonShader;
+        if (ribbonFx != null)
+        {
+            Texture2D perlinTex = Main.Assets.Request<Texture2D>("Images/Misc/Perlin", ReLogic.Content.AssetRequestMode.ImmediateLoad).Value;
+            Matrix wvp = activeTransform * projection;
+            float speedNorm = Math.Clamp(640f / Math.Max(220f, totalLength), 0.35f, 2.2f);
+
+            ribbonFx.Parameters["uTransformMatrix"]?.SetValue(wvp);
+            ribbonFx.Parameters["uTime"]?.SetValue(time);
+            gd.Textures[0] = perlinTex;
+            gd.SamplerStates[0] = SamplerState.LinearWrap;
+
+            // 2а. Широкая рваная растворяющаяся чёрно-фиолетовая оболочка
+            FillScrollRibbonVerts(worldPoints, _ribbonVertices, totalLength, coreWidthPx * 2.55f * breath);
+            ribbonFx.Parameters["uScrollSpeed"]?.SetValue(2.6f * speedNorm);
+            ribbonFx.Parameters["uTurbulence"]?.SetValue(1.20f);
+            ribbonFx.Parameters["uOpacity"]?.SetValue(0.92f * opacity);
+            ribbonFx.Parameters["uDarkColor"]?.SetValue(Color.Black.ToVector3());
+            ribbonFx.Parameters["uPrimaryColor"]?.SetValue(new Color(22, 4, 38).ToVector3());
+            ribbonFx.Parameters["uCoreColor"]?.SetValue(new Color(88, 18, 148).ToVector3());
+
+            ribbonFx.CurrentTechnique.Passes[0].Apply();
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _ribbonVertices, 0, vertCount - 2);
+
+            // 2б. Быстрое встречное энергетическое тело лазера
+            FillScrollRibbonVerts(worldPoints, _ribbonVertices, totalLength, coreWidthPx * 1.48f);
+            ribbonFx.Parameters["uScrollSpeed"]?.SetValue(-5.4f * speedNorm);
+            ribbonFx.Parameters["uTurbulence"]?.SetValue(0.95f);
+            ribbonFx.Parameters["uOpacity"]?.SetValue(0.96f * opacity);
+            ribbonFx.Parameters["uDarkColor"]?.SetValue(Color.Black.ToVector3());
+            ribbonFx.Parameters["uPrimaryColor"]?.SetValue(new Color(14, 2, 24).ToVector3());
+            ribbonFx.Parameters["uCoreColor"]?.SetValue(new Color(162, 52, 255).ToVector3());
+
+            ribbonFx.CurrentTechnique.Passes[0].Apply();
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _ribbonVertices, 0, vertCount - 2);
+
+            gd.Textures[0] = null;
+        }
+
+        // 3. ПЛОТНОЕ УГОЛЬНО-ЧЁРНОЕ СМЕРТЕЛЬНОЕ ЯДРО + БЕГУЩАЯ ПУЛЬСАЦИЯ СВЕТА ВНУТРИ
+        DrawFeatheredStrip(
+            gd, _whipFanEffect, worldPoints, _corridorGlowVerts,
+            halfWidth: coreWidthPx * 0.46f,
+            centerColor: Color.Black * opacity,
+            edgeColor: Color.Black * (0.65f * opacity),
+            waveAmp: 1.8f, waveFreq: 0.025f, wavePhase: -time * 13f + seed,
+            pulseSpeed: 0f, pulseSeed: 0f, modulateLightPulse: false
+        );
+
+        if (drawLightPulse)
+        {
+            float pulseAlpha = (0.72f + 0.28f * MathF.Sin(time * 8.5f + seed * 1.9f)) * opacity;
+            DrawFeatheredStrip(
+                gd, _whipFanEffect, worldPoints, _corridorGlowVerts,
+                halfWidth: Math.Max(2.8f, coreWidthPx * 0.22f),
+                centerColor: new Color(168, 58, 255) * pulseAlpha,
+                edgeColor: Color.Transparent,
+                waveAmp: 1.2f, waveFreq: 0.032f, wavePhase: time * 16f + seed,
+                pulseSpeed: time * 8.5f, pulseSeed: seed * 2.3f, modulateLightPulse: true
+            );
+        }
+
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            activeTransform
+        );
+
+        // 4. ПЕРИОДИЧЕСКИЕ БЕГУЩИЕ ЧЁРНЫЕ МОЛНИИ ВДОЛЬ ЛАЗЕРА (с ветками, чёткие на белом фоне!)
+        if (drawRunningLightning)
+        {
+            DrawPeriodicBlackLightningAlongCurve(sb, worldPoints, totalLength, coreWidthPx, time, seed, opacity);
+        }
+    }
+
+    /// <summary>
+    /// Рисует периодически вспыхивающие и пробегающие вдоль кривой чёрные молнии с ветками
+    /// (через Surface/AlphaBlend, чтобы идеально читались на белом фоне).
+    /// </summary>
+    private static void DrawPeriodicBlackLightningAlongCurve(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        float totalLength,
+        float coreWidthPx,
+        float time,
+        float seed,
+        float opacity)
+    {
+        if (worldPoints.Length < 2 || totalLength < 40f || opacity <= 0.02f)
+            return;
+
+        static void SampleCurveAtDist(
+            ReadOnlySpan<Vector2> pts,
+            float targetDist,
+            out Vector2 worldPos,
+            out Vector2 normal)
+        {
+            float accum = 0f;
+            int n = pts.Length;
+            for (int i = 1; i < n; i++)
+            {
+                Vector2 a = pts[i - 1];
+                Vector2 b = pts[i];
+                float segLen = Vector2.Distance(a, b);
+                if (accum + segLen >= targetDist || i == n - 1)
+                {
+                    float t = segLen > 0.001f ? Math.Clamp((targetDist - accum) / segLen, 0f, 1f) : 0f;
+                    worldPos = Vector2.Lerp(a, b, t);
+                    Vector2 dir = (b - a).SafeNormalize(Vector2.UnitX);
+                    normal = new Vector2(-dir.Y, dir.X);
+                    return;
+                }
+                accum += segLen;
+            }
+
+            worldPos = pts[^1];
+            normal = Vector2.UnitY;
+        }
+
+        Texture2D diamond = SoftSharpDiamond;
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 diamondOrigin = diamond.Size() * 0.5f;
+        Color violetGlow = new(118, 28, 205);
+        Color whiteVioletCore = new(235, 185, 255);
+
+        int runnerCount = Math.Clamp((int)(totalLength / 880f) + 1, 1, 5);
+        float snapTick = MathF.Floor(time * 22f);
+
+        for (int r = 0; r < runnerCount; r++)
+        {
+            float period = 1.85f + (r % 3) * 0.55f;
+            float offset = Hash01(seed * 7.31f + r * 23.17f);
+            float phase = ((time / period) + offset) % 1f;
+
+            // Периодическое окно активности (~44% времени): разряд пробегает по дуге и гаснет
+            if (phase >= 0.44f)
+                continue;
+
+            float runT = phase / 0.44f;
+            float env = MathF.Sin(runT * MathHelper.Pi);
+            float boltAlpha = env * opacity;
+            if (boltAlpha <= 0.04f)
+                continue;
+
+            float boltLen = Math.Min(totalLength * 0.68f, MathHelper.Lerp(210f, 420f, Hash01(seed + r * 11.3f)));
+            bool forward = (r % 2 == 0);
+            float travelSpan = Math.Max(1f, totalLength - boltLen);
+            float startDist = forward ? travelSpan * runT : travelSpan * (1f - runT);
+
+            const int segs = 10;
+            Span<Vector2> boltPts = stackalloc Vector2[segs + 1];
+            float boltSeed = snapTick * 4.13f + seed * 9.7f + r * 31.3f;
+            float maxDisp = coreWidthPx * 1.15f + 10f;
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float u = i / (float)segs;
+                SampleCurveAtDist(worldPoints, startDist + boltLen * u, out Vector2 ptWorld, out Vector2 norm);
+                float jitter = (Hash01(boltSeed + i * 5.71f) - 0.5f) * 2f * maxDisp * MathF.Sin(u * MathHelper.Pi);
+                boltPts[i] = (ptWorld + norm * jitter) - Main.screenPosition;
+            }
+
+            // Тело бегущей чёрной молнии
+            for (int i = 0; i < segs; i++)
+            {
+                Vector2 a = boltPts[i];
+                Vector2 b = boltPts[i + 1];
+                Vector2 diff = b - a;
+                float len = diff.Length();
+                if (len < 1f)
+                    continue;
+
+                float rot = diff.ToRotation();
+                Vector2 mid = (a + b) * 0.5f;
+                float taper = 0.55f + 0.45f * MathF.Sin(((i + 0.5f) / segs) * MathHelper.Pi);
+                float thick = Math.Max(2.6f, coreWidthPx * 0.24f) * taper;
+                float drawLen = len * 1.25f;
+
+                // Фиолетово-чернильный ореол -> абсолютно чёрная молния -> тонкий электрический отблеск
+                sb.Draw(diamond, mid, null, Surface(violetGlow, 0.52f * boltAlpha),
+                    rot, diamondOrigin, new Vector2(drawLen / diamond.Width, (thick * 2.5f) / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, mid, null, Surface(Color.Black, 0.98f * boltAlpha),
+                    rot, diamondOrigin, new Vector2(drawLen / diamond.Width, thick / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, mid, null, Surface(whiteVioletCore, 0.62f * boltAlpha),
+                    rot, diamondOrigin, new Vector2((len * 1.1f) / diamond.Width, Math.Max(1.2f, thick * 0.26f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+
+            // 2 коротких чёрных отростка-ветки, срывающихся с молнии в стороны
+            for (int bIdx = 0; bIdx < 2; bIdx++)
+            {
+                int node = bIdx == 0 ? 3 : 7;
+                Vector2 root = boltPts[node];
+                Vector2 dir = (boltPts[node + 1] - boltPts[node - 1]).SafeNormalize(Vector2.UnitX);
+                float side = bIdx == 0 ? 1f : -1f;
+                float bAng = dir.ToRotation() + side * (0.48f + Hash01(boltSeed + bIdx * 17f) * 0.42f);
+                float bLen = 22f + Hash01(boltSeed + bIdx * 29f) * 28f;
+                Vector2 bMid = root + bAng.ToRotationVector2() * (bLen * 0.5f);
+
+                sb.Draw(diamond, bMid, null, Surface(violetGlow, 0.44f * boltAlpha),
+                    bAng, diamondOrigin, new Vector2((bLen * 1.15f) / diamond.Width, 6.2f / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, bMid, null, Surface(Color.Black, 0.94f * boltAlpha),
+                    bAng, diamondOrigin, new Vector2(bLen / diamond.Width, 2.8f / diamond.Height), SpriteEffects.None, 0f);
+            }
+
+            // Световая вспышка на бегущей «голове» разряда
+            Vector2 headPos = forward ? boltPts[segs] : boltPts[0];
+            sb.Draw(bloom, headPos, null, Surface(violetGlow, 0.58f * boltAlpha),
+                0f, bloom.Size() * 0.5f, (coreWidthPx * 2.4f) / bloom.Width, SpriteEffects.None, 0f);
+        }
     }
 }

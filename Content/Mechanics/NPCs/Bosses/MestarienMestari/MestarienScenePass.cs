@@ -8,6 +8,7 @@ using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using Terraria.Graphics;
+using ReLogic.Graphics;
 
 namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
 
@@ -84,6 +85,10 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
     public static bool IsPlayerGreenStarFormActive =>
         TryGetActiveBoss(out MestarienMestari? boss)
         && boss.IsDesperateGreenStarPlayer;
+
+    public static bool IsSaltIntroFrozen =>
+        TryGetActiveBoss(out MestarienMestari? boss)
+        && boss.IsSaltIntroFrozen;
 
     public static bool IsDrawingColored
     {
@@ -227,6 +232,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
+       
         if (TryGetActiveBoss(out MestarienMestari? boss) && boss.IsDesperatePureBlackBackdrop)
         {
             Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
@@ -273,6 +279,26 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
         if (_whiteBackdropFade > 0.01f)
             EffectDrawing.DrawConclaveWhiteBackdrop(sb, _whiteBackdropFade);
+    }
+
+    public override void PostDrawTiles()
+    {
+        if (TryGetActiveBoss(out MestarienMestari? boss) && boss.IsDesperateWhiteout)
+        {
+            SpriteBatch sb = Main.spriteBatch;
+            Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            sb.Begin(
+                SpriteSortMode.Deferred,
+                BlendState.AlphaBlend,
+                SamplerState.PointClamp,
+                DepthStencilState.None,
+                RasterizerState.CullNone,
+                null,
+                Matrix.Identity
+            );
+            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), Color.White);
+            sb.End();
+        }
     }
 
     private static void DrawPlayerHitboxStar(SpriteBatch sb, bool onWhiteBackdrop = false)
@@ -475,17 +501,73 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         if (hasCorridor || desperateColored || greenStarForm)
             DrawPlayerHitboxStar(sb, starsInverted || desperateWhiteout);
 
+        
+        if (boss is not null && boss.TryGetSubliminalFlashText(out string flashText))
+        {
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Matrix.Identity);
+
+            Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), Color.Black);
+
+            ReLogic.Graphics.DynamicSpriteFont font = Terraria.GameContent.FontAssets.DeathText.Value;
+            Vector2 size = font.MeasureString(flashText);
+            float scale = Math.Clamp(Main.screenWidth / 960f, 1.35f, 2.4f);
+            Vector2 center = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+
+            sb.DrawString(font, flashText, center, Color.White, 0f, size * 0.5f, scale, SpriteEffects.None, 0f);
+
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
+        if (boss is not null && boss.TryGetSaltIntroScreenOverlay(out Color introOverlayColor))
+        {
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
+
+            Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), introOverlayColor);
+
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
         sb.End();
     }
     public sealed class DesperateStarFormPlayer : ModPlayer
-{
-    public override void HideDrawLayers(Terraria.DataStructures.PlayerDrawSet drawInfo)
     {
-        if (MestarienScenePass.IsPlayerGreenStarFormActive)
+        public override void SetControls()
         {
-            foreach (PlayerDrawLayer layer in PlayerDrawLayerLoader.Layers)
-                layer.Hide();
+            if (MestarienScenePass.IsSaltIntroFrozen)
+            {
+                Player.controlLeft = false;
+                Player.controlRight = false;
+                Player.controlUp = false;
+                Player.controlDown = false;
+                Player.controlJump = false;
+                Player.controlHook = false;
+                Player.controlUseItem = false;
+                Player.controlUseTile = false;
+                Player.controlMount = false;
+                Player.dashDelay = 10;
+            }
+        }
+
+        public override void PreUpdateMovement()
+        {
+            if (MestarienScenePass.IsSaltIntroFrozen)
+            {
+                Player.velocity = Vector2.Zero;
+                Player.gravity = 0f;
+            }
+        }
+
+        public override void HideDrawLayers(Terraria.DataStructures.PlayerDrawSet drawInfo)
+        {
+            if (MestarienScenePass.IsPlayerGreenStarFormActive)
+            {
+                foreach (PlayerDrawLayer layer in PlayerDrawLayerLoader.Layers)
+                    layer.Hide();
+            }
         }
     }
-}
 }
