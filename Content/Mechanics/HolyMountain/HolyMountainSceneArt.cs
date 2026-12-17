@@ -14,9 +14,14 @@ public sealed class HolyMountainSceneArt : ModSystem
 {
     private const int PixelScale = 1;
     private const int LightFloor = 164;
+    private const int CanopyGapMin = 5;
+    private const int CanopyGapVariation = 8;
+    private const int SacredAxisClearance = 13;
+    private const int MinimumCanopyAir = 4;
+    private const int FloorGrowthGap = 9;
     internal static bool Enabled = true;
 
-    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root }
+    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen }
     private readonly record struct Placement(Kind Kind, Rectangle Bounds, bool Flip, Color Tint);
     private static readonly Dictionary<Kind, Texture2D> Textures = new();
     private static readonly Dictionary<Point, List<Placement>> Cells = new();
@@ -33,6 +38,12 @@ public sealed class HolyMountainSceneArt : ModSystem
     private static readonly Color Brass = new(112, 98, 67);
     private static readonly Color Gold = new(153, 133, 88);
     private static readonly Color Cloth = new(77, 59, 52);
+    private static readonly Color Humus = new(47, 49, 38);
+    private static readonly Color MossDark = new(61, 69, 43);
+    private static readonly Color MossMid = new(83, 91, 53);
+    private static readonly Color MossTip = new(115, 117, 72);
+    private static readonly Color DryRoot = new(93, 80, 58);
+    private static readonly Color LichenTint = new(219, 221, 193);
 
     // Native one-world-pixel art. Positions are independent of the tile grid.
     // Later entries are nearer; pieces may overlap without replacing each other.
@@ -44,6 +55,18 @@ public sealed class HolyMountainSceneArt : ModSystem
         int f = HolyMountainLayout.FloorY;
         int a = HolyMountainLayout.AzothAnchor.X;
         int s = HolyMountainLayout.SanctuaryDaisCenter.X;
+
+        // Build the backmost vegetation first. The real cave ceiling, not an
+        // assumed rectangular room, determines every hanging attachment.
+        IndexCanopy(48, 178, 54, f - 4, s, 17);
+        IndexCanopy(178, 242, 76, f - 4, -1000, 29);
+        IndexCanopy(242, 408, 54, f - 4, a, 43);
+        IndexCanopy(65, 154, 201, 232, -1000, 59);
+        IndexCanopy(179, 242, f + 4, 230, -1000, 73);
+        IndexFloorGrowth(65, 178, f, s, 91);
+        IndexFloorGrowth(178, 242, f, -1000, 103);
+        IndexFloorGrowth(242, 408, f, a, 117);
+        IndexFloorGrowth(68, 152, 236, -1000, 131);
 
         // Sanctuary: an asymmetric archaeological ruin, not a display of furniture.
         Add(Kind.Root, 71, f - 12, 0, 0, false, Dark);
@@ -92,6 +115,99 @@ public sealed class HolyMountainSceneArt : ModSystem
         Add(Kind.Bones, 88, 232, 0, 0, false, Dark);
         Add(Kind.Books, 110, 232, 0, 0, false, Warm);
         Add(Kind.VesselRack, 137, 232, 0, 0, false, Warm);
+
+        // Selected stones and remnants of old temple ornament interrupt the
+        // long empty stretches. These stay behind characters and the altar.
+        Add(Kind.MossStone, 77, f, 2, 0, false, Warm);
+        Add(Kind.MossStone, s + 30, f, -3, 0, true, Dark);
+        Add(Kind.MossStone, 162, f, 2, 0, false, Dark);
+        Add(Kind.MossStone, 185, f, -3, 0, true, Dark);
+        Add(Kind.MossStone, a - 67, f, 2, 0, false, Cold);
+        Add(Kind.MossStone, a + 64, f, -5, 0, true, Cold);
+        Add(Kind.MossStone, 119, 236, 0, 0, true, Dark);
+        Add(Kind.BrokenCornice, s - 42, f - 34, 0, 0, false, Dark);
+        Add(Kind.BrokenCornice, s + 41, f - 37, 0, 0, true, Dark);
+        Add(Kind.BrokenCornice, a - 52, f - 54, 0, 0, false, Cold);
+        Add(Kind.BrokenCornice, a + 52, f - 54, 0, 0, true, Cold);
+    }
+
+    private static uint SiteHash(int x, int salt)
+    {
+        unchecked
+        {
+            uint h=(uint)(x+1)*374761393u ^ (uint)salt*668265263u;
+            h=(h^(h>>13))*1274126177u;
+            return h^(h>>16);
+        }
+    }
+
+    private static bool Solid(int x, int y)
+    {
+        Tile t = Main.tile[x,y];
+        return t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
+    }
+
+    private static bool OpenWall(int x, int y) =>
+        !Main.tile[x,y].HasTile && Main.tile[x,y].WallType != 0;
+
+    private static void IndexCanopy(int left, int right, int top, int bottom, int axis, int salt)
+    {
+        for(int x=left+2;x<right-2;)
+        {
+            uint h=SiteHash(x,salt);
+            if(Math.Abs(x-axis)>SacredAxisClearance)
+            {
+                for(int y=top+1;y<bottom-MinimumCanopyAir;y++)
+                {
+                    if(!Solid(x,y-1) || !OpenWall(x,y))
+                        continue;
+                    int air=0;
+                    while(y+air<bottom && OpenWall(x,y+air)) air++;
+                    if(air<MinimumCanopyAir)
+                        continue;
+
+                    Kind kind=h%3==0?Kind.RootFan:Kind.VineCurtain;
+                    int height=Size(kind).H;
+                    // Use a short moss fringe in tight spaces. A long strand
+                    // must fit the free vertical space, not pass through floors.
+                    if(height>air*16) kind=Kind.MossFringe;
+                    height=Size(kind).H;
+                    if(height<=air*16)
+                        AddAt(kind,x*16+8,y*16-3,(h&4)!=0,LichenTint);
+                    AddAt(Kind.MossFringe,x*16+8+(int)(h%15)-7,y*16-2,(h&8)!=0,Dark);
+                    if(h%4==0 && air>=8)
+                        AddAt(Kind.Lichen,x*16+8,y*16+46,(h&16)!=0,Dark);
+                    break;
+                }
+            }
+            x+=CanopyGapMin+(int)(h%CanopyGapVariation);
+        }
+    }
+
+    private static void IndexFloorGrowth(int left, int right, int floor, int axis, int salt)
+    {
+        for(int x=left+2;x<right-2;x+=FloorGrowthGap+(int)(SiteHash(x,salt)%6))
+        {
+            if(Math.Abs(x-axis)<18) continue;
+            uint h=SiteHash(x,salt+5);
+            // Only settle on a genuine ledge; never decorate the open shaft
+            // as if it were a floor. Allow the pre-existing rubble steps.
+            for(int y=floor-3;y<=floor;y++)
+            {
+                if(!Solid(x,y) || !OpenWall(x,y-1)) continue;
+                Kind kind=h%3==0?Kind.MossStone:Kind.Fern;
+                Add(kind,x,y,(int)(h%9)-4,0,(h&4)!=0,LichenTint);
+                if(h%2==0)
+                    Add(Kind.MossFringe,x+1,y,0,0,(h&8)!=0,Dark);
+                break;
+            }
+        }
+    }
+
+    private static void AddAt(Kind kind,int centerX,int topY,bool flip,Color tint)
+    {
+        var (w,h)=Size(kind);
+        AddBounds(kind,new Rectangle(centerX-w/2,topY,w,h),flip,tint);
     }
 
     private static (int W, int H) Size(Kind kind) => kind switch
@@ -108,6 +224,13 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.FallenStatue => (126, 62),
         Kind.Bones => (64, 19),
         Kind.Root => (46, 94),
+        Kind.VineCurtain => (104, 254),
+        Kind.RootFan => (138, 174),
+        Kind.MossFringe => (94, 34),
+        Kind.MossStone => (112, 48),
+        Kind.Fern => (64, 33),
+        Kind.BrokenCornice => (132, 52),
+        Kind.Lichen => (74, 72),
         _ => (90, 25)
     };
 
@@ -116,6 +239,11 @@ public sealed class HolyMountainSceneArt : ModSystem
         var (w, h) = Size(kind);
         var bounds = new Rectangle(tileX * 16 + 8 + dx - w * PixelScale / 2, bottomTile * 16 + dy - h * PixelScale,
             w * PixelScale, h * PixelScale);
+        AddBounds(kind,bounds,flip,tint);
+    }
+
+    private static void AddBounds(Kind kind,Rectangle bounds,bool flip,Color tint)
+    {
         // Cell slicing preserves exact native pixels even on odd offsets.
         var prop = new Placement(kind, bounds, flip, tint);
         for (int y = bounds.Top / 16; y <= (bounds.Bottom - 1) / 16; y++)
@@ -310,18 +438,155 @@ public sealed class HolyMountainSceneArt : ModSystem
                     }
                 }
                 break;
+            case Kind.VineCurtain:
+                // Dark tendrils in irregular bunches. Sparse leaves and torn
+                // tips break up the silhouettes without a bright jungle look.
+                for(int b=0;b<13;b++)
+                {
+                    int x=9+b*7+(int)(SiteHash(b,11)%5);
+                    int len=54+(int)(SiteHash(b,13)%195);
+                    int prev=x;
+                    for(int y=0;y<len;y++)
+                    {
+                        int xx=x+(int)(MathF.Sin(y*0.045f+b*1.71f)*(4+b%5))+(y*(b%3-1))/45;
+                        int width=y<25?3:y<len*0.65f?2:1;
+                        c.Line(prev,Math.Max(0,y-1),xx,y,Humus,width+1);
+                        c.Line(prev,Math.Max(0,y-1),xx,y,y%11<2?MossMid:DryRoot,width);
+                        if(y>8 && y%17==b%17)
+                        {
+                            int side=((y/17+b)%2==0)?1:-1;
+                            Leaf(c,xx,y,side,4+(int)(SiteHash(y,b+4)%5));
+                        }
+                        if(y>22 && y%49==b)
+                            c.Line(xx,y,xx+(b%2==0?8:-8),y+13,MossDark,1);
+                        prev=xx;
+                    }
+                }
+                Moss(c,5,2,94,23,19);
+                break;
+            case Kind.RootFan:
+                for(int b=0;b<10;b++)
+                {
+                    int x=42+b*6,prev=x;
+                    int len=48+(int)(SiteHash(b,31)%120);
+                    for(int y=0;y<len;y++)
+                    {
+                        float t=y/(float)len;
+                        int xx=x+(int)((b-4.5f)*8*t)+(int)(MathF.Sin(y*0.067f+b)*4);
+                        int thick=Math.Max(1,(int)((1-t)*(6-b%3)));
+                        c.Line(prev,Math.Max(0,y-1),xx,y,Humus,thick+2);
+                        c.Line(prev,Math.Max(0,y-1),xx,y,DryRoot,thick);
+                        if(thick>2) c.Line(prev+1,Math.Max(0,y-1),xx+1,y,MossDark,1);
+                        if(y%22==b+6) c.Line(xx,y,xx+(b<5?-11:11),y+15,MossDark,1);
+                        if(y%31==b+8) Leaf(c,xx,y,b<5?-1:1,5);
+                        prev=xx;
+                    }
+                }
+                Moss(c,14,0,110,26,37);
+                break;
+            case Kind.MossFringe:
+                Moss(c,2,1,90,22,41);
+                for(int b=0;b<13;b++)
+                {
+                    int x=4+b*7;
+                    int len=5+(int)(SiteHash(b,43)%23);
+                    c.Line(x,6,x+(b%3-1)*3,6+len,MossDark,2);
+                    if(b%3==0) Leaf(c,x,9,b%2==0?1:-1,4);
+                }
+                break;
+            case Kind.MossStone:
+                Rock(c,3,24,44,24); Rock(c,32,9,48,39); Rock(c,74,29,34,19);
+                c.Poly(Shade,34,32,38,15,52,9,71,15,77,29,71,37);
+                c.Poly(Stone,38,30,42,17,54,12,69,17,74,28,68,34);
+                c.Line(43,19,54,15,Edge,1); c.Line(54,15,68,20,Edge,1);
+                c.Line(62,15,56,24,Shade,1); c.Line(56,24,63,34,Shade,1);
+                Moss(c,7,22,34,13,51); Moss(c,39,9,36,16,53); Moss(c,77,28,29,11,59);
+                break;
+            case Kind.Fern:
+                for(int b=0;b<9;b++)
+                {
+                    int side=b<4?-1:1;
+                    int len=10+(int)(SiteHash(b,61)%18);
+                    int xx=32+side*(7+b%4*5);
+                    c.Line(32,32,xx,32-len,MossDark,1);
+                    for(int y=5;y<len;y+=4)
+                    {
+                        int px=32+(xx-32)*y/len;
+                        Leaf(c,px,32-y,side,3+b%3);
+                    }
+                }
+                Moss(c,14,25,36,8,67);
+                break;
+            case Kind.BrokenCornice:
+                c.Poly(Shade,2,3,125,3,129,16,119,18,121,31,100,32,93,43,76,39,60,50,48,36,24,39,20,24,3,22);
+                c.Poly(Stone,4,5,123,5,125,14,116,16,118,29,98,29,92,39,75,36,60,45,49,33,26,36,23,22,5,20);
+                c.Box(5,7,118,2,Edge); c.Box(8,13,112,2,Shade);
+                for(int x=12;x<118;x+=13)
+                {
+                    c.Line(x,17,x+5,23,Edge,1);
+                    c.Line(x+5,23,x,29,Shade,1);
+                }
+                c.Line(47,6,51,19,Shade,1); c.Line(51,19,45,30,Shade,1);
+                c.Line(92,5,87,18,Shade,1); c.Line(87,18,94,29,Shade,1);
+                Moss(c,4,1,47,12,71); Moss(c,78,1,48,10,73);
+                break;
+            case Kind.Lichen:
+                for(int b=0;b<8;b++)
+                {
+                    int x=7+(int)(SiteHash(b,79)%52);
+                    int y=4+(int)(SiteHash(b,83)%56);
+                    Moss(c,x,y,10+(b%3)*5,8+b%5,89+b);
+                }
+                break;
             case Kind.Rubble:
                 Rock(c, 1, 16, 24, 9); Rock(c, 19, 7, 29, 18);
                 Rock(c, 40, 13, 24, 12); Rock(c, 61, 3, 25, 22);
                 Rock(c, 10, 20, 12, 5); Rock(c, 50, 20, 14, 5);
                 break;
         }
-        // Sparse etched pixels on opaque stone only, independent of world RNG.
+        if(kind==Kind.BrokenColumn)
+        {
+            Moss(c,15,20,32,17,97); Moss(c,8,139,43,13,101);
+            c.Line(20,96,29,105,Shade,1); c.Line(29,105,25,120,Shade,1);
+        }
+        else if(kind==Kind.Slab)
+        {
+            Moss(c,12,69,44,13,107);
+            for(int y=30;y<61;y+=6)
+                c.Line(27,y,33+(y%3)*3,y+1,Edge,1);
+        }
+        else if(kind==Kind.FallenStatue)
+            Moss(c,28,46,33,12,109);
+        // Surface weathering is deterministic and independent of world RNG.
         c.Weather((int)kind);
         texture = new Texture2D(Main.instance.GraphicsDevice, w, h);
         texture.SetData(c.Pixels);
         Textures.Add(kind, texture);
         return texture;
+    }
+
+    private static void Leaf(Canvas c,int x,int y,int side,int size)
+    {
+        c.Line(x,y,x+side*size,y+size/2,MossDark,1);
+        c.Poly(MossDark,x+side,y,x+side*(size-1),y-2,x+side*size,y+1,x+side*(size-2),y+4);
+        c.Line(x+side*2,y,x+side*(size-1),y+1,MossMid,1);
+        if(size>5) c.Box(x+side*(size-2),y,1,1,MossTip);
+    }
+
+    // Clustered organic silhouette with bare gaps and dry tips, not uniform noise.
+    private static void Moss(Canvas c,int x,int y,int w,int h,int seed)
+    {
+        for(int j=0;j<h;j++) for(int i=0;i<w;i++)
+        {
+            uint grain=SiteHash(i+j*137,seed);
+            uint patch=SiteHash(i/4+(j/3)*31,seed+7);
+            float nx=(i-(w-1)*0.5f)/Math.Max(1f,w*0.5f);
+            float ny=(j-(h-1)*0.5f)/Math.Max(1f,h*0.5f);
+            float limit=1.0f-(float)(patch%45)/100f;
+            if(nx*nx+ny*ny>limit || grain%17==0) continue;
+            Color color=patch%5==0?Humus:grain%11==0?MossTip:grain%3==0?MossMid:MossDark;
+            c.Box(x+i,y+j,1,1,color);
+        }
     }
 
     private static void SmallVessel(Canvas c, int x, int y, int w, int h)
@@ -349,6 +614,12 @@ public sealed class HolyMountainSceneArt : ModSystem
         c.Line(x+4,y+h/3+1,x+w/3,y+2,Edge,1);
         c.Line(x+w/3,y+2,x+w-6,y+4,Edge,1);
         c.Line(x+w/2,y+3,x+w/2+3,y+h-2,Shade,1);
+    }
+
+    public override void OnWorldUnload()
+    {
+        Cells.Clear();
+        _indexed=false;
     }
 
     public override void Unload()
