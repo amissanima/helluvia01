@@ -55,6 +55,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
 
         AddLight(HolyMountainLayout.SanctuaryDaisCenter.X, floor - 9, Warm, 1.05f);
         HolyMountainSanctuaryArt.AddLighting();
+        HolyMountainRitualArt.AddLighting();
         // Dim reflected illumination for reading the silhouette of the
         // extinguished archive fixtures. No candle flames are spawned.
         int gallery = HolyMountainLayout.GalleryY;
@@ -122,6 +123,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         }
 
         HolyMountainSanctuaryArt.Draw(batch, time);
+        HolyMountainRitualArt.Draw(batch, time);
         if (AirEffectsEnabled)
         {
             DrawAir(batch, HolyMountainLayout.Sanctuary, Gold, time, 13);
