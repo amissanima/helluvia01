@@ -147,7 +147,7 @@ internal static class HolyMountainWorldBuilder
         for (int y = 50; y <= SecretBottom + 1; y++)
         {
             WorldGen.TileFrame(x, y);
-            WorldGen.WallFrame(x, y);
+            WorldGen.SquareWallFrame(x, y, true);
         }
 
         Main.spawnTileX = HolyMountainLayout.Spawn.X;

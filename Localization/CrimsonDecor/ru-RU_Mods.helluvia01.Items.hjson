@@ -97,3 +97,8 @@ CrimsonDecorSealItem: {
 	// DisplayName: Crimson Occult Seal
 	// Tooltip: Place on a background wall. Decorative; no collision.
 }
+
+VectorOfPerdition: {
+	// DisplayName: Vector Of Perdition
+	// Tooltip: ""
+}

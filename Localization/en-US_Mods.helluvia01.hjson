@@ -359,6 +359,7 @@ Keybinds: {
 	"Deadeye Gun Spin (Taunt).DisplayName": Deadeye  Gun  Spin ( Taunt)
 	VeilJudasTwin.DisplayName: Veil Judas Twin
 	DetonateOccultRings.DisplayName: Detonate Occult Rings
+	"Vector of Perdition Dash.DisplayName": Vector of  Perdition  Dash
 }
 
 Projectiles: {
@@ -526,6 +527,11 @@ Buffs: {
 	GrandMasterPolymorphDebuff: {
 		DisplayName: Grand Master Polymorph Debuff
 		Description: Mods.helluvia01.Buffs.GrandMasterPolymorphDebuff.Description
+	}
+
+	ShatteredShellDebuff: {
+		DisplayName: Shattered Shell Debuff
+		Description: Mods.helluvia01.Buffs.ShatteredShellDebuff.Description
 	}
 }
 
