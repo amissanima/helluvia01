@@ -729,10 +729,10 @@ public sealed class HolyMountainSceneArt : ModSystem
                     {
                         float t=y/(float)len;
                         int xx=x+(int)((b-2.5f)*13*t)+(int)(MathF.Sin(y*.027f+b)*9);
-                        int w=Math.Max(2,(int)((1-t)*(16-b%3*3)));
-                        c.Line(px,Math.Max(0,y-2),xx,y,BarkDark,w+2);
-                        c.Line(px+1,Math.Max(0,y-2),xx+1,y,Bark,w);
-                        if(w>=5) c.Line(px+2,Math.Max(0,y-2),xx+2,y,BarkEdge,2);
+                        int rootThickness=Math.Max(2,(int)((1-t)*(16-b%3*3)));
+                        c.Line(px,Math.Max(0,y-2),xx,y,BarkDark,rootThickness+2);
+                        c.Line(px+1,Math.Max(0,y-2),xx+1,y,Bark,rootThickness);
+                        if(rootThickness>=5) c.Line(px+2,Math.Max(0,y-2),xx+2,y,BarkEdge,2);
                         if(y%36==b*2 && y>30)
                         {
                             int dir=b<3?-1:1;
@@ -756,9 +756,9 @@ public sealed class HolyMountainSceneArt : ModSystem
                     {
                         float t=q/(float)length;
                         int xx=x+q, yy=82-(int)(MathF.Sin(t*MathHelper.Pi)*(35+b*9));
-                        int w=Math.Max(3,12-b*2-(int)(t*5));
-                        c.Line(px,py,xx,yy,BarkDark,w+3);
-                        c.Line(px+1,py+1,xx+1,yy+1,Bark,w);
+                        int rootThickness=Math.Max(3,12-b*2-(int)(t*5));
+                        c.Line(px,py,xx,yy,BarkDark,rootThickness+3);
+                        c.Line(px+1,py+1,xx+1,yy+1,Bark,rootThickness);
                         c.Line(px+2,py,xx+2,yy,BarkEdge,2);
                         px=xx;py=yy;
                     }
