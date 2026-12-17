@@ -141,6 +141,7 @@ internal static class HolyMountainWorldBuilder
         // The finishing pass changes materials only; collision and room geometry stay intact.
         HolyMountainMasonryPass.Apply();
         HolyMountainBackgroundPass.Apply();
+        BuildLibraryGalleries();
 
         // Reframe generated tiles after the layout is complete.
         for (int x = 40; x < temple.Right + 2; x++)
@@ -152,6 +153,46 @@ internal static class HolyMountainWorldBuilder
 
         Main.spawnTileX = HolyMountainLayout.Spawn.X;
         Main.spawnTileY = HolyMountainLayout.Spawn.Y;
+    }
+
+    private static void BuildLibraryGalleries()
+    {
+        int y = HolyMountainLayout.GalleryY;
+        int cornice = ModContent.TileType<HolyMountainCornice>();
+        int relief = ModContent.TileType<HolyMountainReliefStone>();
+        int left = HolyMountainLayout.GalleryLeftStart;
+        int right = HolyMountainLayout.GalleryRightStart;
+        int leftEnd = HolyMountainLayout.GalleryLeftEnd;
+        int rightEnd = HolyMountainLayout.GalleryRightEnd;
+        // The central bay is deliberately open. Stone decks have a carved
+        // underside, but neither support columns nor stairs block the ground.
+        Fill(new Rectangle(left,y,leftEnd-left,1),cornice);
+        Fill(new Rectangle(left+1,y+1,leftEnd-left-2,1),relief);
+        Fill(new Rectangle(right,y,rightEnd-right,1),cornice);
+        Fill(new Rectangle(right+1,y+1,rightEnd-right-2,1),relief);
+        // One-way steps allow access even without wings or a hook. Alternate
+        // the steps slightly and keep the secret shaft (x53..64) unobstructed.
+        for(int step=0;step<6;step++)
+        {
+            int sy=HolyMountainLayout.FloorY-4-step*4;
+            int lx=65+(step%2);
+            int rx=161+(step%2);
+            for(int dx=0;dx<3;dx++)
+            {
+                PlaceLibraryStep(lx+dx,sy);
+                PlaceLibraryStep(rx+dx,sy);
+            }
+        }
+    }
+
+    private static void PlaceLibraryStep(int x,int y)
+    {
+        Tile t=Main.tile[x,y];
+        if(t.HasTile) return;
+        t.TileType=TileID.Platforms;
+        t.HasTile=true;
+        t.TileFrameX=0;
+        t.TileFrameY=0;
     }
 
     private static void CarveRuinedSanctuary(Rectangle room, int wall, int shadow)

@@ -27,6 +27,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
     private static readonly Vector3 Cool = new(0.76f, 0.85f, 1f);
     private static readonly Color Gold = new(244, 204, 140);
     private static readonly Color Pearl = new(218, 232, 255);
+    private static readonly int[] ArchiveLights = {77,94,136,151};
 
     public override void PostUpdateWorld()
     {
@@ -47,6 +48,14 @@ public sealed class HolyMountainAmbientSystem : ModSystem
 
         AddLight(HolyMountainLayout.SanctuaryDaisCenter.X, floor - 9, Warm, 1.05f);
         HolyMountainSanctuaryArt.AddLighting();
+        // Dim reflected illumination for reading the silhouette of the
+        // extinguished archive fixtures. No candle flames are spawned.
+        int gallery = HolyMountainLayout.GalleryY;
+        foreach(int x in ArchiveLights)
+        {
+            AddLight(x,gallery-5,Warm,0.54f);
+            AddLight(x,gallery-12,Warm,0.32f);
+        }
 
         for (int x = passage.Left + 8; x < passage.Right; x += 14)
         {

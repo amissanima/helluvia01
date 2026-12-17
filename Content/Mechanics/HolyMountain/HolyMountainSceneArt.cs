@@ -14,14 +14,14 @@ public sealed class HolyMountainSceneArt : ModSystem
 {
     private const int PixelScale = 1;
     private const int LightFloor = 164;
-    private const int CanopyGapMin = 5;
+    private const int CanopyGapMin = 4;
     private const int CanopyGapVariation = 8;
     private const int SacredAxisClearance = 13;
     private const int MinimumCanopyAir = 4;
     private const int FloorGrowthGap = 9;
     internal static bool Enabled = true;
 
-    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen }
+    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRoot, FloorRoot }
     private readonly record struct Placement(Kind Kind, Rectangle Bounds, bool Flip, Color Tint);
     private static readonly Dictionary<Kind, Texture2D> Textures = new();
     private static readonly Dictionary<Point, List<Placement>> Cells = new();
@@ -38,12 +38,21 @@ public sealed class HolyMountainSceneArt : ModSystem
     private static readonly Color Brass = new(112, 98, 67);
     private static readonly Color Gold = new(153, 133, 88);
     private static readonly Color Cloth = new(77, 59, 52);
-    private static readonly Color Humus = new(47, 49, 38);
-    private static readonly Color MossDark = new(61, 69, 43);
-    private static readonly Color MossMid = new(83, 91, 53);
-    private static readonly Color MossTip = new(115, 117, 72);
-    private static readonly Color DryRoot = new(93, 80, 58);
-    private static readonly Color LichenTint = new(219, 221, 193);
+    private static readonly Color Humus = new(46, 40, 30);
+    private static readonly Color MossDark = new(65, 64, 37);
+    private static readonly Color MossMid = new(88, 86, 46);
+    private static readonly Color MossTip = new(119, 111, 60);
+    private static readonly Color DryRoot = new(92, 57, 37);
+    private static readonly Color LichenTint = new(225, 217, 193);
+    private static readonly Color WoodDark = new(47, 33, 30);
+    private static readonly Color Wood = new(83, 53, 40);
+    private static readonly Color WoodEdge = new(132, 88, 59);
+    private static readonly Color Ink = new(39, 40, 44);
+    private static readonly Color Wax = new(166, 151, 112);
+    private static readonly Color BarkDark = new(43, 29, 24);
+    private static readonly Color Bark = new(80, 48, 34);
+    private static readonly Color BarkEdge = new(121, 75, 47);
+    private static readonly Color[] BookCovers = { new(102,48,44),new(71,78,78),new(69,57,39),new(52,62,51),new(89,63,73),new(119,82,49) };
 
     // Native one-world-pixel art. Positions are independent of the tile grid.
     // Later entries are nearer; pieces may overlap without replacing each other.
@@ -67,6 +76,9 @@ public sealed class HolyMountainSceneArt : ModSystem
         IndexFloorGrowth(178, 242, f, -1000, 103);
         IndexFloorGrowth(242, 408, f, a, 117);
         IndexFloorGrowth(68, 152, 236, -1000, 131);
+
+        IndexLibrary();
+        IndexLargeRoots(f,s,a);
 
         // Sanctuary: an asymmetric archaeological ruin, not a display of furniture.
         Add(Kind.Root, 71, f - 12, 0, 0, false, Dark);
@@ -125,10 +137,81 @@ public sealed class HolyMountainSceneArt : ModSystem
         Add(Kind.MossStone, a - 67, f, 2, 0, false, Cold);
         Add(Kind.MossStone, a + 64, f, -5, 0, true, Cold);
         Add(Kind.MossStone, 119, 236, 0, 0, true, Dark);
-        Add(Kind.BrokenCornice, s - 42, f - 34, 0, 0, false, Dark);
-        Add(Kind.BrokenCornice, s + 41, f - 37, 0, 0, true, Dark);
+        // Old floating fragments on the sanctuary sides are replaced by the
+        // actual gallery architecture and its dark carved railings.
         Add(Kind.BrokenCornice, a - 52, f - 54, 0, 0, false, Cold);
         Add(Kind.BrokenCornice, a + 52, f - 54, 0, 0, true, Cold);
+    }
+
+    private static void IndexLibrary()
+    {
+        int g=HolyMountainLayout.GalleryY;
+        int f=HolyMountainLayout.FloorY;
+        // Long continuous archive fronts, each with distinct sections.
+        Add(Kind.Bookcase,77,g,0,0,false,Warm);
+        Add(Kind.ArchiveCabinet,92,g,0,0,false,Warm);
+        Add(Kind.ArchiveCabinet,135,g,0,0,true,Warm);
+        Add(Kind.Bookcase,151,g,0,0,true,Warm);
+        Add(Kind.ScrollRack,75,g,0,0,false,Warm);
+        Add(Kind.WritingDesk,94,g,0,0,false,Warm);
+        Add(Kind.WritingDesk,136,g,0,0,true,Warm);
+        Add(Kind.CandleCluster,153,g,0,0,true,Warm);
+        Add(Kind.Candelabrum,98,g,0,0,false,Warm);
+        Add(Kind.Candelabrum,129,g,0,0,true,Warm);
+        // Low, broken rail ends mark the open galleries without a hitbox.
+        Add(Kind.GalleryRail,72,g,0,0,false,Dark);
+        Add(Kind.GalleryRail,157,g,0,0,true,Dark);
+        AddHangingLamp(84,105,g,0);
+        AddHangingLamp(141,105,g,1);
+        // Below the balconies, the archive continues in broken workstations.
+        Add(Kind.Bookcase,76,f,0,0,true,Dark);
+        Add(Kind.ArchiveCabinet,152,f,0,0,false,Dark);
+        Add(Kind.WritingDesk,95,f,0,0,false,Warm);
+        Add(Kind.WritingDesk,143,f,0,0,true,Warm);
+        Add(Kind.Candelabrum,82,f,0,0,true,Warm);
+        Add(Kind.CandleCluster,126,f,0,0,false,Warm);
+        Add(Kind.ScrollRack,162,f,0,0,true,Dark);
+        AddAt(Kind.Chandelier,87*16+8,(g+2)*16,true,Dark);
+        AddAt(Kind.Chandelier,144*16+8,(g+2)*16,false,Dark);
+    }
+
+    private static void AddHangingLamp(int x,int top,int bottom,int variant)
+    {
+        for(int y=top;y<bottom-8;y++)
+        {
+            if(!Solid(x,y-1)||!OpenWall(x,y)) continue;
+            AddAt(Kind.Chandelier,x*16+8,y*16,variant!=0,Warm);
+            return;
+        }
+        // The roof may be above the initial search range.
+        for(int y=55;y<top;y++)
+            if(Solid(x,y-1)&&OpenWall(x,y))
+            {
+                AddAt(Kind.Chandelier,x*16+8,y*16,variant!=0,Warm);
+                return;
+            }
+    }
+
+    private static void IndexLargeRoots(int f,int sacred,int azoth)
+    {
+        // Root trunks begin inside the stone, follow the actual perimeter and
+        // spread into the rooms. The base of each floor root is buried.
+        foreach(int x in new[]{70,97,132,164,184,231,250,277,373,399})
+        {
+            for(int y=56;y<f-10;y++)
+            {
+                if(!Solid(x,y-1)||!OpenWall(x,y)) continue;
+                AddAt(Kind.GreatRoot,x*16+8,y*16-12,(x%2)==0,LichenTint);
+                break;
+            }
+        }
+        foreach(int x in new[]{67,84,98,137,159,171,188,232,254,277,373,398})
+            if(Solid(x,f)&&OpenWall(x,f-1))
+                Add(Kind.FloorRoot,x,f,0,8,(x%3)==0,LichenTint);
+        Add(Kind.FloorRoot,74,HolyMountainLayout.GalleryY,0,6,true,LichenTint);
+        Add(Kind.FloorRoot,156,HolyMountainLayout.GalleryY,0,6,false,LichenTint);
+        Add(Kind.FloorRoot,88,236,0,6,false,LichenTint);
+        Add(Kind.FloorRoot,142,236,0,6,true,LichenTint);
     }
 
     private static uint SiteHash(int x, int salt)
@@ -231,6 +314,16 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.Fern => (64, 33),
         Kind.BrokenCornice => (132, 52),
         Kind.Lichen => (74, 72),
+        Kind.Bookcase => (214, 190),
+        Kind.ArchiveCabinet => (216, 174),
+        Kind.WritingDesk => (142, 86),
+        Kind.Chandelier => (128, 144),
+        Kind.Candelabrum => (46, 92),
+        Kind.CandleCluster => (62, 34),
+        Kind.ScrollRack => (78, 108),
+        Kind.GalleryRail => (92, 45),
+        Kind.GreatRoot => (158, 330),
+        Kind.FloorRoot => (160, 84),
         _ => (90, 25)
     };
 
@@ -538,6 +631,141 @@ public sealed class HolyMountainSceneArt : ModSystem
                     Moss(c,x,y,10+(b%3)*5,8+b%5,89+b);
                 }
                 break;
+            case Kind.Bookcase:
+                Shelf(c,214,190,0);
+                break;
+            case Kind.ArchiveCabinet:
+                Shelf(c,216,174,1);
+                break;
+            case Kind.WritingDesk:
+                // Slanted reading surface, open folio, closed volumes, quill.
+                c.Poly(WoodDark,3,34,26,21,116,21,138,35,138,44,3,44);
+                c.Poly(Wood,7,33,28,24,113,24,134,33,134,39,7,39);
+                c.Box(9,36,124,3,WoodEdge);
+                c.Box(12,44,118,9,WoodDark); c.Box(17,45,108,3,Wood);
+                for(int x=15;x<=118;x+=103)
+                {
+                    c.Box(x,48,9,35,WoodDark); c.Box(x+1,48,3,34,Wood);
+                    c.Box(x-2,81,14,4,WoodDark);
+                }
+                c.Box(23,67,96,4,WoodDark); c.Box(25,67,92,1,WoodEdge);
+                c.Box(55,47,32,9,Wood); c.Box(68,50,6,2,Brass);
+                OpenBook(c,45,15);
+                Book(c,10,22,35,8,BookCovers[0]); Book(c,13,15,29,8,BookCovers[1]);
+                c.Box(106,25,9,8,Ink); c.Box(107,24,7,2,Brass);
+                c.Line(111,25,122,7,Ivory,1);
+                Candle(c,127,23,17);
+                break;
+            case Kind.Chandelier:
+                for(int y=0;y<79;y+=8)
+                {
+                    c.Box(62,y,4,9,WoodDark); c.Box(63,y+1,2,6,Brass);
+                    c.Box(64,y+2,1,4,Ink);
+                }
+                c.Box(60,77,8,34,Ink); c.Box(62,77,3,31,Brass);
+                c.Poly(WoodDark,57,83,71,83,73,94,64,106,55,94);
+                c.Box(60,86,8,4,Brass);
+                for(int side=-1;side<=1;side+=2)
+                for(int b=0;b<3;b++)
+                {
+                    int x=64+side*(17+b*17),y=109-b*8;
+                    c.Line(64,105,x-side*9,y+7,WoodDark,3);
+                    c.Line(x-side*9,y+7,x,y,Brass,2);
+                    c.Box(x-5,y,11,3,Ink); c.Box(x-4,y,9,1,Brass);
+                    Candle(c,x,y,10+b%2*4);
+                }
+                c.Box(57,111,14,4,Brass);
+                c.Diamond(64,123,5,9,WoodDark); c.Diamond(64,121,3,5,Brass);
+                break;
+            case Kind.Candelabrum:
+                c.Box(5,87,36,5,WoodDark); c.Box(9,86,28,2,Brass);
+                c.Box(20,35,6,53,WoodDark); c.Box(21,35,2,53,Brass);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    int x=23+side*14;
+                    c.Line(23,62,x,49,WoodDark,3); c.Line(23,60,x,48,Brass,2);
+                    c.Box(x-4,46,9,3,Ink); Candle(c,x,46,17);
+                }
+                c.Box(18,34,10,3,Brass); Candle(c,23,34,26);
+                break;
+            case Kind.CandleCluster:
+                c.Box(2,30,58,4,WoodDark); c.Box(4,29,54,1,Wood);
+                Candle(c,10,30,14); Candle(c,24,30,27); Candle(c,37,30,19); Candle(c,50,30,10);
+                break;
+            case Kind.ScrollRack:
+                c.Box(3,10,72,96,WoodDark); c.Box(7,13,64,88,Ink);
+                for(int row=0;row<4;row++)
+                {
+                    int y=18+row*21;
+                    for(int col=0;col<4;col++)
+                    {
+                        if(SiteHash(row*9+col,211)%7==0) continue;
+                        int x=10+col*15;
+                        c.Box(x,y+2,12,13,Ivory); c.Box(x,y+2,3,13,Shade);
+                        c.Box(x+2,y+4,8,2,Wax); c.Box(x+5,y+3,2,12,BookCovers[row]);
+                        c.Box(x+9,y+5,2,7,WoodDark);
+                    }
+                    c.Box(6,y+16,66,4,Wood); c.Box(6,y+16,66,1,WoodEdge);
+                }
+                c.Box(3,8,72,4,Wood); c.Box(2,103,74,5,WoodDark);
+                break;
+            case Kind.GalleryRail:
+                c.Box(1,3,90,5,WoodDark); c.Box(2,3,88,1,WoodEdge);
+                for(int x=5;x<90;x+=15)
+                {
+                    c.Box(x,7,5,34,WoodDark); c.Box(x+1,8,1,31,Wood);
+                    c.Diamond(x+2,22,4,6,Wood);
+                }
+                c.Box(1,39,90,5,WoodDark); c.Box(2,39,88,1,WoodEdge);
+                break;
+            case Kind.GreatRoot:
+                // Interwoven heavy dark-brown roots. Native stepped ridges
+                // and a few chipped branches instead of realistic hairlines.
+                for(int b=0;b<6;b++)
+                {
+                    int len=150+(int)(SiteHash(b,251)%165);
+                    int x=48+b*10,px=x;
+                    for(int y=0;y<len;y+=2)
+                    {
+                        float t=y/(float)len;
+                        int xx=x+(int)((b-2.5f)*13*t)+(int)(MathF.Sin(y*.027f+b)*9);
+                        int w=Math.Max(2,(int)((1-t)*(16-b%3*3)));
+                        c.Line(px,Math.Max(0,y-2),xx,y,BarkDark,w+2);
+                        c.Line(px+1,Math.Max(0,y-2),xx+1,y,Bark,w);
+                        if(w>=5) c.Line(px+2,Math.Max(0,y-2),xx+2,y,BarkEdge,2);
+                        if(y%36==b*2 && y>30)
+                        {
+                            int dir=b<3?-1:1;
+                            c.Line(xx,y,xx+dir*17,y+20,BarkDark,5);
+                            c.Line(xx+dir*17,y+20,xx+dir*23,y+39,Bark,2);
+                        }
+                        px=xx;
+                    }
+                }
+                Moss(c,34,1,91,23,257);
+                break;
+            case Kind.FloorRoot:
+                // Buried trunks push upwards through the paving before
+                // curling back down; the bottom is clipped by solid tiles.
+                for(int b=0;b<4;b++)
+                {
+                    int x=9+b*13,y=82;
+                    int length=85-b*12;
+                    int px=x,py=y;
+                    for(int q=0;q<=length;q+=2)
+                    {
+                        float t=q/(float)length;
+                        int xx=x+q, yy=82-(int)(MathF.Sin(t*MathHelper.Pi)*(35+b*9));
+                        int w=Math.Max(3,12-b*2-(int)(t*5));
+                        c.Line(px,py,xx,yy,BarkDark,w+3);
+                        c.Line(px+1,py+1,xx+1,yy+1,Bark,w);
+                        c.Line(px+2,py,xx+2,yy,BarkEdge,2);
+                        px=xx;py=yy;
+                    }
+                    c.Line(x+length/2,82-(35+b*9),x+length/2+17,82-(35+b*9)+15,Bark,3);
+                }
+                Moss(c,14,65,41,14,263);
+                break;
             case Kind.Rubble:
                 Rock(c, 1, 16, 24, 9); Rock(c, 19, 7, 29, 18);
                 Rock(c, 40, 13, 24, 12); Rock(c, 61, 3, 25, 22);
@@ -565,6 +793,73 @@ public sealed class HolyMountainSceneArt : ModSystem
         return texture;
     }
 
+    private static void Shelf(Canvas c,int w,int h,int variant)
+    {
+        c.Box(2,7,w-4,h-7,WoodDark);
+        c.Box(8,13,w-16,h-23,Ink);
+        c.Box(0,5,w,7,Wood); c.Box(3,3,w-6,2,WoodEdge);
+        int bays=3,bayWidth=(w-16)/bays;
+        int rows=variant==0?4:3;
+        int rowHeight=(h-33)/rows;
+        for(int bay=0;bay<bays;bay++)
+        {
+            int bx=8+bay*bayWidth;
+            c.Box(bx,14,6,h-23,WoodDark); c.Box(bx+1,15,2,h-25,WoodEdge);
+            for(int row=0;row<rows;row++)
+            {
+                int bottom=18+(row+1)*rowHeight;
+                int x=bx+8;
+                while(x<bx+bayWidth-7)
+                {
+                    uint seed=SiteHash(x+row*173+bay*13,variant+181);
+                    int bw=5+(int)(seed%8);
+                    if(x+bw>=bx+bayWidth-3) break;
+                    int bh=15+(int)(seed%((uint)Math.Max(1,rowHeight-20)));
+                    if(seed%9==0) {x+=bw;continue;}
+                    Color cover=BookCovers[(int)(seed%(uint)BookCovers.Length)];
+                    c.Box(x,bottom-bh,bw,bh,WoodDark);
+                    c.Box(x+1,bottom-bh+1,bw-2,bh-2,cover);
+                    c.Box(x+1,bottom-bh+3,bw-2,1,Brass);
+                    if(bw>=8) c.Box(x+2,bottom-bh+7,bw-4,3,Ivory);
+                    c.Box(x+1,bottom-4,bw-2,1,WoodEdge);
+                    x+=bw+1;
+                }
+                c.Box(bx+5,bottom,bayWidth-5,5,WoodDark);
+                c.Box(bx+5,bottom,bayWidth-5,1,WoodEdge);
+            }
+        }
+        c.Box(w-9,13,6,h-23,Wood); c.Box(w-8,14,1,h-25,WoodEdge);
+        c.Box(2,h-11,w-4,8,WoodDark); c.Box(5,h-11,w-10,2,WoodEdge);
+        for(int x=12;x<w-10;x+=bayWidth)
+        {
+            c.Box(x,0,15,10,WoodDark); c.Box(x+2,1,11,6,Wood);
+            c.Diamond(x+7,5,3,3,Brass);
+        }
+    }
+
+    private static void Candle(Canvas c,int x,int bottom,int height)
+    {
+        c.Box(x-3,bottom-height,7,height,Shade);
+        c.Box(x-2,bottom-height+1,5,height-1,Wax);
+        c.Box(x-2,bottom-height+3,1,height/2,Ivory);
+        c.Box(x+3,bottom-height+4,1,height/3,Wax);
+        c.Box(x,bottom-height-3,1,4,Ink);
+        c.Box(x-4,bottom-2,9,2,Shade);
+    }
+
+    private static void OpenBook(Canvas c,int x,int y)
+    {
+        c.Poly(WoodDark,x,y+14,x+2,y+2,x+20,y,x+30,y+4,x+42,y,x+59,y+3,x+60,y+14,x+30,y+18);
+        c.Poly(Ivory,x+3,y+12,x+5,y+3,x+20,y+2,x+29,y+6,x+29,y+15);
+        c.Poly(Wax,x+31,y+6,x+43,y+2,x+56,y+4,x+57,y+12,x+31,y+15);
+        for(int i=0;i<3;i++)
+        {
+            c.Line(x+8,y+5+i*2,x+24,y+7+i*2,Shade,1);
+            c.Line(x+35,y+7+i*2,x+52,y+5+i*2,Shade,1);
+        }
+        c.Line(x+30,y+5,x+30,y+15,WoodDark,1);
+    }
+
     private static void Leaf(Canvas c,int x,int y,int side,int size)
     {
         c.Line(x,y,x+side*size,y+size/2,MossDark,1);
@@ -576,7 +871,7 @@ public sealed class HolyMountainSceneArt : ModSystem
     // Clustered organic silhouette with bare gaps and dry tips, not uniform noise.
     private static void Moss(Canvas c,int x,int y,int w,int h,int seed)
     {
-        for(int j=0;j<h;j++) for(int i=0;i<w;i++)
+        for(int j=0;j<h;j+=2) for(int i=0;i<w;i+=2)
         {
             uint grain=SiteHash(i+j*137,seed);
             uint patch=SiteHash(i/4+(j/3)*31,seed+7);
@@ -585,7 +880,7 @@ public sealed class HolyMountainSceneArt : ModSystem
             float limit=1.0f-(float)(patch%45)/100f;
             if(nx*nx+ny*ny>limit || grain%17==0) continue;
             Color color=patch%5==0?Humus:grain%11==0?MossTip:grain%3==0?MossMid:MossDark;
-            c.Box(x+i,y+j,1,1,color);
+            c.Box(x+i,y+j,Math.Min(2,w-i),Math.Min(2,h-j),color);
         }
     }
 
@@ -691,7 +986,9 @@ public sealed class HolyMountainSceneArt : ModSystem
                 bool west=x==0 || source[i-1].A==0;
                 bool south=y==_h-1 || source[i+_w].A==0;
                 bool east=x==_w-1 || source[i+1].A==0;
-                int delta=(int)(fine%9)-4+(int)(patch%17)-8+(int)(stain%19)-9;
+                bool organic=p==MossDark||p==MossMid||p==MossTip||p==Humus||p==DryRoot||p==BarkDark||p==Bark||p==BarkEdge;
+                int delta=organic ? (int)(patch%9)-4+(int)(stain%11)-5 :
+                    (int)(fine%9)-4+(int)(patch%17)-8+(int)(stain%19)-9;
                 if(p==Outline)
                 {
                     // No thick black contour: damaged edge blends into the wall.
@@ -702,8 +999,8 @@ public sealed class HolyMountainSceneArt : ModSystem
                 {
                     if(north||west) delta+=7;
                     if(south||east) delta-=8;
-                    if(fine%41==0) delta-=17;
-                    if(fine%53==0) delta+=12;
+                    if(!organic && fine%41==0) delta-=17;
+                    if(!organic && fine%53==0) delta+=12;
                 }
                 bool mineral=stain%7==0;
                 Pixels[i]=new Color(

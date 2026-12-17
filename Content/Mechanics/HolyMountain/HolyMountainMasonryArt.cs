@@ -47,6 +47,22 @@ public sealed class HolyMountainMasonryArt : ModSystem
         int floor = wall ? WallLightFloor : SolidLightFloor;
         Color tint = new(Math.Max((int)light.R, floor),
             Math.Max((int)light.G, floor), Math.Max((int)light.B, floor));
+        // Material-specific grading: cool charcoal recesses, warm bronze
+        // moldings, and muted neutral stone instead of one olive wash.
+        Color grade = material switch
+        {
+            0 => new Color(207,195,182),
+            1 => new Color(180,168,158),
+            2 => new Color(230,206,171),
+            3 => new Color(209,190,171),
+            4 => new Color(215,193,166),
+            5 => new Color(186,175,162),
+            6 => new Color(166,175,185),
+            7 => new Color(204,190,181),
+            8 => new Color(174,191,205),
+            _ => new Color(207,185,163)
+        };
+        tint = new Color(tint.R*grade.R/255,tint.G*grade.G/255,tint.B*grade.B/255);
         batch.Draw(_atlas.Value, position, source, tint);
         return false;
     }

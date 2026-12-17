@@ -10,6 +10,13 @@ internal static class HolyMountainLayout
     public const int FloorY = 174;
     public const int CeilingY = 104;
 
+    // Walkable library balconies on either side of the sacred axis.
+    public const int GalleryY = 146;
+    public const int GalleryLeftStart = 69;
+    public const int GalleryLeftEnd = 101; // exclusive
+    public const int GalleryRightStart = 126;
+    public const int GalleryRightEnd = 161; // exclusive
+
     public const int PassageWidth = 64;
     public const int PassageHeight = 22;
 
