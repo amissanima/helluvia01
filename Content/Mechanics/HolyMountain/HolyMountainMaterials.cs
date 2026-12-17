@@ -7,44 +7,70 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace helluvia01.Content.Mechanics.HolyMountain;
 
-public sealed class HolyMountainStone : ModTile
+public sealed class HolyMountainStone : HolyMountainMasonryTile
 {
-    public override string Texture => "Terraria/Images/Tiles_" + TileID.MarbleBlock;
-
-    public override void SetStaticDefaults()
-    {
-        Main.tileSolid[Type] = true;
-        Main.tileBlockLight[Type] = true;
-        Main.tileNoSunLight[Type] = true;
-        MineResist = 999f;
-        MinPick = 9999;
-        AddMapEntry(new Color(170, 158, 136));
-    }
-
-    public override bool CanKillTile(int i, int j, ref bool blockDamaged) => false;
-    public override bool CanExplode(int i, int j) => false;
-    public override bool Slope(int i, int j) => false;
+    protected override int Material => 0;
+    protected override Color MapColor => new(126, 116, 85);
 }
 
-public sealed class HolyMountainWall : ModWall
+public sealed class HolyMountainWeatheredStone : HolyMountainMasonryTile
 {
-    public override string Texture => "Terraria/Images/Wall_" + WallID.MarbleBlock;
-
-    public override void SetStaticDefaults()
-    {
-        Main.wallHouse[Type] = false;
-        AddMapEntry(new Color(86, 78, 63));
-    }
-
-    public override bool CanExplode(int i, int j) => false;
-    public override void KillWall(int i, int j, ref bool fail) => fail = true;
-    public override void ModifyLight(int i, int j, ref float r, ref float g, ref float b)
-    {
-        r = 0.35f;
-        g = 0.30f;
-        b = 0.22f;
-    }
+    protected override int Material => 1;
+    protected override Color MapColor => new(116, 109, 82);
 }
+
+public sealed class HolyMountainCornice : HolyMountainMasonryTile
+{
+    protected override int Material => 2;
+    protected override Color MapColor => new(158, 140, 97);
+}
+
+public sealed class HolyMountainPillar : HolyMountainMasonryTile
+{
+    protected override int Material => 3;
+    protected override Color MapColor => new(143, 128, 91);
+}
+
+public sealed class HolyMountainReliefStone : HolyMountainMasonryTile
+{
+    protected override int Material => 4;
+    protected override Color MapColor => new(143, 126, 85);
+}
+
+public sealed class HolyMountainRubbleStone : HolyMountainMasonryTile
+{
+    protected override int Material => 5;
+    protected override Color MapColor => new(109, 100, 77);
+}
+
+public sealed class HolyMountainRecessWall : HolyMountainMasonryWall
+{
+    protected override int Material => 6;
+    protected override Color MapColor => new(61, 63, 53);
+    protected override Vector3 Ambient => new(0.16f, 0.15f, 0.12f);
+}
+
+public sealed class HolyMountainWall : HolyMountainMasonryWall
+{
+    protected override int Material => 7;
+    protected override Color MapColor => new(84, 79, 60);
+    protected override Vector3 Ambient => new(0.35f, 0.30f, 0.22f);
+}
+
+public sealed class HolyMountainTempleWall : HolyMountainMasonryWall
+{
+    protected override int Material => 8;
+    protected override Color MapColor => new(79, 83, 81);
+    protected override Vector3 Ambient => new(0.27f, 0.29f, 0.30f);
+}
+
+public sealed class HolyMountainReliefWall : HolyMountainMasonryWall
+{
+    protected override int Material => 9;
+    protected override Color MapColor => new(99, 91, 69);
+    protected override Vector3 Ambient => new(0.34f, 0.29f, 0.21f);
+}
+
 public sealed class HolyMountainAzothTile : ModTile
 {
     public override string Texture => "Terraria/Images/Tiles_" + TileID.AmethystGemspark;

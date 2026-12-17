@@ -138,6 +138,9 @@ internal static class HolyMountainWorldBuilder
         BuildRubble(passage.Left + 7, floor, stone, new[] { 1, 0, 1, 1, 0 });
         BuildRubble(passage.Right - 15, floor, stone, new[] { 0, 1, 1, 0 });
 
+        // The finishing pass changes materials only; collision and room geometry stay intact.
+        HolyMountainMasonryPass.Apply();
+
         // Reframe generated tiles after the layout is complete.
         for (int x = 40; x < temple.Right + 2; x++)
         for (int y = 50; y <= SecretBottom + 1; y++)
