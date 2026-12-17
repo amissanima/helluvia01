@@ -17,7 +17,16 @@ namespace helluvia01.Content.Graphics
         Corridor = 0,
         Circle = 1,
         Box = 2,
-        Ring = 3
+        Ring = 3,
+       HalfPlane = 4,
+        FullScreen = 5,
+        AngularSweep = 6
+    }
+
+    public enum BwColorMode : byte
+    {
+        ClassicEdgeBw = 0,
+        PureSilhouette = 1
     }
 
     public struct MaskedBwParams
@@ -32,6 +41,9 @@ namespace helluvia01.Content.Graphics
         public float Intensity;
         public float Contrast;
         public float FlashBoost;
+        public BwColorMode ColorMode;
+        public Color BgColor;
+        public Color FgColor;
 
         public static MaskedBwParams Corridor(
             Vector2 pivotWorld, float angle, float safeHalfWidthPx,
@@ -99,6 +111,97 @@ namespace helluvia01.Content.Graphics
             Intensity = intensity,
             Contrast = contrast,
             FlashBoost = flashBoost
+        };
+        /// <summary>
+        /// Чистый двухцветный силуэт внутри или снаружи круга (Атака 2: чёрные объекты на белом фоне вне стягивающегося круга).
+        /// </summary>
+        public static MaskedBwParams CircleSilhouette(
+            Vector2 centerWorld, float radiusPx,
+            Color bgColor, Color fgColor,
+            bool invert = true, float intensity = 1f,
+            float threshold = 0.032f, float contrast = 18f, float featherPx = 8f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.Circle,
+            WorldCenter = centerWorld,
+            Rotation = 0f,
+            SizeWorldPx = new Vector2(radiusPx, radiusPx),
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = threshold,
+            ColorMode = BwColorMode.PureSilhouette,
+            BgColor = bgColor,
+            FgColor = fgColor
+        };
+
+        /// <summary>
+        /// Диагональный срез силуэтного ЧБ по движущейся плоскости (Атака 3: сразу за прокрутом 2.5D-круга).
+        /// </summary>
+        public static MaskedBwParams DiagonalWipeSilhouette(
+            Vector2 originWorld, float sweepAngleRad, float signedOffsetPx,
+            Color bgColor, Color fgColor,
+            bool invert = true, float intensity = 1f,
+            float threshold = 0.032f, float contrast = 18f, float featherPx = 14f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.HalfPlane,
+            WorldCenter = originWorld,
+            Rotation = sweepAngleRad,
+            SizeWorldPx = new Vector2(signedOffsetPx, 0f),
+            InvertMask = invert,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = threshold,
+            ColorMode = BwColorMode.PureSilhouette,
+            BgColor = bgColor,
+            FgColor = fgColor
+        };
+
+        /// <summary>
+        /// Полноэкранный чистый двухцветный силуэт (Атака 5: красные объекты/игрок на чёрном фоне).
+        /// </summary>
+        public static MaskedBwParams FullScreenSilhouette(
+            Color bgColor, Color fgColor,
+            float intensity = 1f, float threshold = 0.032f, float contrast = 16f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.FullScreen,
+            WorldCenter = Vector2.Zero,
+            Rotation = 0f,
+            SizeWorldPx = Vector2.Zero,
+            InvertMask = false,
+            FeatherPx = 1f,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = threshold,
+            ColorMode = BwColorMode.PureSilhouette,
+            BgColor = bgColor,
+            FgColor = fgColor
+        };
+    /// <summary>
+        /// Круговое стирание силуэтного ЧБ вслед за вращающимся полноэкранным кругом вокруг босса.
+        /// </summary>
+        public static MaskedBwParams AngularSweepSilhouette(
+            Vector2 centerWorld, float startAngleRad, float sweptRadians, float innerClearRadiusPx,
+            Color bgColor, Color fgColor,
+            float intensity = 1f, float threshold = 0.018f, float contrast = 26f, float featherPx = 6f) => new()
+        {
+            Active = true,
+            Shape = BwMaskShape.AngularSweep,
+            WorldCenter = centerWorld,
+            Rotation = startAngleRad,
+            SizeWorldPx = new Vector2(sweptRadians, innerClearRadiusPx),
+            InvertMask = true,
+            FeatherPx = featherPx,
+            Intensity = intensity,
+            Contrast = contrast,
+            FlashBoost = threshold,
+            ColorMode = BwColorMode.PureSilhouette,
+            BgColor = bgColor,
+            FgColor = fgColor
         };
     }
     public struct VolumetricFogParams
@@ -250,7 +353,8 @@ namespace helluvia01.Content.Graphics
         public float HeartWaveGlow;
         public Color FogDarkColor;
         public Color FogScatterColor;
-        
+        public Vector2 BlurClearWorldCenter;
+        public float BlurClearRadius; 
     }
 
     /// <summary>
@@ -1170,7 +1274,9 @@ namespace helluvia01.Content.Graphics
                     worldCenter: _nineLivesActive.PlayerWorldCenter,
                     velocityUV: _nineLivesActive.VelocityUv,
                     motionStrength: _nineLivesActive.MotionBlurStrength,
-                    radialStrength: _nineLivesActive.RadialBlurStrength
+                    radialStrength: _nineLivesActive.RadialBlurStrength,
+                    clearWorldCenter: _nineLivesActive.BlurClearRadius > 0.001f ? _nineLivesActive.BlurClearWorldCenter : null,
+                    clearRadius: _nineLivesActive.BlurClearRadius
                 ));
             }
 

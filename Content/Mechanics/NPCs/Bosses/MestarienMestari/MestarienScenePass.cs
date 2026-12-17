@@ -1,20 +1,50 @@
 #nullable enable
+using System;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
-using System;
+using Terraria.Graphics;
 
 namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
 
+/// <summary>
+/// Контракт для снарядов и визуальных сущностей, которые должны отрисовываться
+/// в цветном проходе MestarienScenePass поверх полноэкранного ЧБ / пересвета.
+/// </summary>
+public interface IDeferredColoredVisual
+{
+    /// <summary>
+    /// Порядок отрисовки внутри цветного слоя:
+    /// 0 = фоновые кольца и разметка арены, 10 = узлы и лучи, 20 = смертельные снаряды.
+    /// </summary>
+    int ColoredDrawOrder { get; }
+
+    void DrawColoredPass(SpriteBatch sb, Matrix targetTransform, bool onWhiteBackdrop);
+}
+
 public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 {
+    private readonly struct DeferredDrawEntry
+{
+    public readonly int Order;
+    public readonly int ProjIndex;
+
+    public DeferredDrawEntry(int order, int projIndex)
+    {
+        Order = order;
+        ProjIndex = projIndex;
+    }
+}
+
     private static float _skyFade;
     private static float _whiteBackdropFade;
     private static float _cameraLockBlend;
     private static Vector2 _lockedCameraCenter;
+    private static float _activeCameraZoom = 1f;
     private static uint _lastColoredPassFrame;
 
     public int Priority => 50;
@@ -24,23 +54,36 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
     public static bool IsDeferredToColoredPass =>
         IsDrawingColored && (Main.GameUpdateCount - _lastColoredPassFrame <= 2);
 
-    public static bool IsWhiteBackdropActive
+    private static bool TryGetActiveBoss([NotNullWhen(true)] out MestarienMestari? boss)
     {
-        get
-        {
-            if (Main.dedServ || Main.gameMenu)
-                return false;
-
-            int bossType = ModContent.NPCType<MestarienMestari>();
-            for (int i = 0; i < Main.maxNPCs; i++)
-            {
-                NPC npc = Main.npc[i];
-                if (npc.active && npc.type == bossType && npc.ModNPC is MestarienMestari boss && boss.IsWhiteBackdropActive)
-                    return true;
-            }
+        boss = null;
+        if (Main.dedServ || Main.gameMenu)
             return false;
+
+        int bossType = ModContent.NPCType<MestarienMestari>();
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            NPC npc = Main.npc[i];
+            if (npc.active && npc.type == bossType && npc.ModNPC is MestarienMestari activeBoss)
+            {
+                boss = activeBoss;
+                return true;
+            }
         }
+
+        return false;
     }
+
+    public static bool IsWhiteBackdropActive =>
+        TryGetActiveBoss(out MestarienMestari? boss)
+        && (boss.IsWhiteBackdropActive || boss.IsDesperateWhiteout);
+
+    public static bool IsCrimsonSkyActive =>
+        TryGetActiveBoss(out MestarienMestari? boss)
+        && boss.IsCrimsonStarSkyActive;
+    public static bool IsPlayerGreenStarFormActive =>
+        TryGetActiveBoss(out MestarienMestari? boss)
+        && boss.IsDesperateGreenStarPlayer;
 
     public static bool IsDrawingColored
     {
@@ -49,33 +92,26 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             if (Main.dedServ || Main.gameMenu)
                 return false;
 
+            if (TryGetActiveBoss(out MestarienMestari? boss) && (boss.IsDesperateColoredPassActive || boss.IsDesperateGreenStarPlayer))
+                return true;
+
             int ringType = ModContent.ProjectileType<AlchemicalHazardRingProjectile>();
             int wallType = ModContent.ProjectileType<ConclaveCorridorWallProjectile>();
             int horizWallType = ModContent.ProjectileType<ConclaveHorizontalLaserWallProjectile>();
+
             for (int i = 0; i < Main.maxProjectiles; i++)
             {
                 Projectile p = Main.projectile[i];
-                if (p.active && (p.type == ringType || p.type == wallType || p.type == horizWallType))
+                if (!p.active)
+                    continue;
+
+                if (p.type == ringType
+                    || p.type == wallType
+                    || p.type == horizWallType
+                    || p.ModProjectile is IDeferredColoredVisual)
+                {
                     return true;
-            }
-
-            return false;
-        }
-    }
-
-    public static bool IsCrimsonSkyActive
-    {
-        get
-        {
-            if (Main.dedServ || Main.gameMenu)
-                return false;
-
-            int bossType = ModContent.NPCType<MestarienMestari>();
-            for (int i = 0; i < Main.maxNPCs; i++)
-            {
-                NPC npc = Main.npc[i];
-                if (npc.active && npc.type == bossType && npc.ModNPC is MestarienMestari boss && boss.IsCrimsonStarSkyActive)
-                    return true;
+                }
             }
 
             return false;
@@ -96,6 +132,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         _skyFade = 0f;
         _whiteBackdropFade = 0f;
         _cameraLockBlend = 0f;
+        _activeCameraZoom = 1f;
     }
 
     public override void OnWorldUnload()
@@ -103,6 +140,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         _skyFade = 0f;
         _whiteBackdropFade = 0f;
         _cameraLockBlend = 0f;
+        _activeCameraZoom = 1f;
     }
 
     public override void PostUpdateEverything()
@@ -119,7 +157,6 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         _whiteBackdropFade = MathHelper.Lerp(_whiteBackdropFade, whiteTarget, whiteTarget > _whiteBackdropFade ? 0.12f : 0.06f);
         if (_whiteBackdropFade < 0.004f)
             _whiteBackdropFade = 0f;
-
     }
 
     public override void ModifyScreenPosition()
@@ -140,6 +177,12 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             }
         }
 
+        if (!hasLock && TryGetActiveBoss(out MestarienMestari? boss) && boss.TryGetDesperateCameraLock(out Vector2 desperateCenter))
+        {
+            _lockedCameraCenter = desperateCenter;
+            hasLock = true;
+        }
+
         if (hasLock)
             _cameraLockBlend = Math.Min(1f, _cameraLockBlend + 0.14f);
         else
@@ -153,6 +196,29 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             ? lockedTopLeft
             : Vector2.Lerp(Main.screenPosition, lockedTopLeft, _cameraLockBlend);
     }
+    public override void ModifyTransformMatrix(ref SpriteViewMatrix Transform)
+    {
+        if (Main.dedServ || Main.gameMenu)
+            return;
+
+        float targetZoom = 1f;
+        bool snapZoom = false;
+        if (TryGetActiveBoss(out MestarienMestari? boss) && boss.TryGetDesperateCameraZoom(out float desiredZoom, out bool snap))
+        {
+            targetZoom = desiredZoom;
+            snapZoom = snap;
+        }
+
+        _activeCameraZoom = snapZoom
+            ? targetZoom
+            : MathHelper.Lerp(_activeCameraZoom, targetZoom, targetZoom > _activeCameraZoom ? 0.18f : 0.14f);
+        if (MathF.Abs(_activeCameraZoom - 1f) < 0.002f)
+            _activeCameraZoom = 1f;
+
+        if (MathF.Abs(_activeCameraZoom - 1f) > 0.001f)
+            Transform.Zoom *= _activeCameraZoom;
+    }
+
     public override void ModifySunLightColor(ref Color tileColor, ref Color backgroundColor)
     {
         if (_skyFade > 0.01f)
@@ -161,12 +227,54 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
+        if (TryGetActiveBoss(out MestarienMestari? boss) && boss.IsDesperatePureBlackBackdrop)
+        {
+            Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            // Запас -800..+1600 гарантированно перекрывает весь экран и буфер даже при зуме 0.80 и ниже
+            Rectangle fullCanvas = new(-800, -500, Main.screenWidth + 1600, Main.screenHeight + 1000);
+            sb.Draw(pixel, fullCanvas, Color.Black);
+
+            // Редкие вспышки PNG-фона The Work под ядрёным NuclearBw + PixelSort
+            if (boss.TryGetTheWorkBackdropFlash(out float workAlpha, out float scrollPx))
+            {
+                const string workPath = "helluvia01/Content/Assets/Effects/TheWorkBackdrop";
+                if (ModContent.HasAsset(workPath))
+                {
+                    Texture2D workTex = ModContent.Request<Texture2D>(workPath).Value;
+                    float zoomPad = 1.45f; // Перекрывает 80% зум + горизонтальный сдвиг
+                    float scale = Math.Max(
+                        (Main.screenWidth * zoomPad + 240f) / workTex.Width,
+                        (Main.screenHeight * zoomPad + 160f) / workTex.Height
+                    );
+                    float panX = -((scrollPx * 0.08f) % 180f);
+                    Vector2 drawPos = new(Main.screenWidth * 0.5f + panX, Main.screenHeight * 0.5f);
+                    sb.Draw(
+                        workTex,
+                        drawPos,
+                        null,
+                        Color.White * workAlpha,
+                        0f,
+                        workTex.Size() * 0.5f,
+                        scale,
+                        SpriteEffects.None,
+                        0f
+                    );
+                }
+                else
+                {
+                    sb.Draw(pixel, fullCanvas, new Color(215, 215, 220) * (workAlpha * 0.72f));
+                }
+            }
+            return;
+        }
+
         if (_skyFade > 0.01f && _skyFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawBlackEclipseBackdrop(sb, _skyFade);
 
         if (_whiteBackdropFade > 0.01f)
             EffectDrawing.DrawConclaveWhiteBackdrop(sb, _whiteBackdropFade);
     }
+
     private static void DrawPlayerHitboxStar(SpriteBatch sb, bool onWhiteBackdrop = false)
     {
         Player lp = Main.LocalPlayer;
@@ -203,7 +311,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         sb.Draw(bloom, pos, null, EffectDrawing.Emission(neonGreen, 0.68f),
             0f, bloom.Size() * 0.5f, (36f * pulse) / bloom.Width, SpriteEffects.None, 0f);
 
-        // 2. Белые заострённые лучи CrossFlare ПОД зелёной звездой (выступают острыми белыми краями)
+        // 2. Белые заострённые лучи CrossFlare ПОД зелёной звездой
         float outerLen = 54f * pulse;
         float outerThick = 11.5f * pulse;
         sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
@@ -211,7 +319,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
             MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2(outerLen / starRay.Width, outerThick / starRay.Height), SpriteEffects.None, 0f);
 
-        // Диагональные белые острые шипы (чуть короче и тоньше, плавно дышат)
+        // Диагональные белые острые шипы
         float diagLen = 30f * pulse;
         float diagThick = 6.5f * pulse;
         sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.78f),
@@ -245,15 +353,24 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
     {
-        if (_skyFade > 0.03f && _skyFade > ScreenPostProcessSystem.DesaturateIntensity)
+        bool suppressStarfield = TryGetActiveBoss(out MestarienMestari? skyBoss) && skyBoss.IsDesperatePureBlackBackdrop;
+        if (!suppressStarfield && _skyFade > 0.03f && _skyFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawCrimsonStarfield(sb, screenOffset, _skyFade);
 
         if (!IsDrawingColored)
             return;
 
-        
-
         _lastColoredPassFrame = Main.GameUpdateCount;
+
+        bool desperateColored = false;
+        bool desperateWhiteout = false;
+        bool greenStarForm = false;
+        if (TryGetActiveBoss(out MestarienMestari? boss))
+        {
+            desperateColored = boss.IsDesperateColoredPassActive;
+            desperateWhiteout = boss.IsDesperateWhiteout;
+            greenStarForm = boss.IsDesperateGreenStarPlayer;
+        }
 
         int ringType = ModContent.ProjectileType<AlchemicalHazardRingProjectile>();
         int wallType = ModContent.ProjectileType<ConclaveCorridorWallProjectile>();
@@ -262,6 +379,27 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         int starType = ModContent.ProjectileType<ConclaveCrimsonStarProjectile>();
         int sweepType = ModContent.ProjectileType<ConclaveSweepingLaserProjectile>();
         int arbiterType = ModContent.ProjectileType<ArbiterSafeZoneCircleProjectile>();
+
+        // Собираем все IDeferredColoredVisual без аллокаций в куче и сортируем по ColoredDrawOrder
+        Span<DeferredDrawEntry> deferredBuffer = stackalloc DeferredDrawEntry[128];
+        int deferredCount = 0;
+
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (p.active && p.ModProjectile is IDeferredColoredVisual visual && deferredCount < deferredBuffer.Length)
+            {
+                DeferredDrawEntry entry = new(visual.ColoredDrawOrder, i);
+                int j = deferredCount - 1;
+                while (j >= 0 && deferredBuffer[j].Order > entry.Order)
+                {
+                    deferredBuffer[j + 1] = deferredBuffer[j];
+                    j--;
+                }
+                deferredBuffer[j + 1] = entry;
+                deferredCount++;
+            }
+        }
 
         sb.Begin(
             SpriteSortMode.Deferred,
@@ -274,10 +412,9 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         );
 
         bool hasCorridor = false;
+        bool starsInverted = boss is not null && boss.IsDesperateAttack8WhiteFlash;
 
-        bool starsInverted = false;
-
-        // 0. Сначала рисуем сплошной чёрный/белый фон горизонтального коридора, чтобы он гарантированно лежал ПОД звёздами
+        // 0. Сплошной фон горизонтального коридора (под звёздами)
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
@@ -289,6 +426,16 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             }
         }
 
+        // 1. Фоновые элементы IDeferredColoredVisual (ColoredDrawOrder < 10)
+        int splitIndex = 0;
+        while (splitIndex < deferredCount && deferredBuffer[splitIndex].Order < 10)
+        {
+            if (Main.projectile[deferredBuffer[splitIndex].ProjIndex].ModProjectile is IDeferredColoredVisual bgVisual)
+                bgVisual.DrawColoredPass(sb, targetTransform, desperateWhiteout);
+            splitIndex++;
+        }
+
+        // 2. Существующие сценовые снаряды (Ultimate2 / Phase3) — строго как в оригинале
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
@@ -317,9 +464,28 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
                 arbiter.DrawCircleVisual(sb);
         }
 
-        if (hasCorridor)
-            DrawPlayerHitboxStar(sb, starsInverted);
+        // 3. Передний план IDeferredColoredVisual (ColoredDrawOrder >= 10)
+        for (int i = splitIndex; i < deferredCount; i++)
+        {
+            if (Main.projectile[deferredBuffer[i].ProjIndex].ModProjectile is IDeferredColoredVisual fgVisual)
+                fgVisual.DrawColoredPass(sb, targetTransform, desperateWhiteout);
+        }
+
+        // 4. Зелёная звезда-хитбокс игрока всегда поверх всего цветного слоя
+        if (hasCorridor || desperateColored || greenStarForm)
+            DrawPlayerHitboxStar(sb, starsInverted || desperateWhiteout);
 
         sb.End();
     }
+    public sealed class DesperateStarFormPlayer : ModPlayer
+{
+    public override void HideDrawLayers(Terraria.DataStructures.PlayerDrawSet drawInfo)
+    {
+        if (MestarienScenePass.IsPlayerGreenStarFormActive)
+        {
+            foreach (PlayerDrawLayer layer in PlayerDrawLayerLoader.Layers)
+                layer.Hide();
+        }
+    }
+}
 }

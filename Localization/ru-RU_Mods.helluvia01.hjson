@@ -452,6 +452,22 @@ Projectiles: {
 	// ConclaveHorizontalLaserWallProjectile.DisplayName: Conclave Horizontal Laser Wall Projectile
 	// ConclaveMiniSawbladeProjectile.DisplayName: Conclave Mini Sawblade Projectile
 	// ConclaveCenterDropSawProjectile.DisplayName: Conclave Center Drop Saw Projectile
+	// AstrolabeCollapseRingProjectile.DisplayName: Astrolabe Collapse Ring Projectile
+	// Desperate25DWipeCircleProjectile.DisplayName: Desperate25 D Wipe Circle Projectile
+	// DesperateCardinalGiantEyeProjectile.DisplayName: Desperate Cardinal Giant Eye Projectile
+	// DesperateConvergingStarProjectile.DisplayName: Desperate Converging Star Projectile
+	// DesperateGreenSafeSealProjectile.DisplayName: Desperate Green Safe Seal Projectile
+	// DesperateOrbitEyeLaserProjectile.DisplayName: Desperate Orbit Eye Laser Projectile
+	// DesperateTentacleShrinkCircleProjectile.DisplayName: Desperate Tentacle Shrink Circle Projectile
+	// DesperateFullScreenWheelProjectile.DisplayName: Desperate Full Screen Wheel Projectile
+	// DesperateCenterRapidEyeProjectile.DisplayName: Desperate Center Rapid Eye Projectile
+	// DesperateOvalLaserRingProjectile.DisplayName: Desperate Oval Laser Ring Projectile
+	// DesperateAttack5BlinkEyeProjectile.DisplayName: Desperate Attack5 Blink Eye Projectile
+	// DesperateRedGridLaserProjectile.DisplayName: Desperate Red Grid Laser Projectile
+	// DesperateAbyssFallCorridorProjectile.DisplayName: Desperate Abyss Fall Corridor Projectile
+	// DesperateAttack5AmbientGlyphsProjectile.DisplayName: Desperate Attack5 Ambient Glyphs Projectile
+	// DesperateSpinningSquareGridProjectile.DisplayName: Desperate Spinning Square Grid Projectile
+	// DesperateNoitaGoldEscapeProjectile.DisplayName: Desperate Noita Gold Escape Projectile
 }
 
 MonsterAffixes: {

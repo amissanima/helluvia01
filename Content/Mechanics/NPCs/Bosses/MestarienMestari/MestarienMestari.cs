@@ -21,6 +21,8 @@ namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
 public sealed partial class MestarienMestari : ModNPC
 {
 
+    
+
     public override string Texture => "helluvia01/Content/Assets/NPCs/Bosses/MestarienMestari";
     public override string BossHeadTexture => "helluvia01/Content/Assets/NPCs/Bosses/MestarienMestari_Head_Boss";
     private int _polymorphCooldown = 2100; // КД 45 сек (2700 тиков); первый выстрел через 10 сек после входа в фазу
@@ -322,6 +324,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         writer.Write(flags);
         writer.Write(_eyesCorridorCenterX);
         writer.WriteVector2(_eyesPivotPos);
+        _desperate.Write(writer);
+        
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -351,6 +355,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _phase3AllAttacksCompleted = flags[6];
         _eyesCorridorCenterX = reader.ReadSingle();
         _eyesPivotPos = reader.ReadVector2();
+        _desperate.Read(reader);
     }
 
     public override void AI()
@@ -619,6 +624,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _starStageActive = false;
         _starStageTimer = 0;
         _sawDropTimer = 0;
+        _desperate.Reset(preserveArenaCenter: nextState == BossPhaseState.Desperate_SaltApotheosis);
     }
 
     #region Фазы и состояния
@@ -2134,75 +2140,6 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
     }
 }
 
-    private void RunDesperateAstrolabe(Player target)
-    {
-        _stance = AnimationStance.HexConclavePose;
-        NPC.dontTakeDamage = true;
-        NPC.velocity *= 0.88f;
-
-        float progress = _stateTimer / (float)Balance.DesperateDurationTicks;
-
-        RequestScreenPostProcess(
-            NPC.Center,
-            focusWarp: 0.45f + progress * 0.35f,
-            fisheye: 0.25f + progress * 0.30f,
-            edgeDepth: 0.85f,
-            desaturate: 0.50f,
-            volumetricFog: 0.65f,
-            blindspot: progress > 0.72f ? 0.55f : 0.15f,
-            nuclearBwTicks: _stateTimer == 1 ? 6 : 0,
-            pixelSortTicks: _stateTimer == 960 ? 8 : 0
-        );
-
-        if (_stateTimer % 42 == 0)
-        {
-            int count = _orbProfile.OrbCount >= 8 ? 20 : 16;
-            FireRingWithSafeGap(NPC.Center, count, gapCount: 2, offsetAngle: _stateTimer * 0.03f, speed: 9.5f * _orbProfile.ProjectileSpeedMultiplier);
-        }
-
-        if (_stateTimer >= 480 && _stateTimer % 95 == 0)
-        {
-            FirePhasingDuplicatingVolley(target, count: 4);
-            FireBloodTentacleLashes(target, count: 2);
-        }
-
-        if (_stateTimer == 980)
-            SpawnClosingHexCircle(target.Center);
-
-        if (_stateTimer >= Balance.DesperateDurationTicks)
-        {
-            if (_orbProfile.UnlocksSaltApotheosis)
-            {
-                BroadcastLine("Eleven axioms humming in unison... Behold the Salt of the Firmament!", Visuals.BlindingCore);
-                TransitionTo(BossPhaseState.Desperate_SaltApotheosis);
-            }
-            else
-            {
-                TransitionTo(BossPhaseState.DeathSupernova);
-            }
-        }
-    }
-
-    private void RunDesperateSaltApotheosis(Player target)
-    {
-        _stance = AnimationStance.HexConclavePose;
-        NPC.dontTakeDamage = true;
-
-        RequestScreenPostProcess(
-            NPC.Center, 0.80f, 0.55f, 1.0f, 0.90f, 0.85f, 0.65f,
-            nuclearBwTicks: _stateTimer % 120 == 0 ? 5 : 0,
-            pixelSortTicks: _stateTimer == 1 ? 12 : 0
-        );
-
-        if (_stateTimer % 28 == 0)
-            FireRingWithSafeGap(NPC.Center, count: 24, gapCount: 3, offsetAngle: _stateTimer * 0.055f, speed: 11.5f);
-
-        if (_stateTimer == 300)
-            SpawnClosingHexCircle(target.Center);
-
-        if (_stateTimer >= Balance.TrueApotheosisTicks)
-            TransitionTo(BossPhaseState.DeathSupernova);
-    }
 
     private void RunDeathSupernova()
     {

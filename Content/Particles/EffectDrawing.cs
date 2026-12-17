@@ -600,6 +600,7 @@ private static VertexPositionColorTexture[] _silkSteelVertices = new VertexPosit
     Take(ref _sumiInkBlot, toDispose);
     Take(ref _calligraphyEnsoRing, toDispose);
     Take(ref _whipFanEffect, toDispose);
+    Take(ref _gyroQuadEffect, toDispose);
     Take(ref _seraphicRiftShader, toDispose);
     Take(ref _silkSteelShader, toDispose);
     Take(ref _sumiInkBleedShader, toDispose);
@@ -2053,10 +2054,12 @@ public static void DrawSeraphicStarburstAndRunes(
         float diameterPx,
         float phase,
         float stageScale = 1f,
-        Color? tint = null)
+        Color? tint = null, Matrix? transformMatrix = null)
     {
         if (Main.dedServ || diameterPx <= 1f)
             return;
+        
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
 
         Effect? shader = UniverseCollapseShader;
         if (shader == null)
@@ -2064,7 +2067,7 @@ public static void DrawSeraphicStarburstAndRunes(
 
         Viewport vp = Main.graphics.GraphicsDevice.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         shader.Parameters["uTransformMatrix"]?.SetValue(transform);
         shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
@@ -2074,7 +2077,7 @@ public static void DrawSeraphicStarburstAndRunes(
         SpriteBatch sb = Main.spriteBatch;
         sb.End();
         sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
-            DepthStencilState.None, Main.Rasterizer, shader, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, shader, activeTransform);
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         sb.Draw(
@@ -2091,7 +2094,7 @@ public static void DrawSeraphicStarburstAndRunes(
 
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
-            DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, null, activeTransform);
     }
 
     /// <summary>
@@ -2104,10 +2107,13 @@ public static void DrawSeraphicStarburstAndRunes(
         float seed,
         float intensity = 1f,
         bool blackMode = false,
-        Color? tint = null)
+        Color? tint = null,
+        Matrix? transformMatrix = null)
     {
         if (Main.dedServ)
             return;
+            
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
 
         Vector2 delta = endWorldPos - startWorldPos;
         float length = delta.Length();
@@ -2123,7 +2129,7 @@ public static void DrawSeraphicStarburstAndRunes(
 
         Viewport vp = Main.graphics.GraphicsDevice.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         shader.Parameters["uTransformMatrix"]?.SetValue(transform);
         shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
@@ -2135,7 +2141,7 @@ public static void DrawSeraphicStarburstAndRunes(
         SpriteBatch sb = Main.spriteBatch;
         sb.End();
         sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
-            DepthStencilState.None, Main.Rasterizer, shader, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, shader, activeTransform);
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         sb.Draw(
@@ -2152,7 +2158,7 @@ public static void DrawSeraphicStarburstAndRunes(
 
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
-            DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, null, activeTransform);
     }
     private static Texture2D CreateDemonicRuneRingTexture(int size)
     {
@@ -4176,10 +4182,13 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         float suctionSpeed = 1.4f,
         Color? darkColor = null,
         Color? primaryColor = null,
-        Color? coreColor = null)
+        Color? coreColor = null,
+         Matrix? transformMatrix = null)
     {
         if (Main.dedServ || diameterPx <= 1f || intensity <= 0.01f)
             return;
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
 
         Effect? shader = AccretionVortexShader;
         if (shader == null)
@@ -4187,7 +4196,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
 
         Viewport vp = Main.graphics.GraphicsDevice.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         shader.Parameters["uTransformMatrix"]?.SetValue(transform);
         shader.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
@@ -4200,7 +4209,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         SpriteBatch sb = Main.spriteBatch;
         sb.End();
         sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
-            DepthStencilState.None, Main.Rasterizer, shader, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, shader, activeTransform);
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         sb.Draw(
@@ -4217,7 +4226,7 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
 
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
-            DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, Main.Rasterizer, null, activeTransform);
     }
 
     private static Asset<Effect>? _acidBeamShader;
@@ -4422,10 +4431,12 @@ private static Effect? GetAcidBeamShader()
         float opacity = 1.0f,
         bool taperStart = true,
         bool taperEnd = true,
-        Texture2D? noiseTexture = null)
+        Texture2D? noiseTexture = null, Matrix? transformMatrix = null)
     {
         if (Main.dedServ || worldPoints.Length < 2 || opacity <= 0.01f || maxWidthPx <= 0.5f)
             return;
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
 
         Effect? shader = ScrollRibbonShader;
         if (shader == null)
@@ -4486,7 +4497,7 @@ private static Effect? GetAcidBeamShader()
         GraphicsDevice gd = Main.instance.GraphicsDevice;
         Viewport vp = gd.Viewport;
         Matrix projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
-        Matrix transform = Main.GameViewMatrix.TransformationMatrix * projection;
+        Matrix transform = activeTransform * projection;
 
         Texture2D tex = noiseTexture
             ?? Main.Assets.Request<Texture2D>("Images/Misc/Perlin", AssetRequestMode.ImmediateLoad).Value;
@@ -4520,7 +4531,7 @@ private static Effect? GetAcidBeamShader()
             DepthStencilState.None,
             Main.Rasterizer,
             null,
-            Main.GameViewMatrix.TransformationMatrix
+            activeTransform
         );
     }
 
@@ -5202,6 +5213,9 @@ private static Effect? GetAcidBeamShader()
 
 
     private static BasicEffect? _whipFanEffect;
+    private static BasicEffect? _gyroQuadEffect;
+    private static readonly VertexPositionColorTexture[] _gyroQuadVerts = new VertexPositionColorTexture[4];
+    private static VertexPositionColor[] _corridorGlowVerts = new VertexPositionColor[256];
 
     private static void DrawWhipSlashFan(
         Vector2[,] historyCurves,
@@ -6853,12 +6867,23 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
 
             Vector2 scale = new(Math.Max(6f, len) / diamond.Width, Math.Max(1.2f, thick) / diamond.Height);
 
-            sb.Draw(diamond, screenPos, null, Surface(darkOutline, 0.72f * alpha),
-                rot, origin, scale * new Vector2(1.06f, 1.45f), SpriteEffects.None, 0f);
-            sb.Draw(diamond, screenPos, null, Emission(p.GlowColor, 0.92f * alpha),
-                rot, origin, scale, SpriteEffects.None, 0f);
-            sb.Draw(diamond, screenPos, null, Emission(p.CoreColor, 0.96f * alpha),
-                rot, origin, scale * new Vector2(0.78f, 0.36f), SpriteEffects.None, 0f);
+            bool isInkBlack = (p.GlowColor.R + p.GlowColor.G + p.GlowColor.B) < 36;
+            if (isInkBlack)
+            {
+                sb.Draw(diamond, screenPos, null, Surface(p.GlowColor, 0.98f * alpha),
+                    rot, origin, scale * new Vector2(1.08f, 1.38f), SpriteEffects.None, 0f);
+                sb.Draw(diamond, screenPos, null, Surface(p.CoreColor, 0.95f * alpha),
+                    rot, origin, scale * new Vector2(0.84f, 0.56f), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                sb.Draw(diamond, screenPos, null, Surface(darkOutline, 0.72f * alpha),
+                    rot, origin, scale * new Vector2(1.06f, 1.45f), SpriteEffects.None, 0f);
+                sb.Draw(diamond, screenPos, null, Emission(p.GlowColor, 0.92f * alpha),
+                    rot, origin, scale, SpriteEffects.None, 0f);
+                sb.Draw(diamond, screenPos, null, Emission(p.CoreColor, 0.96f * alpha),
+                    rot, origin, scale * new Vector2(0.78f, 0.36f), SpriteEffects.None, 0f);
+            }
         }
     }
 
@@ -7509,7 +7534,9 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         Vector2 worldCenter,
         Vector2 velocityUV,
         float motionStrength = 1.0f,
-        float radialStrength = 0.0f)
+        float radialStrength = 0.0f,
+        Vector2? clearWorldCenter = null,
+        float clearRadius = 0f)
     {
         if (Main.dedServ || (motionStrength <= 0.003f && radialStrength <= 0.003f))
             return false;
@@ -7528,6 +7555,9 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         shader.Parameters["uVelocityUV"]?.SetValue(velocityUV);
         shader.Parameters["uMotionStrength"]?.SetValue(motionStrength);
         shader.Parameters["uRadialStrength"]?.SetValue(radialStrength);
+        shader.Parameters["uAspect"]?.SetValue(new Vector2(source.Width / (float)Math.Max(1, source.Height), 1f));
+        shader.Parameters["uClearCenterUV"]?.SetValue(clearWorldCenter.HasValue ? WorldToRenderTargetUV(source, clearWorldCenter.Value) : Vector2.Zero);
+        shader.Parameters["uClearRadius"]?.SetValue(Math.Max(0f, clearRadius));
 
         sb.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp,
             DepthStencilState.None, RasterizerState.CullNone, shader);
@@ -7726,7 +7756,8 @@ public static void DrawAlchemicalBeam(
     Color coreColor,
     float opacity = 1f,
     float scrollSpeed = 5.8f,
-    bool drawNozzleBloom = true)
+    bool drawNozzleBloom = true,
+    Matrix? transformMatrix = null)
 {
     if (lengthPx <= 4f || opacity <= 0.01f)
         return;
@@ -7765,18 +7796,19 @@ public static void DrawAlchemicalBeam(
         shader.Parameters["uAcidColor"]?.SetValue(primaryColor.ToVector4());
         shader.Parameters["uCoreColor"]?.SetValue(coreColor.ToVector4());
 
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
         sb.End();
         sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearWrap,
-            DepthStencilState.None, RasterizerState.CullNone, shader, Main.GameViewMatrix.TransformationMatrix);
+            DepthStencilState.None, RasterizerState.CullNone, shader, activeTransform);
 
         Vector2 origin = new(quadTex.Width * 0.5f, quadTex.Height);
-        // 3.1f даёт цилиндру 46% ширины (~1.42x widthPx) и 54% под плавный внешний glow без обрезки
         sb.Draw(quadTex, startScreen, null, Color.White, quadRot, origin,
              new Vector2((widthPx * 3.9f) / quadTex.Width, lengthPx / quadTex.Height), SpriteEffects.None, 0f);
 
         sb.End();
-        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
-            DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None, Main.Rasterizer, null, activeTransform);
     }
     else
     {
@@ -7849,17 +7881,23 @@ public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D desti
         + new Vector2(padX, padY);
     Vector2 centerUv = new(screenPx.X / source.Width, screenPx.Y / source.Height);
     float zoom = Main.GameViewMatrix.Zoom.X;
+    Vector2 sizeParam = p.Shape == BwMaskShape.AngularSweep
+        ? new Vector2(p.SizeWorldPx.X, p.SizeWorldPx.Y * zoom)
+        : p.SizeWorldPx * zoom;
 
     effect.Parameters["uScreenSize"]?.SetValue(new Vector2(source.Width, source.Height));
     effect.Parameters["uCenterUv"]?.SetValue(centerUv);
     effect.Parameters["uAxisX"]?.SetValue(new Vector2(MathF.Cos(p.Rotation), MathF.Sin(p.Rotation)));
-    effect.Parameters["uSizePx"]?.SetValue(p.SizeWorldPx * zoom);
+    effect.Parameters["uSizePx"]?.SetValue(sizeParam);
     effect.Parameters["uShapeType"]?.SetValue((float)p.Shape);
     effect.Parameters["uInvertMask"]?.SetValue(p.InvertMask ? 1f : 0f);
     effect.Parameters["uFeatherPx"]?.SetValue(p.FeatherPx * zoom);
     effect.Parameters["uIntensity"]?.SetValue(Math.Clamp(p.Intensity, 0f, 1f));
     effect.Parameters["uContrast"]?.SetValue(p.Contrast);
     effect.Parameters["uFlashBoost"]?.SetValue(p.FlashBoost);
+    effect.Parameters["uColorMode"]?.SetValue((float)p.ColorMode);
+    effect.Parameters["uBgColor"]?.SetValue(p.BgColor.ToVector3());
+    effect.Parameters["uFgColor"]?.SetValue(p.FgColor.ToVector3());
 
     gd.SetRenderTarget(destination);
     gd.Clear(Color.Transparent);
@@ -7879,6 +7917,104 @@ public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D desti
 
     return true;
 }
+/// <summary>
+    /// Рисует текстуру как 3D-кольцо/гироскоп с честной аппаратной перспективой
+    /// вокруг worldCenter (точно совпадает с координатами и зумом SpriteBatch).
+    /// </summary>
+    public static void Draw3DGyroscopeQuad(
+        SpriteBatch sb,
+        Texture2D texture,
+        Vector2 worldCenter,
+        float radiusPx,
+        float spinZ,
+        float pitchX,
+        float yawY,
+        float rollAfterZ,
+        Color tint,
+        bool additive = true,
+        Matrix? transformMatrix = null,
+        float cameraDistance = 2400f,
+        int passes = 1)
+    {
+        if (Main.dedServ || texture == null || radiusPx <= 4f || tint.A == 0 && !additive)
+            return;
 
+        GraphicsDevice gd = Main.graphics.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        Vector2 screenCenter = worldCenter - Main.screenPosition;
+        Vector2 rtCenter = Vector2.Transform(screenCenter, activeTransform);
+        float zoom = MathF.Sqrt(activeTransform.M11 * activeTransform.M11 + activeTransform.M12 * activeTransform.M12);
+        if (zoom <= 0.001f)
+            zoom = 1f;
+
+        float ndcX = (rtCenter.X / vp.Width) * 2f - 1f;
+        float ndcY = 1f - (rtCenter.Y / vp.Height) * 2f;
+
+        float sX = zoom / (vp.Width * 0.5f);
+        float sY = -zoom / (vp.Height * 0.5f);
+        float invD = 1f / Math.Max(600f, cameraDistance);
+
+        // Перспективная матрица: при Z=0 даёт 1:1 совпадение с SpriteBatch, при Z>0 увеличивает к зрителю
+        Matrix perspective = new(
+            sX, 0f, 0f, 0f,
+            0f, sY, 0f, 0f,
+            -ndcX * invD, -ndcY * invD, 0.0001f, -invD,
+            ndcX, ndcY, 0.5f, 1f
+        );
+
+        Matrix world =
+            Matrix.CreateRotationZ(spinZ)
+            * Matrix.CreateRotationX(pitchX)
+            * Matrix.CreateRotationY(yawY)
+            * Matrix.CreateRotationZ(rollAfterZ);
+
+        float r = radiusPx;
+        _gyroQuadVerts[0] = new VertexPositionColorTexture(new Vector3(-r, -r, 0f), tint, new Vector2(0f, 0f));
+        _gyroQuadVerts[1] = new VertexPositionColorTexture(new Vector3(r, -r, 0f), tint, new Vector2(1f, 0f));
+        _gyroQuadVerts[2] = new VertexPositionColorTexture(new Vector3(-r, r, 0f), tint, new Vector2(0f, 1f));
+        _gyroQuadVerts[3] = new VertexPositionColorTexture(new Vector3(r, r, 0f), tint, new Vector2(1f, 1f));
+
+        _gyroQuadEffect ??= new BasicEffect(gd)
+        {
+            VertexColorEnabled = true,
+            TextureEnabled = true
+        };
+
+        _gyroQuadEffect.World = world;
+        _gyroQuadEffect.View = Matrix.Identity;
+        _gyroQuadEffect.Projection = perspective;
+        _gyroQuadEffect.Texture = texture;
+
+        sb.End();
+
+        gd.BlendState = additive ? BlendState.Additive : BlendState.AlphaBlend;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.DepthStencilState = DepthStencilState.None;
+        gd.SamplerStates[0] = SamplerState.LinearClamp;
+
+        int drawPasses = Math.Clamp(passes, 1, 5);
+        foreach (EffectPass pass in _gyroQuadEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            for (int p = 0; p < drawPasses; p++)
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _gyroQuadVerts, 0, 2);
+        }
+
+        gd.Textures[0] = null;
+
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            activeTransform
+        );
+    }
 
 }

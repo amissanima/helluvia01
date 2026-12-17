@@ -692,10 +692,12 @@ public static void DrawFleshTentacle(
     float time,
     float seed,
     float opacity = 1f,
-    bool drawLatchClaw = false)
+    bool drawLatchClaw = false, Matrix? transformMatrix = null)
 {
     if (worldPoints.Length < 2 || opacity <= 0.01f)
         return;
+
+    Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
 
     Color obsidian = new(14, 2, 6);
     Color darkFlesh = new(88, 10, 22);
@@ -712,7 +714,8 @@ public static void DrawFleshTentacle(
         coreColor: arterial,
         scrollSpeed: 2.4f,
         turbulence: 0.55f,
-        opacity: 0.96f * opacity
+        opacity: 0.96f * opacity,
+        transformMatrix: transformMatrix
     );
 
     DrawCurvedRibbonMesh(
@@ -723,7 +726,8 @@ public static void DrawFleshTentacle(
         coreColor: wetSinew,
         scrollSpeed: 4.2f,
         turbulence: 0.85f,
-        opacity: 0.92f * opacity
+        opacity: 0.92f * opacity,
+        transformMatrix: transformMatrix
     );
 
     // 2. Органические сегменты: мышечные кольца, присоски и пульсирующие жилы
@@ -1160,5 +1164,208 @@ public static void DrawFleshTentacle(
                 time * (farLayer ? 0.22f : 0.48f) * (g % 2 == 0 ? 1f : -1f),
                 glyph.Size() * 0.5f, scale, SpriteEffects.None, 0f);
         }
+    }
+    
+   
+
+    /// <summary>
+    /// Рисует плотный круг с чёткой границей (без мягкого спада альфы).
+    /// </summary>
+    public static void DrawSolidCircle(SpriteBatch sb, Vector2 screenCenter, float radiusPx, Color color)
+    {
+        if (radiusPx <= 1f || color.A == 0)
+            return;
+
+        Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+        int rInt = (int)MathF.Ceiling(radiusPx);
+        float rSq = radiusPx * radiusPx;
+        const int stripH = 2;
+
+        for (int dy = -rInt; dy <= rInt; dy += stripH)
+        {
+            float inside = rSq - dy * dy;
+            if (inside <= 0f)
+                continue;
+
+            float halfW = MathF.Sqrt(inside);
+            sb.Draw(
+                pixel,
+                new Vector2(screenCenter.X, screenCenter.Y + dy),
+                new Rectangle(0, 0, 1, 1),
+                color,
+                0f,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(halfW * 2f, stripH + 0.5f),
+                SpriteEffects.None,
+                0f
+            );
+        }
+    }
+
+   /// <summary>
+    /// Рисует идеально гладкий рассеивающийся свет строго в одну сторону (наружу) от изогнутой вертикальной кривой.
+    /// Использует непрерывный 3-ступенчатый TriangleStrip без разрывов и наложений на поворотах.
+    /// </summary>
+    public static void DrawOutwardCorridorGlowMesh(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        float outwardSignX,
+        float totalWidthPx,
+        Color glowColor,
+        float opacity,
+        Matrix? transformMatrix = null)
+    {
+        if (Main.dedServ || worldPoints.Length < 2 || opacity <= 0.01f || totalWidthPx <= 4f)
+            return;
+
+        GraphicsDevice gd = Main.graphics.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        int count = worldPoints.Length;
+        int vertCount = count * 2;
+        if (_corridorGlowVerts.Length < vertCount)
+            _corridorGlowVerts = new VertexPositionColor[vertCount * 2];
+
+        _whipFanEffect ??= new BasicEffect(gd)
+        {
+            VertexColorEnabled = true,
+            TextureEnabled = false
+        };
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        _whipFanEffect.World = Matrix.Identity;
+        _whipFanEffect.View = activeTransform;
+        _whipFanEffect.Projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
+
+        static Color MakeAlphaColor(Color rgb, float a) =>
+            new(rgb.R, rgb.G, rgb.B, (byte)Math.Clamp(a * 255f, 0f, 255f));
+
+        // 3 непрерывных пояса спада яркости (экспоненциально-мягкое рассеивание наружу)
+        ReadOnlySpan<float> distFracs = [0f, 0.16f, 0.46f, 1.0f];
+        ReadOnlySpan<float> alphaFracs = [0.56f, 0.25f, 0.075f, 0f];
+
+        sb.End();
+
+        gd.BlendState = BlendState.Additive;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.DepthStencilState = DepthStencilState.None;
+
+        foreach (EffectPass pass in _whipFanEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+
+            for (int band = 0; band < 3; band++)
+            {
+                float d0 = totalWidthPx * distFracs[band] * outwardSignX;
+                float d1 = totalWidthPx * distFracs[band + 1] * outwardSignX;
+                Color c0 = MakeAlphaColor(glowColor, alphaFracs[band] * opacity);
+                Color c1 = MakeAlphaColor(glowColor, alphaFracs[band + 1] * opacity);
+
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 baseScreen = worldPoints[i] - Main.screenPosition;
+                    _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(baseScreen.X + d0, baseScreen.Y, 0f), c0);
+                    _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(baseScreen.X + d1, baseScreen.Y, 0f), c1);
+                }
+
+                gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+            }
+        }
+
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            activeTransform
+        );
+    }
+    /// <summary>
+    /// Заливает область от изогнутой кривой frontierWorld до leftEdgeWorldX плотным золотым градиентом
+    /// (1:1 с дугой волны трансмутации, без отрывов и артефактов).
+    /// </summary>
+    public static void DrawCurvedWaveFillMesh(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> frontierWorld,
+        float leftEdgeWorldX,
+        Color crestColor,
+        Color bodyGoldColor,
+        Color deepGoldColor,
+        float opacity,
+        Matrix? transformMatrix = null)
+    {
+        if (Main.dedServ || frontierWorld.Length < 2 || opacity <= 0.01f)
+            return;
+
+        GraphicsDevice gd = Main.graphics.GraphicsDevice;
+        Viewport vp = gd.Viewport;
+        if (vp.Width <= 0 || vp.Height <= 0)
+            return;
+
+        int count = frontierWorld.Length;
+        int vertCount = count * 2;
+        if (_corridorGlowVerts.Length < vertCount)
+            _corridorGlowVerts = new VertexPositionColor[vertCount * 2];
+
+        _whipFanEffect ??= new BasicEffect(gd)
+        {
+            VertexColorEnabled = true,
+            TextureEnabled = false
+        };
+
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        _whipFanEffect.World = Matrix.Identity;
+        _whipFanEffect.View = activeTransform;
+        _whipFanEffect.Projection = Matrix.CreateOrthographicOffCenter(0f, vp.Width, vp.Height, 0f, -1f, 1f);
+
+        float leftEdgeScreenX = leftEdgeWorldX - Main.screenPosition.X;
+        Color cCrest = crestColor * opacity;
+        Color cBody = bodyGoldColor * opacity;
+        Color cDeep = deepGoldColor * opacity;
+
+        sb.End();
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.RasterizerState = RasterizerState.CullNone;
+        gd.DepthStencilState = DepthStencilState.None;
+
+        foreach (EffectPass pass in _whipFanEffect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+
+            // Пояс 1: глубокое плотное золото от левого края экрана до -95px за дугой
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                float innerX = Math.Max(leftEdgeScreenX, pt.X - 95f);
+                _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(leftEdgeScreenX, pt.Y, 0f), cDeep);
+                _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
+            }
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+
+            // Пояс 2: раскалённая полоса 95px прямо к самому изогнутому гребню волны
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 pt = frontierWorld[i] - Main.screenPosition;
+                float innerX = Math.Max(leftEdgeScreenX, pt.X - 95f);
+                _corridorGlowVerts[i * 2] = new VertexPositionColor(new Vector3(innerX, pt.Y, 0f), cBody);
+                _corridorGlowVerts[i * 2 + 1] = new VertexPositionColor(new Vector3(pt.X, pt.Y, 0f), cCrest);
+            }
+            gd.DrawUserPrimitives(PrimitiveType.TriangleStrip, _corridorGlowVerts, 0, vertCount - 2);
+        }
+
+        sb.Begin(
+            SpriteSortMode.Deferred,
+            BlendState.AlphaBlend,
+            transformMatrix.HasValue ? SamplerState.LinearClamp : Main.DefaultSamplerState,
+            DepthStencilState.None,
+            Main.Rasterizer,
+            null,
+            activeTransform
+        );
     }
 }

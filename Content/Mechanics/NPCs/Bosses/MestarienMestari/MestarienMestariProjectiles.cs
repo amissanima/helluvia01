@@ -10,9 +10,9 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Buffs;
 using helluvia01.Content.Mechanics.Orbs;
-using helluvia01.Content.Particles;
 using helluvia01.Content.Graphics;
 using static helluvia01.Content.NPCs.Bosses.MestarienMestari.ConclaveSawbladeWallProjectile;
+using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MestarienMestari;
 
