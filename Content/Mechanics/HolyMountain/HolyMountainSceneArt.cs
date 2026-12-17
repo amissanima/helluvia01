@@ -13,7 +13,8 @@ namespace helluvia01.Content.Mechanics.HolyMountain;
 public sealed class HolyMountainSceneArt : ModSystem
 {
     private const int PixelScale = 1;
-    private const int LightFloor = 164;
+    private const int LightFloor = 66;
+    private const int FoundationLightFloor = 48;
     private const int CanopyGapMin = 4;
     private const int CanopyGapVariation = 8;
     private const int SacredAxisClearance = 13;
@@ -21,7 +22,7 @@ public sealed class HolyMountainSceneArt : ModSystem
     private const int FloorGrowthGap = 9;
     internal static bool Enabled = true;
 
-    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRoot, FloorRoot }
+    private enum Kind { BrokenColumn, Slab, Books, Urn, Reliquary, Chain, Cloth, Rubble, Mourner, VesselRack, FallenStatue, Bones, Root, VineCurtain, RootFan, MossFringe, MossStone, Fern, BrokenCornice, Lichen, Bookcase, ArchiveCabinet, WritingDesk, Chandelier, Candelabrum, CandleCluster, ScrollRack, GalleryRail, GreatRoot, FloorRoot, AlchemicalFresco, WornIcon, TornBanner, SideShelf, ArchiveDebris, HiddenShaftDebris, FoundationRoot }
     private readonly record struct Placement(Kind Kind, Rectangle Bounds, bool Flip, Color Tint);
     private static readonly Dictionary<Kind, Texture2D> Textures = new();
     private static readonly Dictionary<Point, List<Placement>> Cells = new();
@@ -77,6 +78,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         IndexFloorGrowth(242, 408, f, a, 117);
         IndexFloorGrowth(68, 152, 236, -1000, 131);
 
+        IndexRelics(f, s);
         IndexLibrary();
         IndexLargeRoots(f,s,a);
 
@@ -141,6 +143,47 @@ public sealed class HolyMountainSceneArt : ModSystem
         // actual gallery architecture and its dark carved railings.
         Add(Kind.BrokenCornice, a - 52, f - 54, 0, 0, false, Cold);
         Add(Kind.BrokenCornice, a + 52, f - 54, 0, 0, true, Cold);
+    }
+
+    private static void IndexRelics(int floor, int axis)
+    {
+        int gallery = HolyMountainLayout.GalleryY;
+        // The fresco occupies the wall BELOW the relic, not the luminous ring.
+        Add(Kind.AlchemicalFresco, axis, floor - 11, 0, 0, false, Dark);
+        Add(Kind.WornIcon, 65, gallery - 3, 0, 0, false, Dark);
+        Add(Kind.WornIcon, 164, gallery - 4, 0, 0, true, Dark);
+        Add(Kind.TornBanner, 88, gallery - 12, 0, 0, false, Dark);
+        Add(Kind.TornBanner, 145, gallery - 13, 0, 0, true, Dark);
+        Add(Kind.SideShelf, 70, gallery, 0, 0, false, Dark);
+        Add(Kind.SideShelf, 160, gallery, 0, 0, true, Dark);
+        Add(Kind.SideShelf, 68, floor, 0, 0, false, Dark);
+        Add(Kind.SideShelf, 166, floor, 0, 0, true, Dark);
+        foreach (int x in new[] { 73, 95, 129, 151, 167 })
+            Add(Kind.ArchiveDebris, x, floor, (x % 7) - 3, 0, x % 2 == 0, Dark);
+        foreach (int x in new[] { 75, 97, 131, 154 })
+            Add(Kind.ArchiveDebris, x, gallery, 0, 0, x % 2 != 0, Dark);
+
+        // Two heavy roots meet the actual uneven roof above the sacred axis.
+        foreach (int x in new[] { axis - 8, axis + 9 })
+        {
+            for (int y = 55; y < floor - 42; y++)
+            {
+                if (!Solid(x, y - 1) || !OpenWall(x, y)) continue;
+                AddAt(Kind.GreatRoot, x * 16 + 8, y * 16 - 14, x > axis, LichenTint);
+                break;
+            }
+        }
+
+        // The mouth is visually buried, but every platform and air tile is
+        // left unchanged. Draw on the back wall so the player is never hidden.
+        Add(Kind.HiddenShaftDebris, 59, floor + 5, 0, 0, false, Dark);
+        Add(Kind.RootFan, 59, floor + 8, 0, 0, true, Dark);
+        // These are sampled only by the solid masonry draw pass.
+        foreach (int x in new[] { 73, 112, 151, 186, 231, 268, 326, 384 })
+        {
+            AddAt(Kind.FoundationRoot, x * 16 + 8, (floor + 1) * 16, x % 2 == 0, Dark);
+            AddAt(Kind.FoundationRoot, (x + 6) * 16 + 8, (floor + 23) * 16, x % 2 != 0, Dark);
+        }
     }
 
     private static void IndexLibrary()
@@ -324,6 +367,13 @@ public sealed class HolyMountainSceneArt : ModSystem
         Kind.GalleryRail => (92, 45),
         Kind.GreatRoot => (158, 330),
         Kind.FloorRoot => (160, 84),
+        Kind.AlchemicalFresco => (410, 248),
+        Kind.WornIcon => (92, 132),
+        Kind.TornBanner => (92, 172),
+        Kind.SideShelf => (108, 176),
+        Kind.ArchiveDebris => (128, 38),
+        Kind.HiddenShaftDebris => (210, 142),
+        Kind.FoundationRoot => (210, 380),
         _ => (90, 25)
     };
 
@@ -349,7 +399,11 @@ public sealed class HolyMountainSceneArt : ModSystem
         }
     }
 
-    internal static void DrawWallCell(int i, int j, SpriteBatch batch)
+    internal static void DrawWallCell(int i, int j, SpriteBatch batch) => DrawCell(i, j, batch, false);
+
+    internal static void DrawSolidCell(int i, int j, SpriteBatch batch) => DrawCell(i, j, batch, true);
+
+    private static void DrawCell(int i, int j, SpriteBatch batch, bool solid)
     {
         if (!Enabled || Main.dedServ)
             return;
@@ -362,6 +416,7 @@ public sealed class HolyMountainSceneArt : ModSystem
         Color light = Lighting.GetColor(i, j);
         foreach (Placement prop in stack)
         {
+            if (solid != (prop.Kind == Kind.FoundationRoot)) continue;
             Rectangle part = Rectangle.Intersect(cell, prop.Bounds);
             if (part.Width <= 0 || part.Height <= 0)
                 continue;
@@ -372,10 +427,11 @@ public sealed class HolyMountainSceneArt : ModSystem
             int sh = part.Height / PixelScale;
             if (prop.Flip)
                 sx = tex.Width - sx - sw;
+            int minimum = solid ? FoundationLightFloor : LightFloor;
             Color tint = new(
-                Math.Max((int)light.R, LightFloor) * prop.Tint.R / 255,
-                Math.Max((int)light.G, LightFloor) * prop.Tint.G / 255,
-                Math.Max((int)light.B, LightFloor) * prop.Tint.B / 255);
+                Math.Max((int)light.R, minimum) * prop.Tint.R / 255,
+                Math.Max((int)light.G, minimum) * prop.Tint.G / 255,
+                Math.Max((int)light.B, minimum) * prop.Tint.B / 255);
             batch.Draw(tex, new Vector2(part.X, part.Y) - Main.screenPosition + offset,
                 new Rectangle(sx, sy, sw, sh), tint, 0f, Vector2.Zero, PixelScale,
                 prop.Flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);
@@ -718,6 +774,147 @@ public sealed class HolyMountainSceneArt : ModSystem
                 }
                 c.Box(1,39,90,5,WoodDark); c.Box(2,39,88,1,WoodEdge);
                 break;
+            case Kind.AlchemicalFresco:
+            {
+                Color plaster = new(99, 83, 63);
+                Color faded = new(137, 115, 77);
+                Color pigment = new(98, 67, 52);
+                c.Poly(Shade, 8, 240, 8, 85, 32, 31, 95, 9, 205, 1, 315, 9, 378, 31, 402, 85, 402, 240);
+                c.Poly(plaster, 16, 232, 16, 87, 40, 37, 100, 17, 205, 8, 310, 17, 370, 37, 394, 87, 394, 232);
+                // A faded sun, lunar arc and branching alchemical tree.
+                Ring(c, 205, 72, 38, faded, 2);
+                Ring(c, 205, 72, 31, pigment, 1);
+                for (int ray = 0; ray < 12; ray++)
+                {
+                    float angle = ray * MathHelper.TwoPi / 12f;
+                    c.Line(205 + (int)(MathF.Cos(angle)*42), 72 + (int)(MathF.Sin(angle)*42),
+                        205 + (int)(MathF.Cos(angle)*51), 72 + (int)(MathF.Sin(angle)*51), faded, 2);
+                }
+                c.Line(205, 208, 205, 113, faded, 5);
+                for (int b = 0; b < 4; b++)
+                {
+                    int by = 132 + b * 18;
+                    int reach = 38 + b * 15;
+                    foreach (int side in new[] {-1, 1})
+                    {
+                        c.Line(205, by, 205 + side * reach, by - 20, faded, 3);
+                        c.Line(205 + side * reach, by - 20, 205 + side * (reach + 10), by - 35, faded, 2);
+                        c.Diamond(205 + side * (reach + 10), by - 36, 8, 12, pigment);
+                    }
+                }
+                foreach(int side in new[]{-1,1})
+                {
+                    int cx=205+side*134;
+                    Ring(c,cx,104,25,faded,2);
+                    c.Line(cx-17,104,cx+17,104,pigment,2);
+                    c.Line(cx,87,cx,121,pigment,2);
+                    SmallVessel(c,cx-20,169,40,47);
+                }
+                c.Box(28,219,354,3,faded);
+                // Large missing flakes and fractures reveal the masonry below.
+                for(int k=0;k<55;k++)
+                {
+                    int px=12+(int)(SiteHash(k,401)%383);
+                    int py=12+(int)(SiteHash(k,409)%224);
+                    int radius=2+(int)(SiteHash(k,419)%12);
+                    c.Poly(Color.Transparent,px-radius,py,px,py-radius,px+radius,py-2,px+radius/2,py+radius);
+                }
+                c.Line(54,41,82,97,Shade,2); c.Line(82,97,70,133,Shade,2);
+                c.Line(337,24,318,80,Shade,2); c.Line(318,80,354,132,Shade,1);
+                break;
+            }
+            case Kind.WornIcon:
+            {
+                c.Box(3,3,w-6,h-6,WoodDark);
+                c.Box(7,7,w-14,h-14,Brass);
+                c.Box(11,11,w-22,h-22,new Color(87,72,57));
+                Ring(c,w/2,40,19,Gold,2);
+                c.Diamond(w/2,70,25,42,Cloth);
+                c.Diamond(w/2,43,12,16,Ivory);
+                c.Line(17,19,40,55,Shade,2);
+                c.Poly(Color.Transparent,0,0,27,0,10,18,0,33);
+                c.Poly(Color.Transparent,w,h,w-29,h,w-10,h-22);
+                break;
+            }
+            case Kind.TornBanner:
+            {
+                Color fadedRed = new(83,45,39);
+                c.Box(2,2,w-4,5,WoodDark);
+                c.Poly(fadedRed,8,8,w-8,8,w-13,144,w-25,132,w-36,168,w-49,140,w-63,158,12,132);
+                c.Line(17,10,20,131,Brass,2); c.Line(w-18,10,w-22,130,Brass,2);
+                c.Diamond(w/2,66,22,32,Gold); c.Diamond(w/2,66,17,26,fadedRed);
+                c.Line(w/2,44,w/2,88,Brass,2);
+                c.Poly(Color.Transparent,32,112,43,125,38,147,28,134);
+                break;
+            }
+            case Kind.SideShelf:
+            {
+                // A narrow perspective face with a recessed vanishing side.
+                c.Poly(WoodDark,3,23,68,3,105,20,105,174,68,159,3,174);
+                c.Poly(Wood,5,25,66,7,66,155,5,171);
+                c.Poly(Ink,12,31,59,16,59,147,12,159);
+                c.Poly(new Color(51,36,30),69,8,102,23,102,169,69,154);
+                for(int row=0;row<4;row++)
+                {
+                    int by=61+row*31;
+                    c.Poly(WoodEdge,8,by,65,by-15,65,by-11,8,by+5);
+                    for(int k=0;k<5;k++)
+                    {
+                        int bx=13+k*9;
+                        int bh=12+(int)(SiteHash(row*5+k,431)%14);
+                        int bottom=by-k*2-2;
+                        if(SiteHash(row*5+k,433)%5!=0) Book(c,bx,bottom-bh,8,bh,BookCovers[(row+k)%BookCovers.Length]);
+                    }
+                }
+                c.Line(69,8,69,156,WoodEdge,2);
+                break;
+            }
+            case Kind.ArchiveDebris:
+            {
+                Rock(c,4,22,28,15); Rock(c,88,23,36,14);
+                Book(c,29,21,29,10,BookCovers[0]);
+                c.Poly(Wax,47,29,65,19,85,22,75,35,50,36);
+                c.Line(52,28,75,25,Shade,1);
+                c.Line(15,34,45,11,WoodDark,5);
+                c.Poly(Stone,96,19,104,9,118,12,108,23);
+                Candle(c,82,35,10);
+                break;
+            }
+            case Kind.HiddenShaftDebris:
+            {
+                for(int k=0;k<14;k++)
+                {
+                    int px=(int)(SiteHash(k,443)%175);
+                    int py=25+(int)(SiteHash(k,449)%88);
+                    Rock(c,px,py,22+(int)(SiteHash(k,457)%27),13+(int)(SiteHash(k,461)%20));
+                }
+                c.Line(10,108,188,31,WoodDark,10); c.Line(10,106,188,29,Wood,4);
+                c.Line(34,25,171,125,WoodDark,8);
+                for(int k=0;k<5;k++) Book(c,24+k*30,96+k%2*12,26,13,BookCovers[k]);
+                Moss(c,15,72,177,50,463);
+                break;
+            }
+            case Kind.FoundationRoot:
+            {
+                for(int b=0;b<5;b++)
+                {
+                    int px=35+b*30, py=0;
+                    int len=170+(int)(SiteHash(b,467)%195);
+                    for(int yy=2;yy<len;yy+=3)
+                    {
+                        float t=yy/(float)len;
+                        int xx=35+b*30+(int)(MathF.Sin(yy*.022f+b)*25*t)+(int)((b-2)*24*t);
+                        int thickness=Math.Max(1,(int)((1-t)*(17-b%3*3)));
+                        c.Line(px,py,xx,yy,BarkDark,thickness+3);
+                        c.Line(px+1,py,xx+1,yy,Bark,thickness);
+                        if(thickness>5)c.Line(px+2,py,xx+2,yy,BarkEdge,1);
+                        if(yy%33==2 && yy>20)
+                            c.Line(xx,yy,xx+(b%2==0?-23:23),yy+31,BarkDark,3);
+                        px=xx;py=yy;
+                    }
+                }
+                break;
+            }
             case Kind.GreatRoot:
                 // Interwoven heavy dark-brown roots. Native stepped ridges
                 // and a few chipped branches instead of realistic hairlines.
@@ -791,6 +988,18 @@ public sealed class HolyMountainSceneArt : ModSystem
         texture.SetData(c.Pixels);
         Textures.Add(kind, texture);
         return texture;
+    }
+
+    private static void Ring(Canvas c, int x, int y, int radius, Color color, int width)
+    {
+        int px=x+radius, py=y;
+        for(int i=1;i<=80;i++)
+        {
+            float a=i*MathHelper.TwoPi/80f;
+            int nx=x+(int)(MathF.Cos(a)*radius), ny=y+(int)(MathF.Sin(a)*radius);
+            c.Line(px,py,nx,ny,color,width);
+            px=nx;py=ny;
+        }
     }
 
     private static void Shelf(Canvas c,int w,int h,int variant)

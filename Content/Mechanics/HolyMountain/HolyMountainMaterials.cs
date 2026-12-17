@@ -47,28 +47,28 @@ public sealed class HolyMountainRecessWall : HolyMountainMasonryWall
 {
     protected override int Material => 6;
     protected override Color MapColor => new(61, 63, 53);
-    protected override Vector3 Ambient => new(0.16f, 0.15f, 0.12f);
+    protected override Vector3 Ambient => new(0.035f, 0.033f, 0.028f);
 }
 
 public sealed class HolyMountainWall : HolyMountainMasonryWall
 {
     protected override int Material => 7;
     protected override Color MapColor => new(84, 79, 60);
-    protected override Vector3 Ambient => new(0.35f, 0.30f, 0.22f);
+    protected override Vector3 Ambient => new(0.095f, 0.078f, 0.058f);
 }
 
 public sealed class HolyMountainTempleWall : HolyMountainMasonryWall
 {
     protected override int Material => 8;
     protected override Color MapColor => new(79, 83, 81);
-    protected override Vector3 Ambient => new(0.27f, 0.29f, 0.30f);
+    protected override Vector3 Ambient => new(0.070f, 0.080f, 0.092f);
 }
 
 public sealed class HolyMountainReliefWall : HolyMountainMasonryWall
 {
     protected override int Material => 9;
     protected override Color MapColor => new(99, 91, 69);
-    protected override Vector3 Ambient => new(0.34f, 0.29f, 0.21f);
+    protected override Vector3 Ambient => new(0.10f, 0.082f, 0.060f);
 }
 
 public sealed class HolyMountainAzothTile : ModTile

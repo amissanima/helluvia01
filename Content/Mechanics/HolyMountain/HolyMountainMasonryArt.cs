@@ -16,8 +16,8 @@ public sealed class HolyMountainMasonryArt : ModSystem
     private const int TilePixels = 16;
     private const int PatternTiles = 8;
     private const int BandPixels = TilePixels * PatternTiles;
-    private const int SolidLightFloor = 166;
-    private const int WallLightFloor = 140;
+    private const int SolidLightFloor = 79;
+    private const int WallLightFloor = 53;
     private const string AtlasPath = "helluvia01/Content/Mechanics/HolyMountain/Assets/MasonryAtlas";
 
     private static Asset<Texture2D>? _atlas;
@@ -64,6 +64,8 @@ public sealed class HolyMountainMasonryArt : ModSystem
         };
         tint = new Color(tint.R*grade.R/255,tint.G*grade.G/255,tint.B*grade.B/255);
         batch.Draw(_atlas.Value, position, source, tint);
+        if (!wall && SubworldLibrary.SubworldSystem.IsActive<HolyMountainSubworld>())
+            HolyMountainSceneArt.DrawSolidCell(i, j, batch);
         return false;
     }
 }

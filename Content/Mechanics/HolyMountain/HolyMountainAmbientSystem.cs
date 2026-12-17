@@ -12,16 +12,20 @@ namespace helluvia01.Content.Mechanics.HolyMountain;
 public sealed class HolyMountainAmbientSystem : ModSystem
 {
     private const int SanctuaryFirstLightOffset = 20;
-    private const int SanctuaryLightSpacing = 29;
-    private const int TempleLightSpacing = 26;
+    private const int SanctuaryLightSpacing = 42;
+    private const int TempleLightSpacing = 42;
     private const int SecretShaftCenter = 59;
     private const int SecretFloor = 236;
-    private const float WarmIntensity = 0.85f;
-    private const float CoolIntensity = 0.70f;
-    private const float ShaftIntensity = 0.48f;
+    private const float WarmIntensity = 0.66f;
+    private const float CoolIntensity = 0.52f;
+    private const float ShaftIntensity = 0.24f;
     private const float BeamOpacity = 0.085f;
     private const float HaloOpacity = 0.12f;
     private const float ViewMargin = 900f;
+    private const int DustPerRoom = 100;
+    private const float DustOpacity = 0.23f;
+    private const float FogOpacity = 0.035f;
+    internal static bool AirEffectsEnabled = true;
 
     private static readonly Vector3 Warm = new(1f, 0.77f, 0.47f);
     private static readonly Vector3 Cool = new(0.76f, 0.85f, 1f);
@@ -43,7 +47,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         {
             AddLight(x, floor - 7, Warm, WarmIntensity);
             AddLight(x, floor - 21, Warm, WarmIntensity * 0.48f);
-            AddLight(x, floor - 34, Warm, WarmIntensity * 0.28f);
+            // Leave the ceiling and recesses dark.
         }
 
         AddLight(HolyMountainLayout.SanctuaryDaisCenter.X, floor - 9, Warm, 1.05f);
@@ -54,7 +58,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         foreach(int x in ArchiveLights)
         {
             AddLight(x,gallery-5,Warm,0.54f);
-            AddLight(x,gallery-12,Warm,0.32f);
+            AddLight(x,gallery-12,Warm,0.15f);
         }
 
         for (int x = passage.Left + 8; x < passage.Right; x += 14)
@@ -67,7 +71,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         {
             AddLight(x, floor - 9, Cool, CoolIntensity);
             AddLight(x, floor - 25, Cool, CoolIntensity * 0.53f);
-            AddLight(x, floor - 44, Cool, CoolIntensity * 0.30f);
+            // The high vault is lit only near the sacred axis.
         }
 
         Point anchor = HolyMountainLayout.AzothAnchor;
@@ -112,6 +116,12 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         }
 
         HolyMountainSanctuaryArt.Draw(batch, time);
+        if (AirEffectsEnabled)
+        {
+            DrawAir(batch, HolyMountainLayout.Sanctuary, Gold, time, 13);
+            DrawAir(batch, HolyMountainLayout.Work, Pearl, time, 37);
+            DrawAir(batch, new Rectangle(66, 211, 86, 25), Gold, time, 71);
+        }
 
         Vector2 azoth = TileCenter(anchor.X, anchor.Y);
         if (Visible(azoth))
@@ -128,6 +138,53 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         }
 
         batch.End();
+    }
+
+    private static float Hash01(int i, int salt)
+    {
+        unchecked
+        {
+            uint h = (uint)i * 374761393u ^ (uint)salt * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return (h ^ (h >> 16)) / (float)uint.MaxValue;
+        }
+    }
+
+    private static bool AirAt(Vector2 p)
+    {
+        int x = (int)(p.X / 16f), y = (int)(p.Y / 16f);
+        return WorldGen.InWorld(x,y,4) && !Main.tile[x,y].HasTile && Main.tile[x,y].WallType != 0;
+    }
+
+    private static void DrawAir(SpriteBatch batch, Rectangle room, Color tint, float time, int salt)
+    {
+        // World-anchored motes; bounded draw count and no Dust or RNG allocation.
+        float left = room.Left * 16f, top = room.Top * 16f;
+        float width = room.Width * 16f, height = room.Height * 16f;
+        for(int i=0;i<DustPerRoom;i++)
+        {
+            float phase = Hash01(i,salt) * MathHelper.TwoPi;
+            float u = Hash01(i,salt+1) + time * (0.0015f + Hash01(i,salt+2)*0.002f);
+            u -= MathF.Floor(u);
+            Vector2 p = new(left + u*width, top + Hash01(i,salt+3)*height + MathF.Sin(time*.24f+phase)*14f);
+            if(!Visible(p) || !AirAt(p)) continue;
+            Color light = Lighting.GetColor((int)(p.X/16f),(int)(p.Y/16f));
+            float brightness = Math.Max(light.R,Math.Max(light.G,light.B))/255f;
+            float fade = MathF.Sin(u*MathHelper.Pi) * (0.45f + 0.55f*MathF.Pow(MathF.Sin(time*.45f+phase),2f));
+            DrawBloom(batch,p,tint,3f+Hash01(i,salt+4)*5f,DustOpacity*brightness*fade);
+        }
+
+        // Very faint localized haze inside open bays, rather than a screen-wide
+        // layer. Require the entire sampled footprint to be in open space.
+        for(int i=0;i<6;i++)
+        {
+            Vector2 p = new(left+width*(i+1)/7f+MathF.Sin(time*.12f+i+salt)*18f,
+                room.Bottom*16f-94f-MathF.Sin(time*.20f+i)*11f);
+            if(!Visible(p) || !AirAt(p) || !AirAt(p+new Vector2(-55,-40)) ||
+               !AirAt(p+new Vector2(55,-40)) || !AirAt(p+new Vector2(-55,40)) ||
+               !AirAt(p+new Vector2(55,40))) continue;
+            DrawBloom(batch,p,tint,110f,FogOpacity);
+        }
     }
 
     private static void AddLight(int x, int y, Vector3 rgb, float intensity)
