@@ -369,6 +369,89 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             }
         }
     }
+    private static void DrawSoftDiffusedBeamGlow(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        bool isVertical,
+        Color crimson,
+        Color magma,
+        Color hotCore,
+        float alpha,
+        float time)
+    {
+        if (worldPoints.Length < 2 || alpha <= 0.01f)
+            return;
+
+        Vector2 startScreen = worldPoints[0] - Main.screenPosition;
+        Vector2 endScreen = worldPoints[^1] - Main.screenPosition;
+        Vector2 spanVec = endScreen - startScreen;
+        float totalLen = spanVec.Length();
+        if (totalLen < 2f)
+            return;
+
+        float beamRot = spanVec.ToRotation();
+        Vector2 beamMid = (startScreen + endScreen) * 0.5f;
+
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Vector2 bloomOrigin = bloom.Size() * 0.5f;
+
+        // 1. Бесшовное рассеянное свечение вдоль всей длины луча (один вытянутый SoftBloomCircle — без прямоугольников)
+        float auraLen = totalLen * 1.34f;
+        float outerWidth = isVertical ? 165f : 132f;
+        float innerWidth = isVertical ? 88f : 70f;
+
+        sb.Draw(bloom, beamMid, null, EffectDrawing.Emission(crimson, 0.34f * alpha),
+            beamRot, bloomOrigin, new Vector2(auraLen / bloom.Width, outerWidth / bloom.Height),
+            SpriteEffects.None, 0f);
+
+        sb.Draw(bloom, beamMid, null, EffectDrawing.Emission(magma, 0.30f * alpha),
+            beamRot, bloomOrigin, new Vector2((auraLen * 0.88f) / bloom.Width, innerWidth / bloom.Height),
+            SpriteEffects.None, 0f);
+
+        // 2. Мягкий рассеивающийся свет через шейдер RadialRays вдоль оси луча
+        int nodeCount = Math.Clamp((int)(totalLen / 95f) + 1, 2, 4);
+        Color deepCrimson = new(72, 6, 20);
+
+        for (int i = 0; i < nodeCount; i++)
+        {
+            float u = (i + 0.5f) / nodeCount;
+            Vector2 nodeScreen = Vector2.Lerp(startScreen, endScreen, u);
+            float env = 0.45f + 0.55f * MathF.Sin(u * MathHelper.Pi);
+            float diam = (isVertical ? 175f : 142f) * (0.78f + 0.32f * env);
+            float spin = beamRot + time * (i % 2 == 0 ? 0.65f : -0.55f) + i * 1.37f;
+
+            EffectDrawing.DrawSapphireRays(
+                sb: sb,
+                screenPos: nodeScreen,
+                diameterPx: diam,
+                rotation: spin,
+                outerColor: deepCrimson,
+                innerColor: crimson,
+                coreColor: magma,
+                intensity: (isVertical ? 0.42f : 0.34f) * alpha * env,
+                rayDensity: 0.90f,
+                coreRadius: 0.24f
+            );
+        }
+
+        // 3. Мягкий световой венец на голове шлейфа у игрока
+        float headDiam = isVertical ? 160f : 128f;
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: endScreen,
+            diameterPx: headDiam,
+            rotation: beamRot - time * 1.1f,
+            outerColor: deepCrimson,
+            innerColor: magma,
+            coreColor: hotCore,
+            intensity: (isVertical ? 0.52f : 0.42f) * alpha,
+            rayDensity: 1.05f,
+            coreRadius: 0.20f
+        );
+
+        sb.Draw(bloom, endScreen, null, EffectDrawing.Emission(magma, 0.34f * alpha),
+            0f, bloomOrigin, (headDiam * 0.72f) / bloom.Width, SpriteEffects.None, 0f);
+    }
 
     private DamageClass GetBestDamageClass()
     {
@@ -466,28 +549,31 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-        // 2. Шейдерная лента шлейфа (ScrollRibbon.fx) + молния + таранный клин на игроке
+      // 2. Мягкий рассеивающийся свет + шейдерная лента с плавным сведением обоих концов
         if (trailPoints.Count >= 2)
         {
             float trailAlpha = IsDashing ? 1f : (trailFadeTimer / (float)TrailFadeDuration);
             bool isVertical = MathF.Abs(dashDirection.Y) > 0.5f;
             ReadOnlySpan<Vector2> span = CollectionsMarshal.AsSpan(trailPoints);
 
-            // Внешняя агрессивная обсидианово-багровая лента
+            // 2а. Широкое мягкое рассеивание света ПОД лучом (убирает жёсткий силуэт трубы)
+            DrawSoftDiffusedBeamGlow(sb, span, isVertical, crimson, magma, hotCore, trailAlpha, time);
+
+            // 2б. Более воздушная багрово-тёмная шейдерная оболочка (оба конца плавно сведены в 0)
             EffectDrawing.DrawCurvedRibbonMesh(
                 worldPoints: span,
-                maxWidthPx: isVertical ? 54f : 42f,
-                darkColor: obsidian,
+                maxWidthPx: isVertical ? 48f : 38f,
+                darkColor: new Color(46, 5, 16),
                 primaryColor: crimson,
                 coreColor: magma,
                 scrollSpeed: 4.8f,
-                turbulence: 1.05f,
-                opacity: 0.92f * trailAlpha,
+                turbulence: 1.15f,
+                opacity: 0.56f * trailAlpha,
                 taperStart: true,
-                taperEnd: false
+                taperEnd: true
             );
 
-            // Внутренний раскалённый сердечник потока
+            // 2в. Раскалённый внутренний поток (тоже мягко сходит на нет у игрока)
             EffectDrawing.DrawCurvedRibbonMesh(
                 worldPoints: span,
                 maxWidthPx: isVertical ? 22f : 16f,
@@ -495,13 +581,13 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 primaryColor: magma,
                 coreColor: hotCore,
                 scrollSpeed: 7.2f,
-                turbulence: 0.75f,
-                opacity: 0.95f * trailAlpha,
+                turbulence: 0.85f,
+                opacity: 0.78f * trailAlpha,
                 taperStart: true,
-                taperEnd: false
+                taperEnd: true
             );
 
-            // Живой разряд вдоль шлейфа
+            // 2г. Живой разряд вдоль оси шлейфа
             if (trailPoints.Count >= 3)
             {
                 EffectDrawing.DrawUltraHDLightning(
@@ -509,9 +595,9 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                     startScreenPos: trailPoints[0] - Main.screenPosition,
                     endScreenPos: trailPoints[^1] - Main.screenPosition,
                     seed: MathF.Floor(time * 28f) * 3.7f + Player.whoAmI * 11f,
-                    thicknessPx: isVertical ? 3.8f : 2.8f,
-                    maxDisplacementPx: isVertical ? 24f : 16f,
-                    opacity: 0.90f * trailAlpha,
+                    thicknessPx: isVertical ? 3.2f : 2.4f,
+                    maxDisplacementPx: isVertical ? 22f : 15f,
+                    opacity: 0.82f * trailAlpha,
                     darkShadowColor: obsidian,
                     primaryGlowColor: isVertical ? magma : crimson,
                     coreColor: hotCore,
