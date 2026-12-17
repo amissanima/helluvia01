@@ -46,6 +46,7 @@ public sealed class HolyMountainAmbientSystem : ModSystem
         }
 
         AddLight(HolyMountainLayout.SanctuaryDaisCenter.X, floor - 9, Warm, 1.05f);
+        HolyMountainSanctuaryArt.AddLighting();
 
         for (int x = passage.Left + 8; x < passage.Right; x += 14)
         {
@@ -100,6 +101,8 @@ public sealed class HolyMountainAmbientSystem : ModSystem
             DrawShaft(batch, TileCenter(x, floor - 21), Gold, 330f, 52f,
                 BeamOpacity * (0.88f + 0.12f * MathF.Sin(time * 0.9f + x)));
         }
+
+        HolyMountainSanctuaryArt.Draw(batch, time);
 
         Vector2 azoth = TileCenter(anchor.X, anchor.Y);
         if (Visible(azoth))

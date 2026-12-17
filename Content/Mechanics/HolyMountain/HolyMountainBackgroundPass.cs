@@ -45,16 +45,34 @@ internal static class HolyMountainBackgroundPass
         int floor = HolyMountainLayout.FloorY;
         int axis = HolyMountainLayout.AzothAnchor.X;
 
-        // The old sanctuary: two unequal surviving bays, with the third
-        // reduced to its springing stones. Keep the upper rock silhouette.
+        // Sanctuary: a single monumental surviving reliquary, framed by two
+        // broken side bays. The cliff silhouette and walkable geometry remain intact.
         BaseCourse(sanctuary, floor, p);
-        Niche(sanctuary.Left + 28, floor - 6, 10, SanctuaryNicheHeight, 11, p, true, 0);
-        Niche(sanctuary.Right - 28, floor - 6, 12, SanctuaryNicheHeight + 5, 14, p, true, 1);
-        Pilaster(sanctuary.Left + 52, floor - 44, floor - 6, 2, p, true);
-        Pilaster(sanctuary.Right - 49, floor - 39, floor - 6, 2, p, true);
-        // Fragments of a former lintel; intentional gaps tell the ruin story.
-        Course(sanctuary.Left + 18, sanctuary.Left + 41, floor - 48, 2, p.Relief, p);
-        Course(sanctuary.Right - 37, sanctuary.Right - 17, floor - 46, 1, p.Relief, p);
+        int sacredAxis = HolyMountainLayout.SanctuaryDaisCenter.X;
+        Niche(sacredAxis, floor - 5, 24, 63, 23, p, false, -1);
+        Niche(sacredAxis, floor - 8, 17, 52, 18, p, false, -1);
+        foreach (int side in new[] { -1, 1 })
+        {
+            int bay = sacredAxis + side * 38;
+            Niche(bay, floor - 6, 12, side < 0 ? 34 : 42, 13, p, true, side < 0 ? 0 : 1);
+            Pilaster(sacredAxis + side * 27, floor - 49, floor - 5, 2, p, true);
+            Pilaster(sacredAxis + side * 53, floor - 31, floor - 5, 2, p, true);
+            // Unequal surviving lintels and carved side relics.
+            Course(bay - 8, bay + 9, floor - 10, 2, p.Relief, p);
+            Course(bay - 4, bay + 5, floor - 13, 2, p.Warm, p);
+            Mandorla(bay, floor - 23, 5, 9, p.Relief, p);
+            Course(bay, bay + 1, floor - 30, 14, p.Warm, p);
+            Course(sacredAxis + side * 27 - 3, sacredAxis + side * 27 + 4,
+                floor - 50, 2, p.Relief, p);
+        }
+        // Stone rose, recessed gold setting and a pedestal in relief.
+        int sacredY = floor - 38;
+        Mandorla(sacredAxis, sacredY, 13, 18, p.Relief, p);
+        Mandorla(sacredAxis, sacredY, 9, 13, p.Warm, p);
+        Course(sacredAxis - 5, sacredAxis + 6, floor - 16, 2, p.Relief, p);
+        Course(sacredAxis - 8, sacredAxis + 9, floor - 13, 2, p.Warm, p);
+        Course(sacredAxis - 12, sacredAxis + 13, floor - 10, 2, p.Relief, p);
+        Course(sacredAxis - 15, sacredAxis + 16, floor - 7, 1, p.Warm, p);
 
         // Compressed passage: low horizontal courses guide the eye toward
         // the chamber, while the central blind shaft becomes a tall recess.
