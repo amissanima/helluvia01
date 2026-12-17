@@ -140,6 +140,7 @@ internal static class HolyMountainWorldBuilder
 
         // The finishing pass changes materials only; collision and room geometry stay intact.
         HolyMountainMasonryPass.Apply();
+        HolyMountainBackgroundPass.Apply();
 
         // Reframe generated tiles after the layout is complete.
         for (int x = 40; x < temple.Right + 2; x++)

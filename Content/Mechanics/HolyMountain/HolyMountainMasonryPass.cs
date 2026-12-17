@@ -80,6 +80,18 @@ internal static class HolyMountainMasonryPass
                 else if (y < floor && inSanctuary && (exposedBottom || exposedSide))
                     material = rubble;
 
+                // A recessed bedding course separates the bright moldings from
+                // the deep foundation. Keep the deck and the secret shaft intact.
+                if (inTemple && y > floor && y <= floor + 3)
+                    material = y == floor + 1 ? relief : weathered;
+                if (inPassage && y == floor + BridgeDeckThickness &&
+                    Main.tile[x, y - 1].HasTile && exposedSide)
+                    material = relief;
+                // Soften the threshold shoulders without changing the opening.
+                if (gate && y >= passage.Top - 8 && y < floor &&
+                    Math.Abs(x - temple.Left) >= GateHalfWidth - 1 && !exposedBottom)
+                    material = weathered;
+
                 tile.TileType = material;
             }
 
