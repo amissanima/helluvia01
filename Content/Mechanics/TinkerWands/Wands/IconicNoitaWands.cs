@@ -15,7 +15,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class WandOfSwiftness : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.RainbowRod;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Purple;
         public override int WandValue => Item.sellPrice(platinum: 1);
         public override Color WandAccentColor => new(105, 255, 195);
@@ -42,7 +42,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class WandOfMultitudes : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.NebulaArcanum;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Purple;
         public override int WandValue => Item.sellPrice(platinum: 1);
         public override Color WandAccentColor => new(185, 130, 255);
@@ -68,7 +68,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class WandOfDestruction : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.InfernoFork;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Red;
         public override int WandValue => Item.sellPrice(platinum: 1);
         public override Color WandAccentColor => new(245, 55, 75);
@@ -95,7 +95,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class SauvanYdinWand : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.ShadowbeamStaff;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Red;
         public override int WandValue => Item.sellPrice(platinum: 1, gold: 50);
         public override Color WandAccentColor => new(255, 190, 90);
@@ -121,7 +121,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class TrueSampoWand : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.LastPrism;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Purple;
         public override int WandValue => Item.sellPrice(platinum: 5);
         public override Color WandAccentColor => new(255, 225, 120);

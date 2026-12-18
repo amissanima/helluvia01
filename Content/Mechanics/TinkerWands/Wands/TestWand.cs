@@ -14,7 +14,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
 {
     public class TestNoitaWand : ModItem, ITinkerWandHost
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.WandofSparking;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
 
         private const bool PrintDebugTrace = true;
 

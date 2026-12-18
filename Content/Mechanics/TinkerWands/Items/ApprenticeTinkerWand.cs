@@ -5,7 +5,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
 {
     public class ApprenticeTinkerWand : NoitaWandBase
     {
-        public override string Texture => "Terraria/Images/Item_" + ItemID.SpectreStaff;
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override bool AllowShuffleToggle => true;
 
         public override WandStats BaseStats => new(

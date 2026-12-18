@@ -134,8 +134,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
                 if (maxDim > 28)
                     scale = 28f / maxDim;
 
-                Vector2 center = rect.Center.ToVector2() + new Vector2(0f, 2f);
-                spriteBatch.Draw(tex, center, frame, tint, 0f, frame.Size() * 0.5f, scale, SpriteEffects.None, 0f);
+                Vector2 center = rect.Center.ToVector2() + new Vector2(0f, -5f);
+                spriteBatch.Draw(tex, center, frame, Color.White, 0f, frame.Size() * 0.5f, scale, SpriteEffects.None, 0f);
 
                 // Короткий код спелла снизу, чтобы мгновенно читать цепочку глазами
                 if (def != null)

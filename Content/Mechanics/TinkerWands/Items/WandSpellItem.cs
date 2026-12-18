@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Terraria;
-using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.Localization;
 using Terraria.ModLoader;
@@ -26,14 +24,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
 
         public override LocalizedText Tooltip => LocalizedText.Empty;
 
-        public override string Texture => Definition?.Category switch
-        {
-            SpellCategory.Projectile => "Terraria/Images/Item_" + ItemID.ManaCrystal,
-            SpellCategory.Modifier => "Terraria/Images/Item_" + ItemID.CrystalShard,
-            SpellCategory.Multicast => "Terraria/Images/Item_" + ItemID.Diamond,
-            SpellCategory.Meta => "Terraria/Images/Item_" + ItemID.SoulofMight,
-            _ => "Terraria/Images/Item_" + ItemID.FallenStar
-        };
+        public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Spells/{SpellId}";
 
         public NoitaSpellItem(SpellId spellId)
         {
@@ -53,16 +44,6 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 _ => ItemRarityID.LightPurple
             };
             Item.value = Item.sellPrice(gold: 2);
-        }
-
-        public override Color? GetAlpha(Color lightColor) => Definition?.AccentColor ?? Color.White;
-
-        public override bool PreDrawInInventory(SpriteBatch spriteBatch, Vector2 position, Rectangle frame, Color drawColor, Color itemColor, Vector2 origin, float scale)
-        {
-            Texture2D tex = TextureAssets.Item[Type].Value;
-            Color tint = Definition?.AccentColor ?? Color.White;
-            spriteBatch.Draw(tex, position, frame, tint, 0f, origin, scale, SpriteEffects.None, 0f);
-            return false;
         }
 
         public override void ModifyTooltips(List<TooltipLine> tooltips)
