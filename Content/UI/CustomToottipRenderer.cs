@@ -10,6 +10,10 @@ using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
 using Terraria.UI.Chat;
+using helluvia01.Content.Mechanics.TinkerWands.Data;
+using helluvia01.Content.Mechanics.TinkerWands.Items;
+using helluvia01.Content.Mechanics.TinkerWands.Systems;
+
 
 namespace helluvia01.Content.UI;
 
@@ -22,6 +26,11 @@ public static class CustomTooltipRenderer
     private const string PrefixBullet = "helluvia_Bullet_";
     private const string PrefixBulletCont = "helluvia_BulletCont_";
     private const string PrefixQuote = "helluvia_Quote_";
+    
+    private const string PrefixWandGrid = "helluvia_WandSpellGrid";
+    private const int WandGridSlotSize = 32;
+    private const int WandGridSlotGap = 4;
+    private const int WandGridMaxCols = 13;
 
     private const float AbilityTextIndent = 22f;
     private const float BulletIndent = 10f;
@@ -52,12 +61,15 @@ public static class CustomTooltipRenderer
         Body,
         Bullet,
         BulletCont,
-        Quote
+        Quote,
+        WandSpellGrid
     }
 
     private static readonly List<LayoutLine> _layoutCache = new(32);
 
     public static void ResetFrameFlag() => _drewTooltipThisFrame = false;
+    public static TooltipLine CreateWandSpellGridLine(Mod mod) =>
+        new(mod, PrefixWandGrid, " ") { OverrideColor = Color.Transparent };
 
     public static void BuildTooltips(Mod mod, List<TooltipLine> tooltips, TooltipProfile cfg)
     {
@@ -142,6 +154,7 @@ public static class CustomTooltipRenderer
         {
             if (line.Name == PrefixTopDivider) return LineRole.TopDivider;
             if (line.Name == PrefixBottomDivider) return LineRole.BottomDivider;
+            if (line.Name == PrefixWandGrid) return LineRole.WandSpellGrid;
             if (line.Name.StartsWith(PrefixAbility, StringComparison.Ordinal)) return LineRole.AbilityHeader;
             if (line.Name.StartsWith(PrefixBullet, StringComparison.Ordinal)) return LineRole.Bullet;
             if (line.Name.StartsWith(PrefixBulletCont, StringComparison.Ordinal)) return LineRole.BulletCont;
@@ -197,6 +210,20 @@ public static class CustomTooltipRenderer
                 cursorOffsetY += 6f;
                 _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, 20f, Color.White));
                 cursorOffsetY += 20f;
+                inQuoteBlock = false;
+                continue;
+            }
+            
+            if (role == LineRole.WandSpellGrid && item.ModItem is NoitaWandBase gridWand)
+            {
+                gridWand.EnsureInitialized();
+                Vector2 gridSize = MeasureWandSpellGrid(gridWand);
+                if (gridSize.X > maxWidth)
+                    maxWidth = Math.Min(maxAllowedInnerW, gridSize.X);
+
+                cursorOffsetY += 4f;
+                _layoutCache.Add(new LayoutLine(line, role, Array.Empty<TextSnippet>(), 0f, cursorOffsetY, gridSize.Y, Color.White));
+                cursorOffsetY += gridSize.Y + 6f;
                 inQuoteBlock = false;
                 continue;
             }
@@ -273,6 +300,9 @@ public static class CustomTooltipRenderer
                 cursorOffsetY += lineHeight + 2f;
             }
         }
+
+            
+
         float boxW = maxWidth + padX * 2f;
         float boxH = cursorOffsetY + padTop + padBottom;
 
@@ -286,6 +316,8 @@ public static class CustomTooltipRenderer
             y = (int)padTop + 8;
 
         Rectangle boxRect = new((int)(x - padX), (int)(y - padTop), (int)boxW, (int)boxH);
+        float prevInnerW = _activeCardInnerWidth;
+        _activeCardInnerWidth = maxWidth;
         DrawRelicCardPanel(boxRect, cfg);
 
         // ЕДИНЫЙ ПРОХОД ОТРИСОВКИ ПО ГОТОВОМУ _layoutCache
@@ -318,13 +350,18 @@ public static class CustomTooltipRenderer
                     DrawQuoteDecor(drawable, cfg);
                     DrawSnippets(font, entry.Snippets, x + entry.IndentX, drawY);
                     break;
+                
+                case LineRole.WandSpellGrid:
+                    if (item.ModItem is NoitaWandBase drawWand)
+                        DrawWandSpellGrid(Main.spriteBatch, drawWand, x, drawY);
+                    break;
 
                 default:
                     DrawSnippets(font, entry.Snippets, x + entry.IndentX, drawY);
                     break;
             }
         }
-
+        _activeCardInnerWidth = prevInnerW;
         return false;
     }
 
@@ -1211,6 +1248,119 @@ private static void DrawDiabolicalVoidCardPanel(Rectangle rect, TooltipProfile c
             );
         }
     }
-    // Методы DrawRelicCardPanel, DrawRectOutline, DrawAbilityBlockDecor,
-    // DrawQuoteDecor, DrawAnimatedTitle и DrawDivider остаются без изменений из твоего класса.
+    private static Vector2 MeasureWandSpellGrid(NoitaWandBase wand)
+    {
+        int cap = Math.Max(1, wand.SpellSlots.Length);
+        int cols = Math.Min(cap, WandGridMaxCols);
+        int rows = (cap + WandGridMaxCols - 1) / WandGridMaxCols;
+
+        bool hasAlwaysCast = wand.BaseStats.AlwaysCast != SpellId.None;
+        float acOffset = hasAlwaysCast ? (WandGridSlotSize + 12f) : 0f;
+
+        float width = acOffset + cols * WandGridSlotSize + Math.Max(0, cols - 1) * WandGridSlotGap;
+        float height = rows * WandGridSlotSize + Math.Max(0, rows - 1) * WandGridSlotGap;
+        return new Vector2(width, height);
+    }
+
+    private static void DrawWandSpellGrid(SpriteBatch sb, NoitaWandBase wand, float startX, float startY)
+    {
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        float offsetX = 0f;
+
+        // Выделенный слот Always Cast слева с вертикальным разделителем
+        if (wand.BaseStats.AlwaysCast != SpellId.None)
+        {
+            var acDef = SpellRegistry.Get(wand.BaseStats.AlwaysCast);
+            int acItemType = TinkerWandContentSystem.GetSpellItemType(wand.BaseStats.AlwaysCast);
+            Rectangle acRect = new((int)startX, (int)startY, WandGridSlotSize, WandGridSlotSize);
+
+            DrawSingleTooltipSpellSlot(sb, pixel, bloom, acRect, acItemType, acDef, labelTop: "AC", isAlwaysCast: true);
+
+            // Вертикальная черта-разделитель между Always Cast и основной колодой
+            sb.Draw(pixel, new Rectangle(acRect.Right + 5, acRect.Y + 2, 2, WandGridSlotSize - 4), new Color(105, 255, 175, 165));
+            offsetX = WandGridSlotSize + 12f;
+        }
+
+        int cap = wand.SpellSlots.Length;
+        for (int i = 0; i < cap; i++)
+        {
+            int col = i % WandGridMaxCols;
+            int row = i / WandGridMaxCols;
+
+            int sx = (int)(startX + offsetX + col * (WandGridSlotSize + WandGridSlotGap));
+            int sy = (int)(startY + row * (WandGridSlotSize + WandGridSlotGap));
+            Rectangle slotRect = new(sx, sy, WandGridSlotSize, WandGridSlotSize);
+
+            Item slotItem = wand.SpellSlots[i];
+            SpellDefinition? def = (slotItem != null && !slotItem.IsAir && slotItem.ModItem is NoitaSpellItem si)
+                ? si.Definition
+                : null;
+            int itemType = (slotItem != null && !slotItem.IsAir) ? slotItem.type : 0;
+
+            DrawSingleTooltipSpellSlot(sb, pixel, bloom, slotRect, itemType, def, labelTop: (i + 1).ToString(), isAlwaysCast: false);
+        }
+    }
+
+    private static void DrawSingleTooltipSpellSlot(
+        SpriteBatch sb,
+        Texture2D pixel,
+        Texture2D bloom,
+        Rectangle rect,
+        int itemType,
+        SpellDefinition? def,
+        string labelTop,
+        bool isAlwaysCast)
+    {
+        Color borderColor = isAlwaysCast
+            ? new Color(105, 255, 175)
+            : def?.Category switch
+            {
+                SpellCategory.Projectile => new Color(175, 115, 255),
+                SpellCategory.Modifier   => new Color(85, 210, 255),
+                SpellCategory.Multicast  => new Color(255, 220, 100),
+                SpellCategory.Meta       => new Color(255, 95, 125),
+                _                        => new Color(62, 54, 78, 190)
+            };
+
+        Color bgColor = def != null
+            ? new Color(18, 13, 28, 238)
+            : new Color(11, 8, 18, 195);
+
+        sb.Draw(pixel, rect, bgColor);
+        DrawRectOutline(sb, pixel, rect, borderColor, def != null || isAlwaysCast ? 1 : 1);
+
+        // Номер слота (или "AC") в верхнем левом углу
+        Color topLabelCol = isAlwaysCast ? new Color(125, 255, 185) : new Color(130, 130, 155, 210);
+        Utils.DrawBorderString(sb, labelTop, new Vector2(rect.X + 2, rect.Y + 1), topLabelCol, 0.48f);
+
+        if (def == null || itemType <= 0)
+            return;
+
+        Color accent = def.AccentColor;
+
+        // Мягкое свечение под иконкой спелла
+        sb.Draw(
+            bloom,
+            rect.Center.ToVector2(),
+            null,
+            EffectDrawing.Emission(accent, isAlwaysCast ? 0.42f : 0.28f),
+            0f,
+            bloom.Size() * 0.5f,
+            (WandGridSlotSize * 0.92f) / bloom.Width,
+            SpriteEffects.None,
+            0f
+        );
+
+        Main.instance.LoadItem(itemType);
+        Main.GetItemDrawFrame(itemType, out Texture2D tex, out Rectangle frame);
+
+        int maxDim = Math.Max(1, Math.Max(frame.Width, frame.Height));
+        float iconScale = Math.Min(1f, 18f / maxDim);
+        Vector2 iconCenter = rect.Center.ToVector2() + new Vector2(0f, -1f);
+        sb.Draw(tex, iconCenter, frame, accent, 0f, frame.Size() * 0.5f, iconScale, SpriteEffects.None, 0f);
+
+        // Короткий код спелла по нижнему краю (читается без открытия UI)
+        Utils.DrawBorderString(sb, def.ShortCode, new Vector2(rect.X + 2, rect.Bottom - 11), accent, 0.44f);
+    }
 }

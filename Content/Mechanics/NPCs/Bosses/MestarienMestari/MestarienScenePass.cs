@@ -90,6 +90,8 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         TryGetActiveBoss(out MestarienMestari? boss)
         && boss.IsSaltIntroFrozen;
 
+    public static bool IsBossFightActive => TryGetActiveBoss(out _);
+
     public static bool IsDrawingColored
     {
         get
@@ -170,6 +172,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             return;
 
         bool hasLock = false;
+        bool snapLock = false;
         int horizType = ModContent.ProjectileType<ConclaveHorizontalLaserWallProjectile>();
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
@@ -178,6 +181,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             {
                 _lockedCameraCenter = hw.ArenaCenter;
                 hasLock = true;
+                snapLock = hw.ShouldSnapCamera;
                 break;
             }
         }
@@ -189,7 +193,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         }
 
         if (hasLock)
-            _cameraLockBlend = Math.Min(1f, _cameraLockBlend + 0.14f);
+            _cameraLockBlend = snapLock ? 1f : Math.Min(1f, _cameraLockBlend + 0.14f);
         else
             _cameraLockBlend = Math.Max(0f, _cameraLockBlend - 0.08f);
 
@@ -208,15 +212,27 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
         float targetZoom = 1f;
         bool snapZoom = false;
-        if (TryGetActiveBoss(out MestarienMestari? boss) && boss.TryGetDesperateCameraZoom(out float desiredZoom, out bool snap))
+        float lerpRate = 0.16f;
+
+        if (TryGetActiveBoss(out MestarienMestari? boss))
         {
-            targetZoom = desiredZoom;
-            snapZoom = snap;
+            if (boss.TryGetPhase3CorridorZoom(out float p3Zoom, out float p3Rate, out bool p3Snap))
+            {
+                targetZoom = p3Zoom;
+                lerpRate = p3Rate;
+                snapZoom = p3Snap;
+            }
+            else if (boss.TryGetDesperateCameraZoom(out float desiredZoom, out bool snap))
+            {
+                targetZoom = desiredZoom;
+                snapZoom = snap;
+                lerpRate = targetZoom > _activeCameraZoom ? 0.18f : 0.14f;
+            }
         }
 
         _activeCameraZoom = snapZoom
             ? targetZoom
-            : MathHelper.Lerp(_activeCameraZoom, targetZoom, targetZoom > _activeCameraZoom ? 0.18f : 0.14f);
+            : MathHelper.Lerp(_activeCameraZoom, targetZoom, lerpRate);
         if (MathF.Abs(_activeCameraZoom - 1f) < 0.002f)
             _activeCameraZoom = 1f;
 
@@ -230,14 +246,12 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             backgroundColor = Color.Lerp(backgroundColor, Color.Black, _skyFade);
     }
 
-    public void DrawBackgroundLayer(SpriteBatch sb)
+   public void DrawBackgroundLayer(SpriteBatch sb)
     {
-       
         if (TryGetActiveBoss(out MestarienMestari? boss) && boss.IsDesperatePureBlackBackdrop)
         {
             Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
-            // Запас -800..+1600 гарантированно перекрывает весь экран и буфер даже при зуме 0.80 и ниже
-            Rectangle fullCanvas = new(-800, -500, Main.screenWidth + 1600, Main.screenHeight + 1000);
+            Rectangle fullCanvas = EffectDrawing.GetFullViewportRect(minPaddingPx: Math.Max(64, Main.offScreenRange));
             sb.Draw(pixel, fullCanvas, Color.Black);
 
             // Редкие вспышки PNG-фона The Work под ядрёным NuclearBw + PixelSort
@@ -247,13 +261,15 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
                 if (ModContent.HasAsset(workPath))
                 {
                     Texture2D workTex = ModContent.Request<Texture2D>(workPath).Value;
-                    float zoomPad = 1.45f; // Перекрывает 80% зум + горизонтальный сдвиг
                     float scale = Math.Max(
-                        (Main.screenWidth * zoomPad + 240f) / workTex.Width,
-                        (Main.screenHeight * zoomPad + 160f) / workTex.Height
+                        (fullCanvas.Width + 240f) / workTex.Width,
+                        (fullCanvas.Height + 160f) / workTex.Height
                     );
                     float panX = -((scrollPx * 0.08f) % 180f);
-                    Vector2 drawPos = new(Main.screenWidth * 0.5f + panX, Main.screenHeight * 0.5f);
+                    Vector2 drawPos = new(
+                        fullCanvas.X + fullCanvas.Width * 0.5f + panX,
+                        fullCanvas.Y + fullCanvas.Height * 0.5f
+                    );
                     sb.Draw(
                         workTex,
                         drawPos,
@@ -287,6 +303,8 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
         {
             SpriteBatch sb = Main.spriteBatch;
             Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            Rectangle fullViewport = EffectDrawing.GetFullViewportRect(Matrix.Identity, minPaddingPx: 0);
+
             sb.Begin(
                 SpriteSortMode.Deferred,
                 BlendState.AlphaBlend,
@@ -296,7 +314,7 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
                 null,
                 Matrix.Identity
             );
-            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), Color.White);
+            sb.Draw(pixel, fullViewport, Color.White);
             sb.End();
         }
     }
@@ -309,11 +327,11 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
         Vector2 pos = lp.Center - Main.screenPosition;
         float time = Main.GlobalTimeWrappedHourly;
-        float pulse = 0.92f + 0.08f * MathF.Sin(time * 14f);
+        float pulse = 0.93f + 0.07f * MathF.Sin(time * 14f);
 
-        Color deepGreen = new(12, 145, 52);
-        Color neonGreen = new(48, 255, 88);
-        Color limeCore = new(210, 255, 195);
+        Color deepGreen = new(14, 175, 62);
+        Color neonGreen = new(52, 255, 102);
+        Color limeCore = new(216, 255, 200);
         Color pureWhite = Color.White;
 
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
@@ -323,58 +341,60 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
 
         if (onWhiteBackdrop)
         {
-            sb.Draw(bloom, pos, null, EffectDrawing.Surface(Color.Black, 0.85f),
-                0f, bloom.Size() * 0.5f, (42f * pulse) / bloom.Width, SpriteEffects.None, 0f);
-            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.95f),
-                0f, starRay.Size() * 0.5f, new Vector2((60f * pulse) / starRay.Width, (15f * pulse) / starRay.Height), SpriteEffects.None, 0f);
-            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.95f),
-                MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2((60f * pulse) / starRay.Width, (15f * pulse) / starRay.Height), SpriteEffects.None, 0f);
+            sb.Draw(bloom, pos, null, EffectDrawing.Surface(Color.Black, 0.90f),
+                0f, bloom.Size() * 0.5f, (58f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.96f),
+                0f, starRay.Size() * 0.5f, new Vector2((84f * pulse) / starRay.Width, (21f * pulse) / starRay.Height), SpriteEffects.None, 0f);
+            sb.Draw(starRay, pos, null, EffectDrawing.Surface(Color.Black, 0.96f),
+                MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2((84f * pulse) / starRay.Width, (21f * pulse) / starRay.Height), SpriteEffects.None, 0f);
         }
 
-        // 1. Мягкая зелёная аура
-        sb.Draw(bloom, pos, null, EffectDrawing.Emission(deepGreen, 0.52f),
-            0f, bloom.Size() * 0.5f, (72f * pulse) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, pos, null, EffectDrawing.Emission(neonGreen, 0.68f),
-            0f, bloom.Size() * 0.5f, (36f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+        // 1. Выразительная изумрудно-неоновая аура
+        sb.Draw(bloom, pos, null, EffectDrawing.Emission(deepGreen, 0.64f),
+            0f, bloom.Size() * 0.5f, (104f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, pos, null, EffectDrawing.Emission(neonGreen, 0.80f),
+            0f, bloom.Size() * 0.5f, (54f * pulse) / bloom.Width, SpriteEffects.None, 0f);
 
-        // 2. Белые заострённые лучи CrossFlare ПОД зелёной звездой
-        float outerLen = 54f * pulse;
-        float outerThick = 11.5f * pulse;
-        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
+        // 2. Длинные белые заострённые лучи CrossFlare под зелёной звездой
+        float outerLen = 76f * pulse;
+        float outerThick = 15.5f * pulse;
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.98f),
             0f, starRay.Size() * 0.5f, new Vector2(outerLen / starRay.Width, outerThick / starRay.Height), SpriteEffects.None, 0f);
-        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.95f),
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.98f),
             MathHelper.PiOver2, starRay.Size() * 0.5f, new Vector2(outerLen / starRay.Width, outerThick / starRay.Height), SpriteEffects.None, 0f);
 
-        // Диагональные белые острые шипы
-        float diagLen = 30f * pulse;
-        float diagThick = 6.5f * pulse;
-        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.78f),
+        // Диагональные острые шипы
+        float diagLen = 44f * pulse;
+        float diagThick = 9.0f * pulse;
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(limeCore, 0.86f),
             MathHelper.PiOver4, starRay.Size() * 0.5f, new Vector2(diagLen / starRay.Width, diagThick / starRay.Height), SpriteEffects.None, 0f);
-        sb.Draw(starRay, pos, null, EffectDrawing.Emission(pureWhite, 0.78f),
+        sb.Draw(starRay, pos, null, EffectDrawing.Emission(limeCore, 0.86f),
             -MathHelper.PiOver4, starRay.Size() * 0.5f, new Vector2(diagLen / starRay.Width, diagThick / starRay.Height), SpriteEffects.None, 0f);
 
-        // 3. Тонкое кольцо ядра хитбокса (~22px)
-        sb.Draw(ring, pos, null, EffectDrawing.Emission(neonGreen, 0.62f),
-            time * 2.4f, ring.Size() * 0.5f, (22f * pulse) / ring.Width, SpriteEffects.None, 0f);
+        // 3. Два контр-вращающихся кольца вокруг хитбокса (~30px и ~42px)
+        sb.Draw(ring, pos, null, EffectDrawing.Emission(neonGreen, 0.78f),
+            time * 2.6f, ring.Size() * 0.5f, (30f * pulse) / ring.Width, SpriteEffects.None, 0f);
+        sb.Draw(ring, pos, null, EffectDrawing.Emission(limeCore, 0.45f),
+            -time * 1.9f, ring.Size() * 0.5f, (44f * pulse) / ring.Width, SpriteEffects.None, 0f);
 
-        // 4. Неоново-зелёное тело звезды поверх белой подложки
+        // 4. Крупное неоново-зелёное тело звезды
         EffectDrawing.DrawBlackCrimsonStar(
             sb: sb,
             screenCenter: pos,
             rotation: time * 1.15f,
-            mainLengthPx: 32f * pulse,
-            crossLengthPx: 32f * pulse,
-            thicknessPx: 5.2f,
+            mainLengthPx: 44f * pulse,
+            crossLengthPx: 44f * pulse,
+            thicknessPx: 7.0f,
             intensity: 1.0f,
             outerGlowColor: neonGreen,
             rimColor: limeCore
         );
 
-        // 5. Резкое белое ядро-ромб в самом центре (якорь взгляда)
+        // 5. Яркий белый ромб-якорь точно в центре хитбокса
         sb.Draw(diamond, pos, null, EffectDrawing.Emission(pureWhite, 1.0f),
-            0f, diamond.Size() * 0.5f, new Vector2((16f * pulse) / diamond.Width, (6f * pulse) / diamond.Height), SpriteEffects.None, 0f);
+            0f, diamond.Size() * 0.5f, new Vector2((22f * pulse) / diamond.Width, (8.5f * pulse) / diamond.Height), SpriteEffects.None, 0f);
         sb.Draw(diamond, pos, null, EffectDrawing.Emission(pureWhite, 1.0f),
-            MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2((16f * pulse) / diamond.Width, (6f * pulse) / diamond.Height), SpriteEffects.None, 0f);
+            MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2((22f * pulse) / diamond.Width, (8.5f * pulse) / diamond.Height), SpriteEffects.None, 0f);
     }
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
@@ -508,29 +528,31 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Matrix.Identity);
 
             Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
-            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), Color.Black);
+            sb.Draw(pixel, new Rectangle(0, 0, canvasWidth, canvasHeight), Color.Black);
 
-            ReLogic.Graphics.DynamicSpriteFont font = Terraria.GameContent.FontAssets.DeathText.Value;
+            DynamicSpriteFont font = Terraria.GameContent.FontAssets.DeathText.Value;
             Vector2 size = font.MeasureString(flashText);
             float scale = Math.Clamp(Main.screenWidth / 960f, 1.35f, 2.4f);
-            Vector2 center = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+            Vector2 center = new(canvasWidth * 0.5f, canvasHeight * 0.5f);
 
             sb.DrawString(font, flashText, center, Color.White, 0f, size * 0.5f, scale, SpriteEffects.None, 0f);
 
             sb.End();
-            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, targetTransform);
         }
+
         if (boss is not null && boss.TryGetSaltIntroScreenOverlay(out Color introOverlayColor))
         {
             sb.End();
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
 
             Texture2D pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
-            sb.Draw(pixel, new Rectangle(0, 0, Main.screenWidth, Main.screenHeight), introOverlayColor);
+            sb.Draw(pixel, new Rectangle(0, 0, canvasWidth, canvasHeight), introOverlayColor);
 
             sb.End();
-            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, Main.Rasterizer, null, targetTransform);
         }
+
         sb.End();
     }
     public sealed class DesperateStarFormPlayer : ModPlayer
@@ -558,6 +580,15 @@ public sealed class MestarienScenePass : ModSystem, ICinematicScenePass
             {
                 Player.velocity = Vector2.Zero;
                 Player.gravity = 0f;
+                return;
+            }
+
+            if (MestarienScenePass.IsBossFightActive)
+            {
+                if (Player.wingTimeMax > 0)
+                    Player.wingTime = Player.wingTimeMax;
+                if (Player.rocketTimeMax > 0)
+                    Player.rocketTime = Player.rocketTimeMax;
             }
         }
 

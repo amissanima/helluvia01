@@ -1055,11 +1055,11 @@ public static void DrawFleshTentacle(
                 lookAngle, star.Size() * 0.5f, new Vector2((eyeW * 1.35f * glint) / star.Width, (8f * glint) / star.Height), SpriteEffects.None, 0f);
         }
     }
-    /// <summary>
-/// Рисует бэкграунд 2-й фазы Ultimate2: мягкую белую пелену, плавающие анимированные
-/// белые глаза Конклава и вращающиеся рунические глифы.
-/// Вызывается внутри DrawBackgroundLayer (без Begin/End).
-/// </summary>
+ /// <summary>
+    /// Рисует бэкграунд 2-й фазы Ultimate2: мягкую белую пелену, плавающие анимированные
+    /// белые глаза Конклава и вращающиеся рунические глифы.
+    /// Вызывается внутри DrawBackgroundLayer (без Begin/End).
+    /// </summary>
     public static void DrawConclaveWhiteBackdrop(SpriteBatch sb, float intensity)
     {
         if (Main.dedServ || intensity <= 0.01f)
@@ -1068,8 +1068,10 @@ public static void DrawFleshTentacle(
         float time = Main.GlobalTimeWrappedHourly;
         Texture2D bloom = SoftBloomCircle;
 
-
-        Vector2 screenCenter = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+        Rectangle bounds = GetFullViewportRect(minPaddingPx: 0);
+        float spanW = Math.Max(1f, bounds.Width);
+        float spanH = Math.Max(1f, bounds.Height);
+        Vector2 screenCenter = new(bounds.X + spanW * 0.5f, bounds.Y + spanH * 0.5f);
         Vector2 camPos = Main.screenPosition;
 
         Color ashDark = new(24, 24, 32);
@@ -1084,8 +1086,8 @@ public static void DrawFleshTentacle(
             float ny = Hash01(w * 37.7f + 8.9f);
             float parallax = 0.06f + (w % 3) * 0.03f;
 
-            float sx = ((nx * Main.screenWidth - camPos.X * parallax + MathF.Sin(time * 0.45f + w) * 38f) % Main.screenWidth + Main.screenWidth) % Main.screenWidth;
-            float sy = ((ny * Main.screenHeight - camPos.Y * parallax + MathF.Cos(time * 0.38f + w * 1.7f) * 28f) % Main.screenHeight + Main.screenHeight) % Main.screenHeight;
+            float sx = bounds.X + (((nx * spanW - camPos.X * parallax + MathF.Sin(time * 0.45f + w) * 38f) % spanW + spanW) % spanW);
+            float sy = bounds.Y + (((ny * spanH - camPos.Y * parallax + MathF.Cos(time * 0.38f + w * 1.7f) * 28f) % spanH + spanH) % spanH);
             Vector2 pos = new(sx, sy);
 
             float radius = 64f + (w % 3) * 26f;
@@ -1111,8 +1113,8 @@ public static void DrawFleshTentacle(
             float driftX = MathF.Sin(time * (0.55f + (i % 4) * 0.15f) + i * 1.9f) * 32f;
             float driftY = MathF.Cos(time * (0.48f + (i % 3) * 0.18f) + i * 2.4f) * 24f;
 
-            float sx = ((nx * Main.screenWidth - camPos.X * parallax + driftX) % Main.screenWidth + Main.screenWidth) % Main.screenWidth;
-            float sy = ((ny * Main.screenHeight - camPos.Y * parallax + driftY) % Main.screenHeight + Main.screenHeight) % Main.screenHeight;
+            float sx = bounds.X + (((nx * spanW - camPos.X * parallax + driftX) % spanW + spanW) % spanW);
+            float sy = bounds.Y + (((ny * spanH - camPos.Y * parallax + driftY) % spanH + spanH) % spanH);
             Vector2 eyePos = new(sx, sy);
 
             // Цикл мягкого моргания каждого глаза
@@ -1154,8 +1156,8 @@ public static void DrawFleshTentacle(
             float driftX = MathF.Sin(time * (0.35f + (g % 5) * 0.08f) + g * 1.3f) * (farLayer ? 18f : 34f);
             float driftY = MathF.Cos(time * (0.42f + (g % 4) * 0.09f) + g * 1.7f) * (farLayer ? 16f : 28f);
 
-            float sx = ((nx * Main.screenWidth - camPos.X * parallax + driftX) % Main.screenWidth + Main.screenWidth) % Main.screenWidth;
-            float sy = ((ny * Main.screenHeight - camPos.Y * parallax + driftY) % Main.screenHeight + Main.screenHeight) % Main.screenHeight;
+            float sx = bounds.X + (((nx * spanW - camPos.X * parallax + driftX) % spanW + spanW) % spanW);
+            float sy = bounds.Y + (((ny * spanH - camPos.Y * parallax + driftY) % spanH + spanH) % spanH);
 
             float scale = farLayer ? (0.42f + Hash01(g * 9.1f) * 0.28f) : (0.68f + Hash01(g * 11.7f) * 0.44f);
             float alpha = intensity * (farLayer ? 0.24f : 0.42f) * (0.65f + 0.35f * MathF.Sin(time * 2.2f + g * 1.4f));
@@ -1165,7 +1167,6 @@ public static void DrawFleshTentacle(
                 glyph.Size() * 0.5f, scale, SpriteEffects.None, 0f);
         }
     }
-    
    
 
     /// <summary>

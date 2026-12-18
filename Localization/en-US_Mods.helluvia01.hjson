@@ -472,6 +472,15 @@ Projectiles: {
 	SaltDeathiumEyeLaserProjectile.DisplayName: Salt Deathium Eye Laser Projectile
 	SaltDeathiumLabyrinthProjectile.DisplayName: Salt Deathium Labyrinth Projectile
 	SaltDeathiumNeedleProjectile.DisplayName: Salt Deathium Needle Projectile
+	GrandMasterTrackingEyeBeamProjectile.DisplayName: Grand Master Tracking Eye Beam Projectile
+	NoitaSpellProjectile.DisplayName: Noita Spell Projectile
+	GrandMasterSanctumNovaLasersProjectile.DisplayName: Grand Master Sanctum Nova Lasers Projectile
+	BasicNoitaProjectile.DisplayName: Basic Noita Projectile
+	BlackHoleProjectile.DisplayName: Black Hole Projectile
+	CircleOfVigourProjectile.DisplayName: Circle Of Vigour Projectile
+	OmegaSawbladeProjectile.DisplayName: Omega Sawblade Projectile
+	BouncingBurstProjectile.DisplayName: Bouncing Burst Projectile
+	LuminousDrillProjectile.DisplayName: Luminous Drill Projectile
 }
 
 MonsterAffixes: {

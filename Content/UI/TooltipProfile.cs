@@ -7,6 +7,7 @@ using ReLogic.Content;
 using ReLogic.Graphics;
 using Terraria;
 
+
 namespace helluvia01.Content.UI;
 
 public interface ICustomTooltipItem
@@ -19,7 +20,8 @@ public enum TooltipEntryKind
     AbilityHeader,
     Body,
     Bullet,
-    Quote
+    Quote,
+    WandSpellGrid
 }
 
 public sealed record TooltipEntry(
@@ -45,6 +47,9 @@ public sealed record TooltipEntry(
 
     public static TooltipEntry Quote(params string[] lines) =>
         new(TooltipEntryKind.Quote, _ => string.Join("\n", lines));
+
+    public static TooltipEntry WandGrid() =>
+        new(TooltipEntryKind.WandSpellGrid, _ => " ");
 }
 
 public sealed record TooltipProfile(

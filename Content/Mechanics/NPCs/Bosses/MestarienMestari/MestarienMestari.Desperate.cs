@@ -32,21 +32,21 @@ public sealed partial class MestarienMestari
     public const float DesperateBaseZoom = 0.80f;
 
     // Константы Атаки 1
-    private const int Attack1FirstShotTick = 12;
+    private const int Attack1FirstShotTick = 84; // 1.4с паузы перед первыми радиальными лазерами
     private const int Attack1ShotInterval = 30;
-    private const float Attack1PocketStepRad = 0.2617994f; // 15°
+    private const float Attack1PocketStepRad = MathHelper.Pi / 24f; // 7.5° — ровно полшага между 24 лучами
 
     // Константы Атаки 2
     private const int Attack2ShrinkTicks = 80;
-    private const int Attack2GreenSealLimitTicks = 1020; // 17.0 секунд
-    private const float Attack2StartRadius = 1420f;     // С учётом зума 0.80
+    private const int Attack2GreenSealLimitTicks = 1200; // 20.0 секунд
+    private const float Attack2StartRadius = 1420f;      // С учётом зума 0.80
     private const float Attack2EndRadius = 152f;
     public const float Attack2GreenSealRadius = 116f;
 
     // Константы Атаки 3 (3D-переворот гироскопа стирает ЧБ + 5 гигантских глаз)
     private const int Attack3WipeTicks = 44;
     private const int Attack3FirstEyeTick = 50;
-    private const int Attack3EyeInterval = 58;
+    private const int Attack3EyeInterval = 68;           // +10 тиков под удлинённый телеграф глаза
     private const int Attack3TotalEyes = 5;
     public const float Attack3GyroSweepAngleRad = 2.3561945f; // +135° (из правого верха в левый низ)
     public const float Attack3GyroWipeRadius = 1480f;
@@ -631,29 +631,24 @@ public sealed partial class MestarienMestari
         }
     }
 
-    private void SpawnAttack1PocketEyeRing(float pocketAngle)
+    private void SpawnAttack1PocketEyeRing(float baseAngle)
     {
         PlayOneShotAnimation(BossAnimState.HandCast);
         if (Main.netMode == NetmodeID.MultiplayerClient)
             return;
 
         const int totalSlots = 24;
-        const float safeHalfAngle = 0.20f;
         const float eyeRadius = 215f;
         int projType = ModContent.ProjectileType<DesperateOrbitEyeLaserProjectile>();
         int damage = GetScaledProjectileDamage(1.30f);
 
-        GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), _desperate.ArenaCenter, GrandMasterCastWord.Astrolabe, radiusPx: 225f, rotation: pocketAngle);
+        GrandMasterTransientVfx.SpawnRunicCastHalo(NPC.GetSource_FromAI(), _desperate.ArenaCenter, GrandMasterCastWord.Astrolabe, radiusPx: 225f, rotation: baseAngle);
 
-        bool soundAssigned = false;
         for (int i = 0; i < totalSlots; i++)
         {
-            float slotAngle = pocketAngle + i * (MathHelper.TwoPi / totalSlots);
-            float diff = MathF.Abs(MathHelper.WrapAngle(slotAngle - pocketAngle));
-            if (diff < safeHalfAngle)
-                continue;
-
+            float slotAngle = MathHelper.WrapAngle(baseAngle + i * (MathHelper.TwoPi / totalSlots));
             Vector2 spawnPos = _desperate.ArenaCenter + slotAngle.ToRotationVector2() * eyeRadius;
+
             Projectile.NewProjectile(
                 NPC.GetSource_FromAI(),
                 spawnPos,
@@ -664,9 +659,8 @@ public sealed partial class MestarienMestari
                 Main.myPlayer,
                 ai0: NPC.whoAmI,
                 ai1: slotAngle,
-                ai2: soundAssigned ? 1f : 0f
+                ai2: i == 0 ? 0f : 1f
             );
-            soundAssigned = true;
         }
     }
     private void SpawnAttack1OvalLaserRings()
@@ -738,7 +732,7 @@ public sealed partial class MestarienMestari
             _desperate.GreenSealStage = 0;
             _desperate.GreenSealPos = PickFarGreenSealPosition(target.Center);
 
-            BroadcastLine("THE SALT CLAIMS THE SCREEN! REACH THE GREEN SANCTUM IN 17 SECONDS!", new Color(70, 255, 115));
+            BroadcastLine("THE SALT CLAIMS THE SCREEN! REACH THE GREEN SANCTUM IN 20 SECONDS!", new Color(70, 255, 115));
 
             if (Main.netMode != NetmodeID.MultiplayerClient)
             {
@@ -1107,7 +1101,7 @@ public sealed partial class MestarienMestari
             NPC.netUpdate = true;
         }
 
-        int endTick = Attack3FirstEyeTick + (Attack3TotalEyes - 1) * Attack3EyeInterval + 66;
+        int endTick = Attack3FirstEyeTick + (Attack3TotalEyes - 1) * Attack3EyeInterval + 82;
         if (t >= endTick)
             AdvanceAstrolabeSubStage(AstrolabeSubStage.Attack4_CenterEyeRapidVolley);
     }
@@ -1674,7 +1668,7 @@ public sealed partial class MestarienMestari
     // и сильнее PixelSort, и тем ядрёнее и чаще NuclearBw (без мельтешения).
     // -------------------------------------------------------------------------
     private int GetAttack7TimeLimitTicks() =>
-        Math.Max(270, 540 - (_orbProfile.OrbCount / 3) * 60); // 9с база, -1с за каждые 3 Axiom (пол 4.5с)
+        Math.Max(210, 480 - (_orbProfile.OrbCount / 3) * 60); // 8с база (-1с), -1с за каждые 3 Axiom (пол 3.5с)
     private void RunAstrolabeAttack7_AbyssFallCorridor(Player target)
     {
         Vector2 half = GetDesperateVisibleHalfSize();
@@ -2254,8 +2248,10 @@ public sealed partial class MestarienMestari
 
     private void FinishDesperateAstrolabe(Vector2 fxPos)
     {
-        NPC.Center = _desperate.ArenaCenter;
+        // Переносим босса прямо к игроку в точку SANCTUM, чтобы DeathSupernova и весь лут выпали рядом
+        NPC.Center = fxPos + new Vector2(0f, -90f);
         NPC.velocity = Vector2.Zero;
+        NPC.netUpdate = true;
 
         int escapeType = ModContent.ProjectileType<DesperateNoitaGoldEscapeProjectile>();
         int gridLaserType = ModContent.ProjectileType<DesperateRedGridLaserProjectile>();
@@ -2281,11 +2277,8 @@ public sealed partial class MestarienMestari
             ScreenPostProcessSystem.RequestSoftScreenFlash(Color.White, peakAlpha: 0.78f, fadeInTicks: 2, fadeOutTicks: 28, worldCenter: fxPos);
         }
 
-        if (_orbProfile.UnlocksSaltApotheosis)
-        {
-            BroadcastLine("The Work is undone... The Throne of Ash crumbles.", Visuals.MoltenGold);
+        BroadcastLine("The Work is undone... The Throne of Ash crumbles.", Visuals.MoltenGold);
         TransitionTo(BossPhaseState.DeathSupernova);
-        }
     }
     
 /// <summary>

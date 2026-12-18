@@ -11,6 +11,7 @@
 	<!-- References -->
 	<ItemGroup>
 	  <Reference Include="lib\SubworldLibrary.dll" />
+	  <Compile Remove="testing\**" />
 	</ItemGroup>
 
 </Project>

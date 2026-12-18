@@ -102,3 +102,149 @@ VectorOfPerdition: {
 	DisplayName: Vector Of Perdition
 	Tooltip: ""
 }
+
+AshenVector: {
+	DisplayName: Ashen Vector
+	Tooltip: ""
+}
+
+TestNoitaWand: {
+	DisplayName: Test Noita Wand
+	Tooltip: ""
+}
+
+ApprenticeTinkerWand: {
+	DisplayName: Apprentice Tinker Wand
+	Tooltip: ""
+}
+
+NoitaSpell_SparkBolt.DisplayName: Spark Bolt
+NoitaSpell_SparkBoltTrigger.DisplayName: Spark Bolt with Trigger
+NoitaSpell_TriplicateBolt.DisplayName: Triplicate Bolt
+NoitaSpell_BouncingBurst.DisplayName: Bouncing Burst
+NoitaSpell_LuminousDrill.DisplayName: Luminous Drill
+NoitaSpell_Chainsaw.DisplayName: Chainsaw
+NoitaSpell_SmallTeleportBolt.DisplayName: Small Teleport Bolt
+NoitaSpell_CircleOfVigour.DisplayName: Circle of Vigour
+NoitaSpell_OmegaSawblade.DisplayName: Omega Sawblade
+NoitaSpell_BlackHole.DisplayName: Black Hole
+NoitaSpell_AddMana.DisplayName: Add Mana
+NoitaSpell_Nolla.DisplayName: Nolla
+NoitaSpell_AcceleratingShot.DisplayName: Accelerating Shot
+NoitaSpell_HeavyShot.DisplayName: Heavy Shot
+NoitaSpell_LightShot.DisplayName: Light Shot
+NoitaSpell_DamagePlus.DisplayName: Damage Plus
+NoitaSpell_SpeedUp.DisplayName: Speed Up
+NoitaSpell_Homing.DisplayName: Homing
+NoitaSpell_PiercingShot.DisplayName: Piercing Shot
+NoitaSpell_OrbitLarpa.DisplayName: Orbit Larpa
+NoitaSpell_ReduceRechargeTime.DisplayName: Reduce Recharge Time
+NoitaSpell_DoubleSpell.DisplayName: Double Spell
+NoitaSpell_QuadrupleSpell.DisplayName: Quadruple Spell
+NoitaSpell_Alpha.DisplayName: Alpha
+NoitaSpell_Gamma.DisplayName: Gamma
+NoitaSpell_Tau.DisplayName: Tau
+NoitaSpell_AddTrigger.DisplayName: Add Trigger
+NoitaSpell_PingPongPath.DisplayName: Ping-Pong Path
+NoitaSpell_SpiralArc.DisplayName: Spiral Arc
+NoitaSpell_PhasingArc.DisplayName: Phasing Arc
+NoitaSpell_Boomerang.DisplayName: Boomerang
+NoitaSpell_ChaosLarpa.DisplayName: Chaos Larpa
+NoitaSpell_ExplosiveShot.DisplayName: Explosive Projectile
+NoitaSpell_Bloodlust.DisplayName: Bloodlust
+NoitaSpell_CriticalPlus.DisplayName: Critical Plus
+NoitaSpell_MatterEater.DisplayName: Matter Eater
+NoitaSpell_DivideBy4.DisplayName: Divide By 4
+
+CrackedMinesWand: {
+	DisplayName: Cracked Mines Wand
+	Tooltip: ""
+}
+
+GildedVaultWand: {
+	DisplayName: Gilded Vault Wand
+	Tooltip: ""
+}
+
+SauvanYdinWand: {
+	DisplayName: Sauvan Ydin Wand
+	Tooltip: ""
+}
+
+WandOfDestruction: {
+	DisplayName: Wand Of Destruction
+	Tooltip: ""
+}
+
+WandOfMultitudes: {
+	DisplayName: Wand Of Multitudes
+	Tooltip: ""
+}
+
+WandOfSwiftness: {
+	DisplayName: Wand Of Swiftness
+	Tooltip: ""
+}
+
+CoalPitsRapidWand: {
+	DisplayName: Coal Pits Rapid Wand
+	Tooltip: ""
+}
+
+FungalCavernsWand: {
+	DisplayName: Fungal Caverns Wand
+	Tooltip: ""
+}
+
+HiisiMachineWand: {
+	DisplayName: Hiisi Machine Wand
+	Tooltip: ""
+}
+
+JungleAlchemistWand: {
+	DisplayName: Jungle Alchemist Wand
+	Tooltip: ""
+}
+
+SnowyDepthsSniperWand: {
+	DisplayName: Snowy Depths Sniper Wand
+	Tooltip: ""
+}
+
+TempleOfArtWand: {
+	DisplayName: Temple Of Art Wand
+	Tooltip: ""
+}
+
+CodexOfThe33rdOrb: {
+	DisplayName: Codex Of The33rd Orb
+	Tooltip: ""
+}
+
+MestariForbiddenGrimoire: {
+	DisplayName: Mestari Forbidden Grimoire
+	Tooltip: ""
+}
+
+MinesSpellGrimoire: {
+	DisplayName: Mines Spell Grimoire
+	Tooltip: ""
+}
+
+VaultSpellGrimoire: {
+	DisplayName: Vault Spell Grimoire
+	Tooltip: ""
+}
+
+TrueSampoWand: {
+	DisplayName: True Sampo Wand
+	Tooltip: ""
+}
+
+NoitaSpell_LuminousDrillTimer.DisplayName: Luminous Drill with Timer
+NoitaSpell_Water.DisplayName: Water
+NoitaSpell_CritOnWet.DisplayName: Critical on Wet
+NoitaSpell_BloodToPower.DisplayName: Blood to Power
+NoitaSpell_DamageField.DisplayName: Damage Field
+NoitaSpell_TripleSpell.DisplayName: Triple Spell
+NoitaSpell_DivideBy10.DisplayName: Divide By 10

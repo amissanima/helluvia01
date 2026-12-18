@@ -301,7 +301,7 @@ public sealed class DesperateFullScreenWheelProjectile : ModProjectile, IDeferre
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 1500;
+        Projectile.timeLeft = 1800;
         Projectile.alpha = 255;
     }
 
@@ -678,7 +678,7 @@ public sealed class DesperateTentacleShrinkCircleProjectile : ModProjectile, IDe
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 1200;
+        Projectile.timeLeft = 1400;
         Projectile.alpha = 255;
     }
 
@@ -1028,7 +1028,7 @@ public sealed class DesperateGreenSafeSealProjectile : ModProjectile, IDeferredC
     public int ColoredDrawOrder => 12;
 
     private float SealRadius => Projectile.ai[1] > 10f ? Projectile.ai[1] : MestarienMestari.Attack2GreenSealRadius;
-    private float _secondsLeft = 12f;
+    private float _secondsLeft = 20f;
     private float _rotation;
     private int _age;
 
@@ -1046,7 +1046,7 @@ public sealed class DesperateGreenSafeSealProjectile : ModProjectile, IDeferredC
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 1080;
+        Projectile.timeLeft = 1360;
         Projectile.alpha = 255;
     }
 
@@ -1214,7 +1214,7 @@ public sealed class DesperateCardinalGiantEyeProjectile : ModProjectile, IDeferr
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
     public int ColoredDrawOrder => 16;
 
-    private const int TrackTicks = 28;
+    private const int TrackTicks = 34;     // Было 28 (+6 тиков зарядки)
     private const int FireTicks = 14;
     private const int FadeTicks = 9;
     private const float BeamLength = 2350f;
@@ -1222,8 +1222,8 @@ public sealed class DesperateCardinalGiantEyeProjectile : ModProjectile, IDeferr
     private int _age;
     private float _aimAngle;
     private float _diagFactor;
-    private float _beamHalfWidth = 78f;
-    private int _lockDuration = 14;
+    private float _beamHalfWidth = 64f;    // Было 78f
+    private int _lockDuration = 20;        // Было 14
     private bool _locked;
 
     private int TargetIndex => (int)Projectile.ai[0];
@@ -1242,7 +1242,7 @@ public sealed class DesperateCardinalGiantEyeProjectile : ModProjectile, IDeferr
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 96;
+        Projectile.timeLeft = 115;
         Projectile.alpha = 255;
     }
 
@@ -1273,8 +1273,8 @@ public sealed class DesperateCardinalGiantEyeProjectile : ModProjectile, IDeferr
         _aimAngle = angle;
         float diagRaw = MathF.Abs(MathF.Sin(2f * angle));
         _diagFactor = MathHelper.SmoothStep(0.28f, 0.86f, diagRaw);
-        _beamHalfWidth = MathHelper.Lerp(78f, 218f, _diagFactor);
-        _lockDuration = (int)MathF.Round(MathHelper.Lerp(14f, 9f, _diagFactor));
+        _beamHalfWidth = MathHelper.Lerp(64f, 178f, _diagFactor);              // Было 78..218 (~на 18% уже)
+        _lockDuration = (int)MathF.Round(MathHelper.Lerp(20f, 13f, _diagFactor)); // Было 14..9 (+4..6 тиков телеграфа)
     }
 
     public override void AI()
@@ -1394,7 +1394,7 @@ public sealed class DesperateCardinalGiantEyeProjectile : ModProjectile, IDeferr
         float playerHalfExtent = MathF.Abs(perp.X) * (targetHitbox.Width * 0.5f)
             + MathF.Abs(perp.Y) * (targetHitbox.Height * 0.5f);
 
-        float grace = MathHelper.Lerp(6f, -4f, _diagFactor);
+        float grace = MathHelper.Lerp(8f, 0f, _diagFactor);
         float perpDist = MathF.Abs(Vector2.Dot(rel, perp));
         return perpDist <= (_beamHalfWidth + playerHalfExtent - grace);
     }
@@ -1593,7 +1593,7 @@ public sealed class DesperateOvalLaserRingProjectile : ModProjectile, IDeferredC
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
     public int ColoredDrawOrder => 11; // Под радиальными лучами, чтобы тёмно-алые овалы задавали чёткий коридор
 
-    private const int TelegraphTicks = 34;
+    private const int TelegraphTicks = 52;
     private const float HitboxHalfThickness = 15f;
 
     private bool IsOuter => Projectile.ai[1] > 0.5f;

@@ -53,7 +53,7 @@ public sealed record GrandMasterOrbScaleProfile
     public bool UnlocksRecursiveDivide { get; init; }  // 8+ Orbs (расширение ульты)
     public bool UnlocksSaltApotheosis { get; init; }   // 11+ Orbs (истинный финал Desperate-фазы)
     // Фаза 3: скейл новых атак от количества Axiom Orbs
-    public int CornerBlackHoleFanCount => 3 + OrbCount; // 8 (+1 за каждый Axiom)
+    public int CornerBlackHoleFanCount => 1 + OrbCount; // 8 (+1 за каждый Axiom)
 
     // Умеренный скейл скорости вертикальных лазеров (от 0.85x на 0 Axiom до 1.32x на 12 Axiom)
     public float SweepingLaserSpeedMultiplier => MathHelper.Lerp(0.85f, 1.32f, Math.Clamp(OrbCount / 12f, 0f, 1f));
@@ -155,7 +155,7 @@ public sealed record GrandMasterVisualProfile
     public int FrameWidth { get; init; } = 112;
     public int FrameHeight { get; init; } = 144;
     public int TotalFrames { get; init; } = 12;
-    public float DrawScale { get; init; } = 2.0f;
+    public float DrawScale { get; init; } = 1.5f;
 
     public static GrandMasterVisualProfile Default { get; } = new();
 }

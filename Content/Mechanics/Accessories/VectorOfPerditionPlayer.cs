@@ -27,6 +27,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         public Vector2 WorldPos;
         public float AimRotation;
         public bool Vertical;
+        public bool FullHellVisual;
         public float Seed;
         public int Age;
         public int MaxAge;
@@ -49,6 +50,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     private int trailFadeTimer;
     private bool wasOnCooldown;
     private bool triggeredVerticalRamThisDash;
+    private bool activeDashUsesHellTrail;
     private Vector2 dashDirection;
 
     private readonly HashSet<int> hitNpcIndices = new();
@@ -61,6 +63,13 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     internal bool HasActiveVisuals =>
         IsDashing || trailFadeTimer > 0 || readyPulseTimer > 0 || activePortals.Count > 0 || activeImpacts.Count > 0;
 
+    private AxisDashAccessoryProfile? GetActiveProfile()
+    {
+        var acc = Player.GetModPlayer<AccessoryPlayer>();
+        return (AxisDashAccessoryProfile?)acc.Get<VectorOfPerditionProfile>()
+               ?? acc.Get<AshenVectorProfile>();
+    }
+
     public override void UpdateDead()
     {
         dashTimer = 0;
@@ -69,6 +78,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         trailFadeTimer = 0;
         wasOnCooldown = false;
         triggeredVerticalRamThisDash = false;
+        activeDashUsesHellTrail = false;
         dashDirection = Vector2.Zero;
         hitNpcIndices.Clear();
         trailPoints.Clear();
@@ -78,13 +88,16 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
     public override void PostUpdateEquips()
     {
-        var profile = Player.GetModPlayer<AccessoryPlayer>().Get<VectorOfPerditionProfile>();
+        var profile = GetActiveProfile();
         if (profile is null) return;
 
-        Player.noKnockback = true;
-        Player.fireWalk = true;
-        Player.buffImmune[BuffID.OnFire] = true;
-        Player.buffImmune[BuffID.OnFire3] = true;
+        if (profile.Dash.GrantHellImmunities)
+        {
+            Player.noKnockback = true;
+            Player.fireWalk = true;
+            Player.buffImmune[BuffID.OnFire] = true;
+            Player.buffImmune[BuffID.OnFire3] = true;
+        }
 
         if (IsDashing)
         {
@@ -97,7 +110,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     {
         TickTransientVisuals();
 
-        var profile = Player.GetModPlayer<AccessoryPlayer>().Get<VectorOfPerditionProfile>();
+        var profile = GetActiveProfile();
         if (profile is null)
         {
             if (IsDashing) dashTimer = 0;
@@ -138,16 +151,27 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             if (dashDirection.Y < -0.1f)
                 Player.controlJump = false;
 
-            RecordTrailPoint(Player.Center);
-            Lighting.AddLight(Player.Center, vis.CoreColor.ToVector3() * 0.95f);
+            if (activeDashUsesHellTrail)
+            {
+                RecordTrailPoint(Player.Center);
+                SpawnForwardDashParticles(cfg, vis);
+                Lighting.AddLight(Player.Center, vis.CoreColor.ToVector3() * 0.95f);
+            }
+            else
+            {
+                SpawnAshenBackwardTrailDust(vis);
+                Lighting.AddLight(Player.Center, vis.CoreColor.ToVector3() * 0.42f);
+            }
 
-            ProcessRamCollisions(cfg, vis);
+            if (cfg.CanRamEnemies)
+                ProcessRamCollisions(cfg, vis);
 
             if (dashTimer == 0)
             {
                 Player.velocity = dashDirection * (cfg.DashSpeed * cfg.ExitVelocityRetention);
                 cooldownTimer = triggeredVerticalRamThisDash ? cfg.VerticalRamCooldownTicks : cfg.CooldownTicks;
-                trailFadeTimer = TrailFadeDuration;
+                if (activeDashUsesHellTrail)
+                    trailFadeTimer = TrailFadeDuration;
                 hitNpcIndices.Clear();
             }
         }
@@ -155,7 +179,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
     public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot)
     {
-        if (IsDashing && Player.GetModPlayer<AccessoryPlayer>().Get<VectorOfPerditionProfile>() is not null)
+        // Только старшая версия (CanRamEnemies = true) защищает от контактного урона во время рывка
+        if (IsDashing && GetActiveProfile() is { Dash.CanRamEnemies: true })
             return false;
 
         return base.CanBeHitByNPC(npc, ref cooldownSlot);
@@ -247,9 +272,12 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         dashTimer = cfg.DashDurationTicks;
         trailFadeTimer = 0;
         triggeredVerticalRamThisDash = false;
+        activeDashUsesHellTrail = vis.UseHellTrail;
         hitNpcIndices.Clear();
         trailPoints.Clear();
-        RecordTrailPoint(Player.Center);
+
+        if (activeDashUsesHellTrail)
+            RecordTrailPoint(Player.Center);
 
         Player.velocity = dashDirection * cfg.DashSpeed;
         Player.fallStart = (int)(Player.position.Y / 16f);
@@ -257,13 +285,21 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         bool isVertical = MathF.Abs(dashDirection.Y) > 0.5f;
         float aimRot = dashDirection.ToRotation();
 
-        SoundEngine.PlaySound(
-            isVertical
-                ? SoundID.Item74 with { Pitch = -0.25f, Volume = 0.85f }
-                : SoundID.Item71 with { Pitch = 0.15f, Volume = 0.8f },
-            Player.Center);
+        if (vis.UseHellTrail)
+        {
+            SoundEngine.PlaySound(
+                isVertical
+                    ? SoundID.Item74 with { Pitch = -0.25f, Volume = 0.85f }
+                    : SoundID.Item71 with { Pitch = 0.15f, Volume = 0.8f },
+                Player.Center);
+        }
+        else
+        {
+            SoundEngine.PlaySound(
+                SoundID.Item71 with { Pitch = isVertical ? 0.05f : 0.30f, Volume = 0.55f },
+                Player.Center);
+        }
 
-        // 2.5D портал отрыва + разлом бездны + выброс 3D-игл назад
         if (!Main.dedServ)
         {
             activePortals.Add(new DashPortalFx
@@ -271,26 +307,112 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 WorldPos = Player.Center - dashDirection * 8f,
                 AimRotation = aimRot,
                 Vertical = isVertical,
+                FullHellVisual = vis.UseHellTrail,
                 Seed = Main.rand.NextFloat(100f),
                 Age = 0,
-                MaxAge = isVertical ? 22 : 16
+                MaxAge = vis.UseHellTrail ? (isVertical ? 22 : 16) : 14
             });
 
+            if (vis.UseHellTrail)
+            {
+                EffectDrawing.SpawnParallaxNeedleWave(
+                    epicenterWorld: Player.Center,
+                    count: isVertical ? 14 : 8,
+                    minSpeed: 8f,
+                    maxSpeed: isVertical ? 22f : 16f,
+                    glowColor: isVertical ? vis.CoreColor : vis.EdgeColor,
+                    coreColor: new Color(255, 232, 195),
+                    drag: 0.86f,
+                    minLife: 16,
+                    maxLife: 28,
+                    lengthScale: isVertical ? 1.15f : 0.85f,
+                    coneAngle: aimRot + MathHelper.Pi,
+                    coneSpread: 1.05f
+                );
+            }
+            else
+            {
+                // Скромный выброс искр и коротких игл назад для Ashen Vector
+                EffectDrawing.SpawnParallaxNeedleWave(
+                    epicenterWorld: Player.Center - dashDirection * 6f,
+                    count: 5,
+                    minSpeed: 5f,
+                    maxSpeed: 12f,
+                    glowColor: vis.EdgeColor,
+                    coreColor: vis.CoreColor,
+                    drag: 0.84f,
+                    minLife: 10,
+                    maxLife: 18,
+                    lengthScale: 0.58f,
+                    coneAngle: aimRot + MathHelper.Pi,
+                    coneSpread: 0.85f
+                );
+
+                Vector2 perp = new(-dashDirection.Y, dashDirection.X);
+                for (int i = 0; i < vis.EmberBurstCount; i++)
+                {
+                    Vector2 vel = -dashDirection * Main.rand.NextFloat(3.5f, 8.5f)
+                                + perp * Main.rand.NextFloat(-2.6f, 2.6f);
+                    int dustType = i % 2 == 0 ? DustID.Torch : DustID.Smoke;
+                    Dust d = Dust.NewDustPerfect(Player.Center, dustType, vel, 100, vis.CoreColor, Main.rand.NextFloat(0.9f, 1.3f));
+                    d.noGravity = true;
+                }
+            }
+        }
+    }
+
+    private void SpawnForwardDashParticles(VectorDashProfile cfg, VectorVisualProfile vis)
+    {
+        if (Main.dedServ) return;
+
+        Vector2 noseWorld = Player.Center + dashDirection * 18f;
+        Vector2 perp = new(-dashDirection.Y, dashDirection.X);
+        float aimRot = dashDirection.ToRotation();
+        bool isVertical = MathF.Abs(dashDirection.Y) > 0.5f;
+
+        if (dashTimer % 2 == 0)
+        {
             EffectDrawing.SpawnParallaxNeedleWave(
-                epicenterWorld: Player.Center,
-                count: isVertical ? 14 : 8,
-                minSpeed: 8f,
-                maxSpeed: isVertical ? 22f : 16f,
+                epicenterWorld: noseWorld,
+                count: isVertical ? 2 : 1,
+                minSpeed: cfg.DashSpeed * 1.15f,
+                maxSpeed: cfg.DashSpeed * 1.55f,
                 glowColor: isVertical ? vis.CoreColor : vis.EdgeColor,
-                coreColor: new Color(255, 232, 195),
+                coreColor: new Color(255, 236, 200),
                 drag: 0.86f,
-                minLife: 16,
-                maxLife: 28,
-                lengthScale: isVertical ? 1.15f : 0.85f,
-                coneAngle: aimRot + MathHelper.Pi,
-                coneSpread: 1.05f
+                minLife: 12,
+                maxLife: 20,
+                lengthScale: 0.72f,
+                coneAngle: aimRot,
+                coneSpread: 0.38f
             );
         }
+
+        for (int i = 0; i < 2; i++)
+        {
+            Vector2 spawnPos = noseWorld + perp * Main.rand.NextFloat(-10f, 10f);
+            Vector2 vel = dashDirection * Main.rand.NextFloat(cfg.DashSpeed * 1.05f, cfg.DashSpeed * 1.45f)
+                        + perp * Main.rand.NextFloat(-3.2f, 3.2f);
+
+            int dustType = i == 0 ? DustID.Torch : DustID.CrimsonTorch;
+            Color tint = i == 0 ? vis.CoreColor : vis.EdgeColor;
+
+            Dust d = Dust.NewDustPerfect(spawnPos, dustType, vel, 80, tint, Main.rand.NextFloat(0.95f, 1.35f));
+            d.noGravity = true;
+            d.fadeIn = 0.6f;
+        }
+    }
+
+    private void SpawnAshenBackwardTrailDust(VectorVisualProfile vis)
+    {
+        if (Main.dedServ || dashTimer % 2 != 0) return;
+
+        Vector2 perp = new(-dashDirection.Y, dashDirection.X);
+        Vector2 spawnPos = Player.Center - dashDirection * 8f + perp * Main.rand.NextFloat(-8f, 8f);
+        Vector2 vel = -dashDirection * Main.rand.NextFloat(2.2f, 5.2f) + perp * Main.rand.NextFloat(-1.2f, 1.2f);
+
+        Dust d = Dust.NewDustPerfect(spawnPos, DustID.Torch, vel, 110, vis.CoreColor, Main.rand.NextFloat(0.8f, 1.15f));
+        d.noGravity = true;
     }
 
     private void ProcessRamCollisions(VectorDashProfile cfg, VectorVisualProfile vis)
@@ -369,89 +491,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             }
         }
     }
-    private static void DrawSoftDiffusedBeamGlow(
-        SpriteBatch sb,
-        ReadOnlySpan<Vector2> worldPoints,
-        bool isVertical,
-        Color crimson,
-        Color magma,
-        Color hotCore,
-        float alpha,
-        float time)
-    {
-        if (worldPoints.Length < 2 || alpha <= 0.01f)
-            return;
-
-        Vector2 startScreen = worldPoints[0] - Main.screenPosition;
-        Vector2 endScreen = worldPoints[^1] - Main.screenPosition;
-        Vector2 spanVec = endScreen - startScreen;
-        float totalLen = spanVec.Length();
-        if (totalLen < 2f)
-            return;
-
-        float beamRot = spanVec.ToRotation();
-        Vector2 beamMid = (startScreen + endScreen) * 0.5f;
-
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Vector2 bloomOrigin = bloom.Size() * 0.5f;
-
-        // 1. Бесшовное рассеянное свечение вдоль всей длины луча (один вытянутый SoftBloomCircle — без прямоугольников)
-        float auraLen = totalLen * 1.34f;
-        float outerWidth = isVertical ? 165f : 132f;
-        float innerWidth = isVertical ? 88f : 70f;
-
-        sb.Draw(bloom, beamMid, null, EffectDrawing.Emission(crimson, 0.34f * alpha),
-            beamRot, bloomOrigin, new Vector2(auraLen / bloom.Width, outerWidth / bloom.Height),
-            SpriteEffects.None, 0f);
-
-        sb.Draw(bloom, beamMid, null, EffectDrawing.Emission(magma, 0.30f * alpha),
-            beamRot, bloomOrigin, new Vector2((auraLen * 0.88f) / bloom.Width, innerWidth / bloom.Height),
-            SpriteEffects.None, 0f);
-
-        // 2. Мягкий рассеивающийся свет через шейдер RadialRays вдоль оси луча
-        int nodeCount = Math.Clamp((int)(totalLen / 95f) + 1, 2, 4);
-        Color deepCrimson = new(72, 6, 20);
-
-        for (int i = 0; i < nodeCount; i++)
-        {
-            float u = (i + 0.5f) / nodeCount;
-            Vector2 nodeScreen = Vector2.Lerp(startScreen, endScreen, u);
-            float env = 0.45f + 0.55f * MathF.Sin(u * MathHelper.Pi);
-            float diam = (isVertical ? 175f : 142f) * (0.78f + 0.32f * env);
-            float spin = beamRot + time * (i % 2 == 0 ? 0.65f : -0.55f) + i * 1.37f;
-
-            EffectDrawing.DrawSapphireRays(
-                sb: sb,
-                screenPos: nodeScreen,
-                diameterPx: diam,
-                rotation: spin,
-                outerColor: deepCrimson,
-                innerColor: crimson,
-                coreColor: magma,
-                intensity: (isVertical ? 0.42f : 0.34f) * alpha * env,
-                rayDensity: 0.90f,
-                coreRadius: 0.24f
-            );
-        }
-
-        // 3. Мягкий световой венец на голове шлейфа у игрока
-        float headDiam = isVertical ? 160f : 128f;
-        EffectDrawing.DrawSapphireRays(
-            sb: sb,
-            screenPos: endScreen,
-            diameterPx: headDiam,
-            rotation: beamRot - time * 1.1f,
-            outerColor: deepCrimson,
-            innerColor: magma,
-            coreColor: hotCore,
-            intensity: (isVertical ? 0.52f : 0.42f) * alpha,
-            rayDensity: 1.05f,
-            coreRadius: 0.20f
-        );
-
-        sb.Draw(bloom, endScreen, null, EffectDrawing.Emission(magma, 0.34f * alpha),
-            0f, bloomOrigin, (headDiam * 0.72f) / bloom.Width, SpriteEffects.None, 0f);
-    }
 
     private DamageClass GetBestDamageClass()
     {
@@ -476,13 +515,12 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     }
 
     // =========================================================================
-    // РЕНДЕР ЧЕРЕЗ EFFECTDRAWING (вызывается из VectorOfPerditionVisualSystem)
+    // РЕНДЕР ЧЕРЕЗ EFFECTDRAWING
     // =========================================================================
 
     internal void DrawVisuals(SpriteBatch sb)
     {
-        var profile = Player.GetModPlayer<AccessoryPlayer>().Get<VectorOfPerditionProfile>()
-                      ?? VectorOfPerditionProfile.Default;
+        var profile = GetActiveProfile() ?? VectorOfPerditionProfile.Default;
         var vis = profile.Visual;
 
         Color obsidian = new(14, 2, 6);
@@ -491,14 +529,41 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         Color hotCore = new(255, 232, 195);
         float time = Main.GlobalTimeWrappedHourly;
 
-        // 1. Порталы отрыва + пространственные разломы
+        // 1. Порталы отрыва (полный 2.5D-портал у Vector of Perdition или скромная пентаграмма у Ashen Vector)
         for (int i = 0; i < activePortals.Count; i++)
         {
             DashPortalFx p = activePortals[i];
             float t = p.Age / (float)p.MaxAge;
-            float open = MathHelper.SmoothStep(0f, 1f, Math.Clamp(t / 0.18f, 0f, 1f));
+            float open = MathHelper.SmoothStep(0f, 1f, Math.Clamp(t / 0.20f, 0f, 1f));
             float fade = MathF.Pow(1f - t, 1.35f);
             Vector2 screenPos = p.WorldPos - Main.screenPosition;
+
+            if (!p.FullHellVisual)
+            {
+                // Скромная перспективная пентаграмма в точке отрыва
+                var modestSeal = new EffectDrawing.OccultSealProfile(
+                    Foreshorten: 0.40f,
+                    FlashIntensity: 0.45f,
+                    FlashScaleMult: 1.4f,
+                    RingThickness: 1.8f,
+                    PentagramThickness: 1.6f
+                );
+
+                EffectDrawing.DrawOccultPentagramSeal(
+                    sb: sb,
+                    screenCenter: screenPos,
+                    radiusPx: MathHelper.Lerp(18f, 34f, open),
+                    aimRotation: p.AimRotation,
+                    spinRotation: time * 2.4f + p.Seed,
+                    opacity: fade * 0.80f,
+                    darkColor: obsidian,
+                    crimsonColor: crimson,
+                    coreColor: magma,
+                    flashProgress: Math.Clamp(1f - t * 4f, 0f, 1f),
+                    profile: modestSeal
+                );
+                continue;
+            }
 
             if (p.Vertical)
             {
@@ -549,45 +614,45 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-      // 2. Мягкий рассеивающийся свет + шейдерная лента с плавным сведением обоих концов
+        // 2. Адский конусный луч + RadialRays + молния (только у Vector of Perdition)
         if (trailPoints.Count >= 2)
         {
             float trailAlpha = IsDashing ? 1f : (trailFadeTimer / (float)TrailFadeDuration);
             bool isVertical = MathF.Abs(dashDirection.Y) > 0.5f;
             ReadOnlySpan<Vector2> span = CollectionsMarshal.AsSpan(trailPoints);
 
-            // 2а. Широкое мягкое рассеивание света ПОД лучом (убирает жёсткий силуэт трубы)
             DrawSoftDiffusedBeamGlow(sb, span, isVertical, crimson, magma, hotCore, trailAlpha, time);
 
-            // 2б. Более воздушная багрово-тёмная шейдерная оболочка (оба конца плавно сведены в 0)
             EffectDrawing.DrawCurvedRibbonMesh(
                 worldPoints: span,
-                maxWidthPx: isVertical ? 48f : 38f,
+                maxWidthPx: isVertical ? 54f : 42f,
                 darkColor: new Color(46, 5, 16),
                 primaryColor: crimson,
                 coreColor: magma,
                 scrollSpeed: 4.8f,
                 turbulence: 1.15f,
-                opacity: 0.56f * trailAlpha,
+                opacity: 0.58f * trailAlpha,
                 taperStart: true,
-                taperEnd: true
+                taperEnd: true,
+                startWidthScale: 1.65f,
+                endWidthScale: 0.14f
             );
 
-            // 2в. Раскалённый внутренний поток (тоже мягко сходит на нет у игрока)
             EffectDrawing.DrawCurvedRibbonMesh(
                 worldPoints: span,
-                maxWidthPx: isVertical ? 22f : 16f,
+                maxWidthPx: isVertical ? 26f : 20f,
                 darkColor: crimson,
                 primaryColor: magma,
                 coreColor: hotCore,
                 scrollSpeed: 7.2f,
                 turbulence: 0.85f,
-                opacity: 0.78f * trailAlpha,
+                opacity: 0.82f * trailAlpha,
                 taperStart: true,
-                taperEnd: true
+                taperEnd: true,
+                startWidthScale: 1.55f,
+                endWidthScale: 0.12f
             );
 
-            // 2г. Живой разряд вдоль оси шлейфа
             if (trailPoints.Count >= 3)
             {
                 EffectDrawing.DrawUltraHDLightning(
@@ -606,8 +671,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             }
         }
 
-        // Острый таранный клин и вращающаяся звезда-компас прямо на игроке во время рывка
-        if (IsDashing)
+        // Таранный клин и компас на игроке — только у старшей версии
+        if (IsDashing && activeDashUsesHellTrail)
         {
             Vector2 centerScreen = Player.Center - Main.screenPosition;
             float dirAngle = dashDirection.ToRotation();
@@ -617,7 +682,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             Vector2 needleOrigin = new(0f, needle.Height * 0.5f);
             Vector2 nosePos = centerScreen + dashDirection * 12f;
 
-            // Передний пробивной клин
             sb.Draw(needle, nosePos, null, EffectDrawing.Surface(obsidian, 0.85f),
                 dirAngle, needleOrigin, new Vector2(58f / needle.Width, 26f / needle.Height), SpriteEffects.None, 0f);
             sb.Draw(needle, nosePos, null, EffectDrawing.Emission(crimson, 0.95f),
@@ -625,7 +689,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             sb.Draw(needle, nosePos, null, EffectDrawing.Emission(hotCore, 1.0f),
                 dirAngle, needleOrigin, new Vector2(40f / needle.Width, 7f / needle.Height), SpriteEffects.None, 0f);
 
-            // Тёмно-багровая 4-конечная звезда-компас на корпусе
             EffectDrawing.DrawBlackCrimsonStar(
                 sb: sb,
                 screenCenter: centerScreen,
@@ -639,7 +702,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-        // 3. Вспышки пролёта сквозь врагов (Ram Hit / Vertical Hell-Burst)
+        // 3. Вспышки пролёта сквозь врагов (только у старшей версии)
         for (int i = 0; i < activeImpacts.Count; i++)
         {
             RamImpactFx imp = activeImpacts[i];
@@ -649,7 +712,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
             if (imp.VerticalBurst)
             {
-                // Пробой пространства и радиальные лучи
                 EffectDrawing.DrawDimensionalTear(
                     worldCenter: imp.WorldPos,
                     rotation: imp.AxisRotation,
@@ -675,7 +737,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                     rayDensity: 1.35f
                 );
 
-                // Зубчатый шейдерный разрез строго по оси вертикального тарана
                 EffectDrawing.DrawSeraphicRiftSlash(
                     screenCenter: screenPos,
                     rotation: imp.AxisRotation,
@@ -690,13 +751,11 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 );
             }
 
-            // Ударная волна
             Texture2D ring = EffectDrawing.SoftShockwaveRing;
             float ringDiam = MathHelper.Lerp(32f, imp.VerticalBurst ? 220f : 135f, 1f - MathF.Pow(1f - t, 2.4f));
             sb.Draw(ring, screenPos, null, EffectDrawing.Emission(imp.VerticalBurst ? magma : crimson, 0.90f * fade),
                 imp.Seed + t * 2f, ring.Size() * 0.5f, ringDiam / ring.Width, SpriteEffects.None, 0f);
 
-            // Резкий крест контакта
             EffectDrawing.DrawSharpCrossFlare(
                 screenPos: screenPos,
                 forwardRotation: imp.AxisRotation,
@@ -711,19 +770,25 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-        // 4. Индикатор готовности кулдауна (чёткий компас с удлинённой вертикальной осью)
+        // 4. Индикатор готовности кулдауна (скромное кольцо у Ashen Vector / полный компас у Vector of Perdition)
         if (readyPulseTimer > 0 && readyPulseDuration > 0)
         {
             float t = 1f - (readyPulseTimer / (float)readyPulseDuration);
             float ease = 1f - MathF.Pow(1f - Math.Clamp(t / 0.35f, 0f, 1f), 2.5f);
             float fade = MathF.Pow(1f - t, 1.3f);
             Vector2 center = Player.Center - Main.screenPosition;
+            Texture2D ring = EffectDrawing.SoftShockwaveRing;
+
+            if (!vis.UseHellTrail)
+            {
+                sb.Draw(ring, center, null, EffectDrawing.Emission(magma, 0.48f * fade),
+                    0f, ring.Size() * 0.5f, MathHelper.Lerp(22f, 52f, ease) / ring.Width, SpriteEffects.None, 0f);
+                return;
+            }
 
             Texture2D star = EffectDrawing.PointedStarRay;
-            Texture2D ring = EffectDrawing.SoftShockwaveRing;
             Vector2 starOrigin = star.Size() * 0.5f;
 
-            // Вертикальная ось длиннее горизонтальной — визуальная подпись Vector of Perdition
             float vLen = MathHelper.Lerp(36f, 92f, ease);
             float hLen = MathHelper.Lerp(26f, 64f, ease);
             float thick = 10f * (1f - t * 0.45f);
@@ -742,63 +807,85 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 0f, starOrigin, new Vector2((hLen * 0.75f) / star.Width, (thick * 0.35f) / star.Height), SpriteEffects.None, 0f);
         }
     }
-}
 
-/// <summary>
-/// Мировой рендер эффектов VectorOfPerdition поверх сущностей (безопасно для шейдеров EffectDrawing).
-/// </summary>
-public sealed class VectorOfPerditionVisualSystem : ModSystem
-{
-    public override void Load()
+    private static void DrawSoftDiffusedBeamGlow(
+        SpriteBatch sb,
+        ReadOnlySpan<Vector2> worldPoints,
+        bool isVertical,
+        Color crimson,
+        Color magma,
+        Color hotCore,
+        float alpha,
+        float time)
     {
-        if (!Main.dedServ)
-            On_Main.DrawDust += OnDrawDust;
-    }
-
-    public override void Unload()
-    {
-        if (!Main.dedServ)
-            On_Main.DrawDust -= OnDrawDust;
-    }
-
-    private static void OnDrawDust(On_Main.orig_DrawDust orig, Main self)
-    {
-        DrawAll(Main.spriteBatch);
-        orig(self);
-    }
-
-    private static void DrawAll(SpriteBatch sb)
-    {
-        bool any = false;
-        foreach (Player p in Main.ActivePlayers)
-        {
-            if (p.GetModPlayer<VectorOfPerditionPlayer>().HasActiveVisuals)
-            {
-                any = true;
-                break;
-            }
-        }
-
-        if (!any)
+        if (worldPoints.Length < 2 || alpha <= 0.01f)
             return;
 
-        sb.Begin(
-            SpriteSortMode.Deferred,
-            BlendState.AlphaBlend,
-            Main.DefaultSamplerState,
-            DepthStencilState.None,
-            Main.Rasterizer,
-            null,
-            Main.GameViewMatrix.TransformationMatrix
-        );
+        Vector2 startScreen = worldPoints[0] - Main.screenPosition;
+        Vector2 endScreen = worldPoints[^1] - Main.screenPosition;
+        Vector2 spanVec = endScreen - startScreen;
+        float totalLen = spanVec.Length();
+        if (totalLen < 2f)
+            return;
 
-        foreach (Player p in Main.ActivePlayers)
+        float beamRot = spanVec.ToRotation();
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Vector2 bloomOrigin = bloom.Size() * 0.5f;
+
+        Vector2 baseCenter = Vector2.Lerp(startScreen, endScreen, 0.30f);
+        Vector2 tipCenter = Vector2.Lerp(startScreen, endScreen, 0.68f);
+        float baseWidth = isVertical ? 185f : 148f;
+        float tipWidth = isVertical ? 84f : 68f;
+
+        sb.Draw(bloom, baseCenter, null, EffectDrawing.Emission(crimson, 0.36f * alpha),
+            beamRot, bloomOrigin, new Vector2((totalLen * 0.92f) / bloom.Width, baseWidth / bloom.Height),
+            SpriteEffects.None, 0f);
+
+        sb.Draw(bloom, baseCenter, null, EffectDrawing.Emission(magma, 0.30f * alpha),
+            beamRot, bloomOrigin, new Vector2((totalLen * 0.78f) / bloom.Width, (baseWidth * 0.56f) / bloom.Height),
+            SpriteEffects.None, 0f);
+
+        sb.Draw(bloom, tipCenter, null, EffectDrawing.Emission(magma, 0.24f * alpha),
+            beamRot, bloomOrigin, new Vector2((totalLen * 0.74f) / bloom.Width, tipWidth / bloom.Height),
+            SpriteEffects.None, 0f);
+
+        int nodeCount = Math.Clamp((int)(totalLen / 95f) + 1, 2, 4);
+        Color deepCrimson = new(72, 6, 20);
+
+        for (int i = 0; i < nodeCount; i++)
         {
-            var modPlayer = p.GetModPlayer<VectorOfPerditionPlayer>();
-            if (modPlayer.HasActiveVisuals)
-                modPlayer.DrawVisuals(sb);
+            float u = (i + 0.35f) / nodeCount;
+            Vector2 nodeScreen = Vector2.Lerp(startScreen, endScreen, u);
+            float coneScale = MathHelper.Lerp(1.28f, 0.52f, u);
+            float diam = (isVertical ? 175f : 142f) * coneScale;
+            float spin = beamRot + time * (i % 2 == 0 ? 0.65f : -0.55f) + i * 1.37f;
+
+            EffectDrawing.DrawSapphireRays(
+                sb: sb,
+                screenPos: nodeScreen,
+                diameterPx: diam,
+                rotation: spin,
+                outerColor: deepCrimson,
+                innerColor: crimson,
+                coreColor: magma,
+                intensity: (isVertical ? 0.42f : 0.34f) * alpha * MathHelper.Lerp(1.05f, 0.65f, u),
+                rayDensity: 0.90f,
+                coreRadius: 0.24f
+            );
         }
 
-        sb.End();
+        float headDiam = isVertical ? 112f : 92f;
+        EffectDrawing.DrawSapphireRays(
+            sb: sb,
+            screenPos: endScreen,
+            diameterPx: headDiam,
+            rotation: beamRot - time * 1.1f,
+            outerColor: deepCrimson,
+            innerColor: magma,
+            coreColor: hotCore,
+            intensity: (isVertical ? 0.46f : 0.38f) * alpha,
+            rayDensity: 1.05f,
+            coreRadius: 0.18f
+        );
     }
 }

@@ -4431,7 +4431,10 @@ private static Effect? GetAcidBeamShader()
         float opacity = 1.0f,
         bool taperStart = true,
         bool taperEnd = true,
-        Texture2D? noiseTexture = null, Matrix? transformMatrix = null)
+        Texture2D? noiseTexture = null,
+        Matrix? transformMatrix = null,
+        float startWidthScale = 1f,
+        float endWidthScale = 1f)
     {
         if (Main.dedServ || worldPoints.Length < 2 || opacity <= 0.01f || maxWidthPx <= 0.5f)
             return;
@@ -4468,7 +4471,7 @@ private static Effect? GetAcidBeamShader()
             Vector2 tangent = (next - prev).SafeNormalize(Vector2.UnitX);
             Vector2 normal = new(-tangent.Y, tangent.X);
 
-            float widthMult = 1f;
+            float widthMult = MathHelper.Lerp(startWidthScale, endWidthScale, u);
             float alphaMult = 1f;
 
             if (taperStart)
@@ -7658,9 +7661,11 @@ public static void DrawBlackEclipseBackdrop(SpriteBatch sb, float intensity)
 
     Texture2D pixel = TextureAssets.MagicPixel.Value;
     float blackAlpha = Math.Clamp(intensity * 1.15f, 0f, 1f);
+    Rectangle fullBounds = GetFullViewportRect(minPaddingPx: Math.Max(64, Main.offScreenRange));
+
     sb.Draw(
         pixel,
-        new Rectangle(0, 0, Main.screenWidth + 4, Main.screenHeight + 4),
+        fullBounds,
         new Rectangle(0, 0, 1, 1),
         Color.Black * blackAlpha
     );
@@ -7685,10 +7690,13 @@ public static void DrawCrimsonStarfield(
 
     EnsureCrimsonStarsInitialized();
 
-    Texture2D flare = SoftSharpDiamond;
+   Texture2D flare = SoftSharpDiamond;
     Texture2D bloom = SoftBloomCircle;
     float time = Main.GlobalTimeWrappedHourly;
     Vector2 camPos = Main.screenPosition;
+    Rectangle bounds = GetFullViewportRect(transform, minPaddingPx: 0);
+    float spanW = Math.Max(1f, bounds.Width);
+    float spanH = Math.Max(1f, bounds.Height);
 
     if (beginEndBatch)
     {
@@ -7700,8 +7708,8 @@ public static void DrawCrimsonStarfield(
     {
         ref readonly CrimsonStar star = ref _crimsonStars[i];
 
-        float sx = ((star.NormalizedPos.X * Main.screenWidth - camPos.X * star.Parallax) % Main.screenWidth + Main.screenWidth) % Main.screenWidth;
-        float sy = ((star.NormalizedPos.Y * Main.screenHeight - camPos.Y * star.Parallax) % Main.screenHeight + Main.screenHeight) % Main.screenHeight;
+        float sx = bounds.X + (((star.NormalizedPos.X * spanW - camPos.X * star.Parallax) % spanW + spanW) % spanW);
+        float sy = bounds.Y + (((star.NormalizedPos.Y * spanH - camPos.Y * star.Parallax) % spanH + spanH) % spanH);
 
         if (skipTilesAndWalls)
         {
@@ -8016,5 +8024,61 @@ public static bool ApplyMaskedBwPass(RenderTarget2D source, RenderTarget2D desti
             activeTransform
         );
     }
+/// <summary>
+/// Возвращает прямоугольник в локальных координатах SpriteBatch, гарантированно
+/// перекрывающий актуальные границы экрана и активного RenderTarget при любом разрешении,
+/// offScreenRange, зуме или инверсии гравитации.
+/// </summary>
+public static Rectangle GetFullViewportRect(Matrix? activeTransform = null, int minPaddingPx = 0)
+{
+    Viewport vp = Main.graphics.GraphicsDevice.Viewport;
+    int vpW = vp.Width > 0 ? vp.Width : Main.screenWidth;
+    int vpH = vp.Height > 0 ? vp.Height : Main.screenHeight;
 
+    float minX = 0f;
+    float minY = 0f;
+    float maxX = vpW;
+    float maxY = vpH;
+
+    static void ExpandByInverse(Matrix m, float w, float h, ref float minX, ref float minY, ref float maxX, ref float maxY)
+    {
+        if (MathF.Abs(m.Determinant()) < 1e-6f)
+            return;
+
+        Matrix inv = Matrix.Invert(m);
+        ReadOnlySpan<Vector2> corners =
+        [
+            Vector2.Transform(new Vector2(0f, 0f), inv),
+            Vector2.Transform(new Vector2(w, 0f), inv),
+            Vector2.Transform(new Vector2(0f, h), inv),
+            Vector2.Transform(new Vector2(w, h), inv)
+        ];
+
+        for (int i = 0; i < corners.Length; i++)
+        {
+            if (corners[i].X < minX) minX = corners[i].X;
+            if (corners[i].Y < minY) minY = corners[i].Y;
+            if (corners[i].X > maxX) maxX = corners[i].X;
+            if (corners[i].Y > maxY) maxY = corners[i].Y;
+        }
+    }
+
+    if (activeTransform.HasValue)
+    {
+        ExpandByInverse(activeTransform.Value, vpW, vpH, ref minX, ref minY, ref maxX, ref maxY);
+    }
+    else
+    {
+        ExpandByInverse(Main.GameViewMatrix.TransformationMatrix, vpW, vpH, ref minX, ref minY, ref maxX, ref maxY);
+        ExpandByInverse(Main.BackgroundViewMatrix.TransformationMatrix, vpW, vpH, ref minX, ref minY, ref maxX, ref maxY);
+    }
+
+    int pad = Math.Max(0, minPaddingPx);
+    int x = (int)MathF.Floor(minX) - pad;
+    int y = (int)MathF.Floor(minY) - pad;
+    int width = (int)MathF.Ceiling(maxX - minX) + pad * 2;
+    int height = (int)MathF.Ceiling(maxY - minY) + pad * 2;
+
+    return new Rectangle(x, y, Math.Max(1, width), Math.Max(1, height));
+}
 }
