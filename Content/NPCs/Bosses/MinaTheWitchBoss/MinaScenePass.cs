@@ -40,7 +40,7 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
     private static uint _lastColoredFrame;
 
     public int Priority => 55;
-    public bool IsActive => IsDrawingColored || _eclipseFade > 0.01f;
+    public bool IsActive => BlackSky || IsDrawingColored || _eclipseFade > 0.01f;
 
     public static bool IsDeferredToColoredPass =>
         IsDrawingColored && (Main.GameUpdateCount - _lastColoredFrame <= 2);
@@ -167,15 +167,23 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             backgroundColor = Color.Lerp(backgroundColor, new Color(8, 2, 16), _eclipseFade);
     }
 
+    private static bool BlackSky => TryGetActiveBoss(out var boss) && boss.StarsOpen;
+
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
+        if (BlackSky)
+        {
+            sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(-Main.screenWidth, -Main.screenHeight,
+                3 * Main.screenWidth, 3 * Main.screenHeight), Color.Black);
+            return;
+        }
         if (_eclipseFade > 0.01f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, _eclipseFade);
     }
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
     {
-        if (_eclipseFade > 0.03f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
+        if (!BlackSky && _eclipseFade > 0.03f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawMinaVioletStarfield(sb, screenOffset, _eclipseFade);
 
         if (!IsDrawingColored)

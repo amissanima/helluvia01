@@ -19,7 +19,8 @@ namespace helluvia01
         Deadeye = 3,
         Witness = 4,
         Tower = 5,
-        PactSeal = 6
+        PactSeal = 6,
+        MinaDash = 7
     }
 
     public class helluvia01 : Mod
@@ -37,6 +38,9 @@ namespace helluvia01
             ModPacketType packetType = (ModPacketType)reader.ReadByte();
             switch (packetType)
             {
+                case ModPacketType.MinaDash:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer.Receive(reader, whoAmI);
+                    break;
                 case ModPacketType.Witness:
                     if (Main.netMode == NetmodeID.Server)
                     {

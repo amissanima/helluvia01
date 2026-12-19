@@ -65,6 +65,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private int _stateTimer;
     private int _attackCycleIndex;
+    private const int WardDuration = 600;
+    private int _wardProtection;
     private int _wardRebuildTimer;
     private int _pierceImpactCooldown;
     private float _sanctumRotation;
@@ -222,6 +224,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         writer.Write(_desperateTriggered);
         writer.Write(_apotheosisTriggered);
         writer.Write(_readyToDie);
+        writer.Write(_wardProtection);
+        writer.Write(_wardRebuildTimer);
         WriteAttackSync(writer);
     }
 
@@ -242,6 +246,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _desperateTriggered = reader.ReadBoolean();
         _apotheosisTriggered = reader.ReadBoolean();
         _readyToDie = reader.ReadBoolean();
+        _wardProtection = reader.ReadInt32();
+        _wardRebuildTimer = reader.ReadInt32();
         ReadAttackSync(reader);
     }
 
@@ -276,9 +282,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
 
         _sanctumRotation += IsInMeditationVisual ? 0.026f : 0.015f;
-        _palmAuraIntensity = MathHelper.Lerp(_palmAuraIntensity, _isSuddenStrikeActive ? 1f : 0f, _isSuddenStrikeActive ? 0.45f : 0.16f);
+        _palmAuraIntensity = MathHelper.Lerp(_palmAuraIntensity, (_isSuddenStrikeActive || _counterTarget >= 0) ? 1f : 0f, _isSuddenStrikeActive ? 0.45f : 0.16f);
 
-        float targetBlur = _isSuddenStrikeActive ? 1.0f : (_isFeintDashing ? 0.68f : 0f);
+        float targetBlur = (_isSuddenStrikeActive || _counterTarget >= 0) ? 1.0f : (_isFeintDashing ? 0.68f : 0f);
         _spriteBlurIntensity = MathHelper.Lerp(_spriteBlurIntensity, targetBlur, targetBlur > _spriteBlurIntensity ? 0.55f : 0.22f);
 
         float desiredAmuletPower = IsInMeditationVisual ? 1f : (_isSuddenStrikeActive ? 0.95f : (_isFeintDashing ? 0.62f : 0.14f));
@@ -292,20 +298,15 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(scale), CurrentSpriteEffects, frameRect, minIntervalSeconds: 0.016f);
         }
 
-        if (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana)
+        // The original wards expired after 600 ticks. Keep those vulnerability
+        // windows independent of the persistent orbit / ruby spell.
+        if (_wardProtection > 0) _wardProtection--;
+        else if (CanSendRuby && ++_wardRebuildTimer >= _orbProfile.WardRebuildTicks)
         {
+            _wardRebuildTimer = 0;
+            _wardProtection = WardDuration;
             if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
-            {
-                if (++_wardRebuildTimer >= _orbProfile.WardRebuildTicks)
-                {
-                    _wardRebuildTimer = 0;
-                    SpawnAmuletWardOrbs();
-                }
-            }
-            else
-            {
-                _wardRebuildTimer = 0;
-            }
+                SpawnAmuletWardOrbs();
         }
 
         if (IsInvulnerablePhase)
@@ -358,7 +359,10 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
     {
-        if (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks || _pierceImpactCooldown > 0)
+        if (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks) return;
+        if (target.whoAmI == Main.myPlayer && hurtInfo.Damage > 0)
+            ScreenPostProcessSystem.MinaImpact(false);
+        if (_pierceImpactCooldown > 0)
             return;
         if (target.whoAmI == Main.myPlayer) _crossed = true;
 
@@ -531,8 +535,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         ClearTransientAttackProjectiles(includeWards: next is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis or BossPhaseState.DeathSupernova);
         _state = next;
         _stateTimer = 0;
+        _palmAge = 0;
         _attackCycleIndex = 0;
         ResetAttackTransientState();
+        if (CanSendRuby && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
+            SpawnAmuletWardOrbs();
         NPC.dontTakeDamage = IsInvulnerablePhase;
         _cueGate.ResetAll();
 
@@ -550,6 +557,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         string? ns = typeof(MinaTheWitchBoss).Namespace;
         int wardType = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
+        if (includeWards) { _wardProtection = 0; _starsUntil = 0; }
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
@@ -638,7 +646,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return;
         }
 
-        if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
+        if (_wardProtection > 0 && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
             modifiers.FinalDamage *= Balance.WardDamageMultiplier;
 
         int minLife = GetMinimumAllowedLife();

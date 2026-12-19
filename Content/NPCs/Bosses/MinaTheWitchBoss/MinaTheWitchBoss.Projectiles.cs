@@ -224,22 +224,22 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
 }
 
 // ============================================================================
-// 1. ЗАЩИТНЫЕ СФЕРЫ АМУЛЕТА (перекрашены в фиолетово-рубиновую палитру Мины!)
+// 1. Три сферы амулета. Красная ведёт собственный цикл атаки.
 // ============================================================================
-public sealed class MinaAmuletWardOrbProjectile : ModProjectile
+public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
 
     private int BossIndex => (int)Projectile.ai[0];
     private int SlotIndex => (int)Projectile.ai[1];
 
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 800;
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 16000;
 
     public override void SetDefaults()
     {
         Projectile.width = 40;
         Projectile.height = 40;
-        Projectile.hostile = false;
+        Projectile.hostile = SlotIndex == 0;
         Projectile.friendly = false;
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
@@ -247,7 +247,16 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
         Projectile.timeLeft = 600;
     }
 
-    public override bool? CanDamage() => false;
+    public override bool ShouldUpdatePosition() => false;
+    public override bool? CanDamage() => Firing ? null : false;
+
+    public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+    {
+        if (!Firing) return false;
+        float cp = 0f;
+        return Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(),
+            Projectile.Center, Projectile.Center + _aim.ToRotationVector2() * 2650f, 14f, ref cp);
+    }
 
     public override void AI()
     {
@@ -258,29 +267,24 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
             return;
         }
 
-        int total = Math.Max(1, boss.OrbProfile.AmuletWardCount);
-        float ang = Main.GlobalTimeWrappedHourly * 1.9f + SlotIndex * (MathHelper.TwoPi / total);
-        Projectile.Center = Main.npc[bi].Center + new Vector2(MathF.Cos(ang) * 145f, MathF.Sin(ang) * 102f);
-        Lighting.AddLight(Projectile.Center, new Vector3(0.75f, 0.16f, 0.95f));
+        Projectile.timeLeft = 600;
+        Projectile.hostile = SlotIndex == 0;
+        float ang = (Main.GameUpdateCount % 36000) * (MathHelper.TwoPi * 183f / 36000f) + SlotIndex * MathHelper.TwoPi / 3f;
+        Vector2 orbit = boss.NPC.Center + new Vector2(MathF.Cos(ang) * 145f, MathF.Sin(ang) * 102f);
+        if (SlotIndex == 0) TickRuby(boss, orbit);
+        else Projectile.Center = orbit;
+        if (!Scattered)
+            Lighting.AddLight(Projectile.Center, SlotIndex switch
+            {
+                0 => new Vector3(1.1f, 0.03f, 0.07f),
+                1 => new Vector3(0.14f, 0.07f, 0.19f),
+                _ => new Vector3(0.85f, 0.88f, 1f)
+            });
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        var p = EffectDrawing.MinaBossPalette.Default;
-        Vector2 sc = Projectile.Center - Main.screenPosition;
-        float t = Main.GlobalTimeWrappedHourly;
-
-        EffectDrawing.DrawSolarPlanetSphere(
-            Main.spriteBatch, Projectile.Center,
-            diameterPx: 42f, charge: 0.72f, seed: SlotIndex * 3.1f,
-            crustColor: p.ObsidianVoid, magmaColor: p.ArcaneViolet, coreColor: p.AmuletRuby,
-            opacity: 0.95f
-        );
-        EffectDrawing.DrawSphericalLightningCage(
-            Main.spriteBatch, sc, 25f, t * 2.1f, SlotIndex * 1.7f,
-            frontHalf: true, darkColor: p.ObsidianVoid, glowColor: p.AmuletGold, coreColor: p.HotCore,
-            arcCount: 3, opacity: 0.85f, thicknessPx: 2.0f
-        );
+        DrawWard(Main.spriteBatch);
         return false;
     }
 }

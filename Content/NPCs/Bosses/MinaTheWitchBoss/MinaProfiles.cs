@@ -110,7 +110,7 @@ public sealed record MinaOrbScaleProfile
             HealthMultiplier = hpMult,
             ProjectileSpeedMultiplier = speedMult,
             CooldownMultiplier = cdMult,
-            AmuletWardCount = orbs switch { <= 3 => 3, <= 7 => 4, _ => 5 },
+            AmuletWardCount = 3,
             SparkFanCount = 6 + Math.Min(orbs, 12) / 2,
             WardRebuildTicks = orbs >= 8 ? 840 : 1080,
             UnlocksAxiomPrismNodes = orbs >= 2,

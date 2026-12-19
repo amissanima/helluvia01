@@ -39,7 +39,7 @@ public sealed partial class MinaTheWitchBoss
     private bool _miniMeditationActive;
     private int _miniMeditationTimer;
 
-    private bool IsMotionLockedToVelocity => _isFeintDashing || _isSuddenStrikeActive;
+    private bool IsMotionLockedToVelocity => _isFeintDashing || _isSuddenStrikeActive || _counterTarget >= 0;
 
     private static readonly Vector2[] TacticalRingDirections =
     [
@@ -55,6 +55,8 @@ public sealed partial class MinaTheWitchBoss
 
     private void ResetAttackTransientState()
     {
+        _counterTarget = -1;
+        _counterTick = 0;
         _charge = _sealCount = 0;
         _weaving = false;
         _feintsRemaining = 0;
@@ -74,6 +76,9 @@ public sealed partial class MinaTheWitchBoss
 
     private void WriteAttackSync(BinaryWriter writer)
     {
+        writer.Write(_palmAge);
+        writer.Write(_counterTarget);
+        writer.Write(_counterTick);
         writer.WriteVector2(_palmOrigin);
         writer.Write(_charge);
         writer.WriteVector2(_feintStartPos);
@@ -101,6 +106,9 @@ public sealed partial class MinaTheWitchBoss
 
     private void ReadAttackSync(BinaryReader reader)
     {
+        _palmAge = reader.ReadInt32();
+        _counterTarget = reader.ReadInt32();
+        _counterTick = reader.ReadInt32();
         Vector2 oldOrigin = _palmOrigin;
         _palmOrigin = reader.ReadVector2();
         _charge = reader.ReadInt32();
@@ -721,6 +729,7 @@ public sealed partial class MinaTheWitchBoss
     private void ReleasePalm(Player target)
     {
         Vector2 origin = NPC.Center;
+        _palmAge = 0;
         _palmOrigin = origin;
         _previousRelative = Main.dedServ ? Vector2.Zero : origin - Main.LocalPlayer.Center;
         _crossed = _pendingMiss = false;
@@ -748,6 +757,15 @@ public sealed partial class MinaTheWitchBoss
 
     private bool TickSharpDashEngine(Player target)
     {
+        if (_counterTarget >= 0) return TickCounter();
+        _palmAge++;
+        if (_palmAge >= MaxPalmGap - ChargeTicks && !_isSuddenStrikeActive && _charge == 0)
+        {
+            if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
+            _isFeintDashing = false;
+            _feintsRemaining = _secondWaveFeints = _feintPauseTicks = _strikeFollowupCount = 0;
+            LaunchSuddenPalmStrike(target);
+        }
         if (_charge > 0)
         {
             NPC.velocity = Vector2.Zero;
@@ -770,6 +788,7 @@ public sealed partial class MinaTheWitchBoss
 
             Vector2 prevPos = Vector2.Lerp(_feintStartPos, _feintEndPos, prevEase);
             Vector2 nextPos = Vector2.Lerp(_feintStartPos, _feintEndPos, ease);
+            MovingNeedles(prevPos, nextPos, false);
             NPC.velocity = nextPos - prevPos;
             // Engine integrates velocity once after AI. Snap only on the last step.
             NPC.Center = t >= 1f ? nextPos : prevPos;
@@ -787,6 +806,7 @@ public sealed partial class MinaTheWitchBoss
 
             if (_feintDashTicks >= _feintDashTotal)
             {
+                NeedlePath(_feintStartPos, _feintEndPos, false);
                 _isFeintDashing = false;
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
@@ -868,6 +888,7 @@ public sealed partial class MinaTheWitchBoss
             if (_strikeTicks <= _strikeRushTicks)
             {
                 NPC.velocity = _strikeDir * _strikeSpeed;
+                MovingNeedles(NPC.Center, NPC.Center + NPC.velocity, true);
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
 
                 float tilt = NPC.spriteDirection == 1 ? _strikeAngle : MathHelper.WrapAngle(_strikeAngle - MathHelper.Pi);
@@ -909,6 +930,7 @@ public sealed partial class MinaTheWitchBoss
 
             if (_strikeTicks >= _strikeTotalTicks)
             {
+                NeedlePath(_palmOrigin, NPC.Center, true);
                 _isSuddenStrikeActive = false;
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
@@ -957,12 +979,16 @@ public sealed partial class MinaTheWitchBoss
     // =========================================================================
     // СПАВНЕРЫ СНАРЯДОВ
     // =========================================================================
-    private void SpawnAmuletWardOrbs()
+    private void SpawnAmuletWardOrbs(int warmup = 240)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient) return;
+        _wardProtection = WardDuration;
+        _wardRebuildTimer = 0;
+        NPC.netUpdate = true;
         int type = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
         for (int i = 0; i < _orbProfile.AmuletWardCount; i++)
-            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, Vector2.Zero, type, 0, 0f, Main.myPlayer, NPC.whoAmI, i);
+            Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, Vector2.Zero, type,
+                i == 0 ? GetScaledProjectileDamage(0.75f) : 0, 0f, Main.myPlayer, NPC.whoAmI, i, i == 0 ? -warmup : 0);
     }
 
     private void FireAxiomSparkFan(Player target, int count, float spreadRad)

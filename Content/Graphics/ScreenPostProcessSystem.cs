@@ -506,7 +506,17 @@ namespace helluvia01.Content.Graphics
 
         private static BlackFlashState _blackFlash;
 
+        private static int _minaPulseTicks;
+        private static bool _minaShatter;
+        internal static void MinaImpact(bool shatter)
+        {
+            if (Main.dedServ || (shatter && _minaPulseTicks > 0)) return;
+            _minaShatter = shatter;
+            _minaPulseTicks = shatter ? 8 : 14;
+        }
+
         public static bool IsPostProcessingActive =>
+            _minaPulseTicks > 0 ||
             MinaRupture.Active ||
             _desaturateIntensity > 0.01f ||
             _worldWarpIntensity > 0.01f ||
@@ -799,6 +809,7 @@ namespace helluvia01.Content.Graphics
         public override void Unload()
         {
             MinaRupture.Reset();
+            _minaPulseTicks = 0;
             if (!Main.dedServ)
             {
                 if (Filters.Scene != null)
@@ -819,6 +830,7 @@ namespace helluvia01.Content.Graphics
         public override void OnWorldUnload()
         {
             MinaRupture.Reset();
+            _minaPulseTicks = 0;
             Cracks.Clear();
             _desaturateTarget = 0f;
             _desaturateIntensity = 0f;
@@ -846,6 +858,7 @@ namespace helluvia01.Content.Graphics
 
         public override void PostUpdateEverything()
         {
+            if (_minaPulseTicks > 0) _minaPulseTicks--;
             // Переносим запрос текущего тика в активный буфер и обнуляем target на следующий кадр
             _nineLivesActive = _nineLivesTarget;
             _nineLivesTarget = default;
@@ -1394,6 +1407,18 @@ namespace helluvia01.Content.Graphics
                     DepthStencilState.None, RasterizerState.CullNone);
                 sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, currentSource.Width, currentSource.Height), Color.White);
                 sb.End();
+            }
+
+            // Composite after normal desaturation and inversion so the red survives.
+            if (_minaPulseTicks > 0)
+            {
+                int age = (_minaShatter ? 8 : 14) - _minaPulseTicks;
+                bool hot = !_minaShatter && age < 4;
+                Color red = new Color(222, 8, 32);
+                float weight = hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
+                var mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
+                    hot ? Color.White : red, weight);
+                TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask));
             }
 
             // 7. Финальный вывод на экран

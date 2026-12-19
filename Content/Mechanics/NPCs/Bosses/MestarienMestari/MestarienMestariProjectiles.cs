@@ -2356,17 +2356,27 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
 
     internal void DrawEyeVisual(SpriteBatch sb)
     {
-    Vector2 startScreen = Projectile.Center - Main.screenPosition;
-    float time = Main.GlobalTimeWrappedHourly;
+        DrawConclaveRay(sb, Projectile.Center, Projectile.rotation, Projectile.whoAmI,
+            Elapsed, FireStartElapsed, FireDuration, LockBeforeFire, Projectile.timeLeft, Mode, true);
+    }
 
-        int e = Elapsed;
-        int fireStart = FireStartElapsed;
+    // Shared by the watcher and Mina's red ward. Only the watcher draws the eye.
+    internal static void DrawConclaveRay(SpriteBatch sb, Vector2 origin, float rotation, int seed,
+        int e, int fireStart, int FireDuration, int LockBeforeFire, int timeLeft, int Mode, bool drawEye)
+    {
+        bool IsGrandGaze = Mode == 1;
+        bool IsCorridorGridMode = Mode is 2 or 3;
+        bool IsFastLimiter = Mode is 6 or 7;
+        bool IsGreenSide = Mode is 3 or 5 or 7;
+        Vector2 startScreen = origin - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+
         bool firing = e >= fireStart;
         bool locked = e >= fireStart - LockBeforeFire;
 
         float open = e < 14
             ? MathHelper.SmoothStep(0f, 1f, e / 14f)
-            : (Projectile.timeLeft < 10 ? Projectile.timeLeft / 10f : 1f);
+            : (timeLeft < 10 ? timeLeft / 10f : 1f);
         float chargeT = firing ? 1f : Math.Clamp(e / (float)fireStart, 0f, 1f);
 
         Color obsidian = IsGreenSide ? new(6, 22, 8) : new(12, 2, 8);
@@ -2374,8 +2384,8 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
         Color accent   = IsGreenSide ? new(175, 255, 112) : new(255, 198, 82);
         Color core     = IsGreenSide ? new(236, 255, 218) : new(255, 240, 242);
 
-        Vector2 dir = Projectile.rotation.ToRotationVector2();
-        Vector2 endWorld = Projectile.Center + dir * BeamLength;
+        Vector2 dir = rotation.ToRotationVector2();
+        Vector2 endWorld = origin + dir * BeamLength;
         Vector2 endScreen = endWorld - Main.screenPosition;
 
         // 1. Телеграф траектории
@@ -2396,11 +2406,11 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
 
             float lineThick = locked ? MathHelper.Lerp(5.5f, 11.5f, chargeT) : 4.0f;
             sb.Draw(ray, startScreen, null, EffectDrawing.Emission(locked ? accent : primary, (0.34f + 0.56f * chargeT) * pulse * open),
-                Projectile.rotation, rayOrigin, new Vector2(BeamLength / ray.Width, lineThick / ray.Height), SpriteEffects.None, 0f);
+                rotation, rayOrigin, new Vector2(BeamLength / ray.Width, lineThick / ray.Height), SpriteEffects.None, 0f);
             if (locked)
             {
                 sb.Draw(ray, startScreen, null, EffectDrawing.Emission(core, 0.85f * pulse * open),
-                    Projectile.rotation, rayOrigin, new Vector2(BeamLength / ray.Width, (lineThick * 0.34f) / ray.Height), SpriteEffects.None, 0f);
+                    rotation, rayOrigin, new Vector2(BeamLength / ray.Width, (lineThick * 0.34f) / ray.Height), SpriteEffects.None, 0f);
             }
         }
         // 2. Выстрел: fake-3D цилиндр + молния
@@ -2420,12 +2430,12 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
 
             EffectDrawing.DrawAlchemicalBeam(
                 sb: sb,
-                startWorld: Projectile.Center,
-                directionAngle: Projectile.rotation,
+                startWorld: origin,
+                directionAngle: rotation,
                 lengthPx: BeamLength,
                 widthPx: beamWidth,
                 time: time,
-                seed: Projectile.whoAmI * 2.37f,
+                seed: seed * 2.37f,
                 darkColor: obsidian,
                 primaryColor: primary,
                 coreColor: core,
@@ -2437,18 +2447,18 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
             if (!IsGreenSide)
             {
                 EffectDrawing.DrawCrimsonLightning(
-                    Projectile.Center, endWorld, fireProgress, Projectile.whoAmI * 2.17f,
+                    origin, endWorld, fireProgress, seed * 2.17f,
                     intensity: (IsGrandGaze ? 1.35f : 1.05f) * beamAlpha, blackMode: false, tint: core
                 );
             }
 
             EffectDrawing.DrawUltraHDLightningCluster(
-                sb, startScreen, endScreen, time * 1.5f + Projectile.whoAmI,
+                sb, startScreen, endScreen, time * 1.5f + seed,
                 opacity: beamAlpha * 0.85f, darkColor: obsidian, crimsonColor: accent, coreColor: core, sagPx: 0f
             );
 
             EffectDrawing.DrawSharpCrossFlare(
-                startScreen, Projectile.rotation, fireProgress,
+                startScreen, rotation, fireProgress,
                 maxLengthPx: IsGrandGaze ? 210f : 150f, maxThicknessPx: IsGrandGaze ? 20f : 15f,
                 darkColor: obsidian, glowColor: primary, coreColor: core, opacity: beamAlpha, crossRatio: 0.75f
             );
@@ -2464,21 +2474,22 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
                 0f, bloom.Size() * 0.5f, MathHelper.Lerp(50f, 140f, waveEase) / bloom.Width, SpriteEffects.None, 0f);
 
             sb.Draw(shock, startScreen, null, EffectDrawing.Emission(accent, 0.96f * beamAlpha),
-                Projectile.rotation, shock.Size() * 0.5f, MathHelper.Lerp(32f, 215f, waveEase) / shock.Width, SpriteEffects.None, 0f);
+                rotation, shock.Size() * 0.5f, MathHelper.Lerp(32f, 215f, waveEase) / shock.Width, SpriteEffects.None, 0f);
 
             EffectDrawing.DrawRunicArc(
                 sb, startScreen, IsGreenSide ? "REND " : "GAZE ",
                 MathHelper.Lerp(46f, 128f, waveEase),
-                Projectile.rotation + fireProgress * 1.4f,
+                rotation + fireProgress * 1.4f,
                 18f, 3.2f, obsidian, primary, core, beamAlpha * 0.92f,
                 outwardRaysIntensity: 0.55f
             );
         }
 
+        if (!drawEye) return;
         // 3. Оккультный глаз поверх начала луча
         float eyeSize = (IsGrandGaze ? 76f : (IsCorridorGridMode ? 58f : 62f)) * (firing ? 1.10f : 1f);
         EffectDrawing.DrawOccultWatcherEye(
-            sb, startScreen, eyeSize, Projectile.rotation,
+            sb, startScreen, eyeSize, rotation,
             openProgress: open, chargeProgress: locked ? 1f : chargeT * 0.65f,
             opacity: open, darkColor: obsidian, crimsonColor: primary, goldColor: accent, coreColor: core
         );
@@ -2487,7 +2498,7 @@ public sealed class ConclaveWatcherEyeProjectile : ModProjectile
         {
             EffectDrawing.DrawRunicArc(
                 sb, startScreen, "WITNESS ", eyeSize * 0.95f,
-                time * 1.8f + Projectile.whoAmI, 15f, 2.8f,
+                time * 1.8f + seed, 15f, 2.8f,
                 obsidian, primary, accent, 0.85f * open, outwardRaysIntensity: 0.55f
             );
         }
