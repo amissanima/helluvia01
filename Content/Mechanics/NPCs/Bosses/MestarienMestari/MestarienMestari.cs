@@ -37,13 +37,15 @@ public sealed partial class MestarienMestari : ModNPC
         None = 0,
         Phase2Standard = 1,     // Стандартный телепорт Фазы 2 (+ HexCircle + дуга игл)
         Phase1EdgeLaser = 2,    // Фаза 1: телепорт к левому/правому краю по центру -> босс сам ведёт лазер
-        Phase1SanctumNova = 3   // Фаза 1: круг на игрока -> телепорт со взрывом + 6 лазеров с вращением влево
+        Phase1SanctumNova = 3,  // Фаза 1: круг на игрока -> телепорт со взрывом + 6 лазеров с вращением влево
+        Phase1Reposition = 4    // Фаза 1: отскок в другую часть экрана после завершения лазера
     }
 
     private BossTeleportMode _teleportMode;
     private int _phase1ActionLockTicks;
+    private bool _phase1RepositionAfterLock;
     private bool _phase1EdgeSideFlip;
-    private int _phase1SanctumNovaCooldown = 180; // Первый раз через ~11 сек, затем каждые ~14 сек (840 тиков)
+    private int _phase1SanctumNovaCooldown = 180;
     private bool _cornerLaserFlip;
     private float _eyesCorridorCenterX;
     private Vector2 _eyesPivotPos;
@@ -708,6 +710,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _teleportWindupTicks = 0;
         _teleportMode = BossTeleportMode.None;
         _phase1ActionLockTicks = 0;
+        _phase1RepositionAfterLock = false;
         _tentacleArenaTimer = 0;
         _phase3SweepTimer = 0;
         _phase3PatternTimer = 0;
@@ -1345,6 +1348,12 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
             NPC.velocity *= 0.82f;
             if (NPC.velocity.LengthSquared() < 0.04f)
                 NPC.velocity = Vector2.Zero;
+
+            if (_phase1ActionLockTicks == 0 && _phase1RepositionAfterLock)
+            {
+                _phase1RepositionAfterLock = false;
+                StartCinematicTeleport(target, BossTeleportMode.Phase1Reposition);
+            }
             return;
         }
 
@@ -2394,8 +2403,8 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
     private void SpawnPhase1TrackingEyeBeam(Player target)
     {
         PlayOneShotAnimation(BossAnimState.SealChannel);
-        _phase1ActionLockTicks = GrandMasterTrackingEyeBeamProjectile.TotalLife - 12;
-
+        _phase1ActionLockTicks = GrandMasterTrackingEyeBeamProjectile.TotalLife - 6;
+        _phase1RepositionAfterLock = true;
         if (Main.netMode == NetmodeID.MultiplayerClient)
             return;
 
@@ -2796,6 +2805,7 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
         {
             BossTeleportMode.Phase1EdgeLaser   => 48,
             BossTeleportMode.Phase1SanctumNova => 56,
+            BossTeleportMode.Phase1Reposition  => 32,
             _                                  => TeleportWindupDuration
         };
 
@@ -2804,6 +2814,15 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
             float side = _phase1EdgeSideFlip ? 1f : -1f;
             _phase1EdgeSideFlip = !_phase1EdgeSideFlip;
             _teleportDestPos = target.Center + new Vector2(side * 650f, 0f);
+        }
+        else if (mode == BossTeleportMode.Phase1Reposition)
+        {
+            // Перелёт на противоположную сторону экрана по диагонали от игрока
+            float oppositeSide = NPC.Center.X >= target.Center.X ? -1f : 1f;
+            _teleportDestPos = target.Center + new Vector2(
+                oppositeSide * Main.rand.NextFloat(470f, 620f),
+                Main.rand.NextFloat(-290f, -150f)
+            );
         }
         else if (mode == BossTeleportMode.Phase1SanctumNova)
         {
@@ -2831,7 +2850,7 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
             return;
 
         int totalWindup = _teleportMode switch
-        {
+        {   BossTeleportMode.Phase1Reposition => 32,
             BossTeleportMode.Phase1EdgeLaser   => 48,
             BossTeleportMode.Phase1SanctumNova => 56,
             _                                  => TeleportWindupDuration
@@ -2947,6 +2966,8 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
                     break;
                 case BossTeleportMode.Phase1SanctumNova:
                     TriggerPhase1SanctumNova(target);
+                    break;
+                case BossTeleportMode.Phase1Reposition:
                     break;
                 default:
                     SpawnClosingHexCircle(target.Center);
@@ -3296,7 +3317,8 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
         Vector2 origin = NPC.frame.Size() * 0.5f;
         Vector2 scale = new(Visuals.DrawScale);
         int activeTpTotal = _teleportMode switch
-        {
+        {   
+            BossTeleportMode.Phase1Reposition => 32,
             BossTeleportMode.Phase1EdgeLaser   => 48,
             BossTeleportMode.Phase1SanctumNova => 56,
             _                                  => TeleportWindupDuration

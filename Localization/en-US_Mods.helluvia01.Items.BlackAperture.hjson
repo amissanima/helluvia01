@@ -1,0 +1,6 @@
+DisplayName: The Black Aperture
+Tooltip:
+	'''
+	Left click opens an iris and fires an obsidian lance that bursts on contact
+	Right click dashes toward the cursor and seals the path; the seal collapses after a short delay
+	'''

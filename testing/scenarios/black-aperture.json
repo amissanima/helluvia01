@@ -1,0 +1,113 @@
+{
+  "name": "black-aperture",
+  "mechanic": "Right-click seals the starting point, dashes, then hits only inside the collapsing corridor.",
+  "items": [
+    {
+      "item": "helluvia01/BlackAperture",
+      "slot": 0
+    }
+  ],
+  "selectedSlot": 0,
+  "initial": {
+    "target": {
+      "npc": "Terraria/BlueSlime",
+      "offset": [
+        100,
+        0
+      ],
+      "health": 5000
+    },
+    "nearbyTarget": {
+      "npc": "Terraria/BlueSlime",
+      "offset": [
+        100,
+        -100
+      ],
+      "health": 5000
+    }
+  },
+  "steps": [
+    {
+      "op": "wait",
+      "ticks": 45
+    },
+    {
+      "op": "sample",
+      "metric": "player.x",
+      "name": "origin"
+    },
+    {
+      "op": "press",
+      "button": "alternate",
+      "aimOffset": [
+        230,
+        0
+      ],
+      "ticks": 1
+    },
+    {
+      "op": "await",
+      "metric": "spawned/helluvia01/BlackApertureRift",
+      "eq": 1,
+      "timeout": 3
+    },
+    {
+      "op": "wait",
+      "ticks": 6
+    },
+    {
+      "op": "capture",
+      "name": "seal"
+    },
+    {
+      "op": "wait",
+      "ticks": 21
+    },
+    {
+      "op": "assert",
+      "metric": "player.x",
+      "relativeTo": "origin",
+      "min": 140
+    },
+    {
+      "op": "assert",
+      "metric": "target.hits",
+      "eq": 0
+    },
+    {
+      "op": "capture",
+      "name": "corridor"
+    },
+    {
+      "op": "wait",
+      "ticks": 19
+    },
+    {
+      "op": "capture",
+      "name": "collapse"
+    },
+    {
+      "op": "await",
+      "metric": "target.hits",
+      "eq": 1,
+      "timeout": 16
+    },
+    {
+      "op": "await",
+      "metric": "killed/helluvia01/BlackApertureRift",
+      "eq": 1,
+      "timeout": 45
+    },
+    {
+      "op": "assert",
+      "metric": "target.hits",
+      "eq": 1
+    },
+    {
+      "op": "assert",
+      "metric": "nearby.hits",
+      "eq": 0
+    }
+  ],
+  "timeoutTicks": 200
+}

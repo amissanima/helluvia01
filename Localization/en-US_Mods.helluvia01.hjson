@@ -481,6 +481,8 @@ Projectiles: {
 	OmegaSawbladeProjectile.DisplayName: Omega Sawblade Projectile
 	BouncingBurstProjectile.DisplayName: Bouncing Burst Projectile
 	LuminousDrillProjectile.DisplayName: Luminous Drill Projectile
+	BlackApertureRift.DisplayName: Black Aperture Rift
+	BlackApertureLance.DisplayName: Black Aperture Lance
 }
 
 MonsterAffixes: {

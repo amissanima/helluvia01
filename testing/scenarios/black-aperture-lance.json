@@ -1,0 +1,33 @@
+{
+  "name": "black-aperture-lance",
+  "mechanic": "Left-click fires repeatable lances from a stationary aperture. Only the lance's direct contact deals damage.",
+  "items": [{ "item": "helluvia01/BlackAperture", "slot": 0 }],
+  "selectedSlot": 0,
+  "initial": {
+    "target": { "npc": "Terraria/BlueSlime", "offset": [150, 0], "health": 5000 },
+    "nearbyTarget": { "npc": "Terraria/BlueSlime", "offset": [150, -54], "health": 5000 }
+  },
+  "steps": [
+    { "op": "wait", "ticks": 45 },
+    { "op": "sample", "metric": "player.x", "name": "origin" },
+    { "op": "press", "button": "primary", "aimOffset": [150, 0], "ticks": 1 },
+    { "op": "await", "metric": "spawned/helluvia01/BlackApertureLance", "eq": 1, "timeout": 3 },
+    { "op": "assert", "metric": "target.hits", "eq": 0 },
+    { "op": "capture", "name": "launch-seal" },
+    { "op": "wait", "ticks": 8 },
+    { "op": "capture", "name": "lance-flight" },
+    { "op": "await", "metric": "target.hits", "eq": 1, "timeout": 15 },
+    { "op": "capture", "name": "first-impact" },
+    { "op": "assert", "metric": "target.damage", "min": 1 },
+    { "op": "await", "metric": "animation", "eq": 0, "timeout": 18 },
+    { "op": "press", "button": "primary", "aimOffset": [150, 0], "ticks": 1 },
+    { "op": "await", "metric": "spawned/helluvia01/BlackApertureLance", "eq": 2, "timeout": 4 },
+    { "op": "await", "metric": "target.hits", "eq": 2, "timeout": 23 },
+    { "op": "await", "metric": "killed/helluvia01/BlackApertureLance", "eq": 2, "timeout": 30 },
+    { "op": "assert", "metric": "target.hits", "eq": 2 },
+    { "op": "assert", "metric": "nearby.hits", "eq": 0 },
+    { "op": "assert", "metric": "spawned/helluvia01/BlackApertureRift", "eq": 0 },
+    { "op": "assert", "metric": "player.x", "relativeTo": "origin", "min": -2, "max": 2 }
+  ],
+  "timeoutTicks": 180
+}
