@@ -507,6 +507,7 @@ namespace helluvia01.Content.Graphics
         private static BlackFlashState _blackFlash;
 
         public static bool IsPostProcessingActive =>
+            MinaRupture.Active ||
             _desaturateIntensity > 0.01f ||
             _worldWarpIntensity > 0.01f ||
             _focusWarpIntensity > 0.01f ||
@@ -797,6 +798,7 @@ namespace helluvia01.Content.Graphics
 
         public override void Unload()
         {
+            MinaRupture.Reset(true);
             if (!Main.dedServ)
             {
                 if (Filters.Scene != null)
@@ -816,6 +818,7 @@ namespace helluvia01.Content.Graphics
 
         public override void OnWorldUnload()
         {
+            MinaRupture.Reset(false);
             Cracks.Clear();
             _desaturateTarget = 0f;
             _desaturateIntensity = 0f;
@@ -1083,6 +1086,7 @@ namespace helluvia01.Content.Graphics
             EffectDrawing.ApplyDesaturatePass(screenTarget1, screenTarget2, _desaturateIntensity);
             currentSource = screenTarget2;
             currentDest = screenTarget1;
+            if (MinaRupture.Active) TryRunPass(MinaRupture.Draw);
             // 1a. Независимый VolumetricBlackFog ДО MaskedBw: внутри маски станет жёстким ЧБ, за маской останется цветным
             if (_activeVolumetricFog.Active && _activeVolumetricFog.UnderMaskedBw && _activeVolumetricFog.Density > 0.004f)
             {

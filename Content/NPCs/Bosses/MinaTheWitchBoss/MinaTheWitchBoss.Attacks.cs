@@ -55,6 +55,8 @@ public sealed partial class MinaTheWitchBoss
 
     private void ResetAttackTransientState()
     {
+        _charge = _sealCount = 0;
+        _weaving = false;
         _feintsRemaining = 0;
         _secondWaveFeints = 0;
         _baitPauseTicks = 0;
@@ -72,6 +74,17 @@ public sealed partial class MinaTheWitchBoss
 
     private void WriteAttackSync(BinaryWriter writer)
     {
+        writer.WriteVector2(_palmOrigin);
+        writer.Write(_charge);
+        writer.WriteVector2(_feintStartPos);
+        writer.Write(_feintsRemaining);
+        writer.Write(_secondWaveFeints);
+        writer.Write(_baitPauseTicks);
+        writer.Write(_feintPauseTicks);
+        writer.Write(_strikeFollowupCount);
+        writer.Write(_weaving);
+        writer.Write(_sealCount);
+        for (int i = 0; i < _sealCount; i++) writer.WriteVector2(_seals[i]);
         writer.Write(_isFeintDashing);
         writer.Write(_feintDashTicks);
         writer.Write(_feintDashTotal);
@@ -88,6 +101,18 @@ public sealed partial class MinaTheWitchBoss
 
     private void ReadAttackSync(BinaryReader reader)
     {
+        Vector2 oldOrigin = _palmOrigin;
+        _palmOrigin = reader.ReadVector2();
+        _charge = reader.ReadInt32();
+        _feintStartPos = reader.ReadVector2();
+        _feintsRemaining = reader.ReadInt32();
+        _secondWaveFeints = reader.ReadInt32();
+        _baitPauseTicks = reader.ReadInt32();
+        _feintPauseTicks = reader.ReadInt32();
+        _strikeFollowupCount = reader.ReadInt32();
+        _weaving = reader.ReadBoolean();
+        _sealCount = reader.ReadInt32();
+        for (int i = 0; i < _sealCount; i++) _seals[i] = reader.ReadVector2();
         _isFeintDashing = reader.ReadBoolean();
         _feintDashTicks = reader.ReadInt32();
         _feintDashTotal = reader.ReadInt32();
@@ -96,6 +121,12 @@ public sealed partial class MinaTheWitchBoss
         _isSuddenStrikeActive = reader.ReadBoolean();
         _strikeTicks = reader.ReadInt32();
         _strikeRushTicks = reader.ReadInt32();
+        _strikeTotalTicks = _strikeRushTicks + 11;
+        if (!Main.dedServ && _isSuddenStrikeActive && oldOrigin != _palmOrigin)
+        {
+            _previousRelative = NPC.Center - Main.LocalPlayer.Center;
+            _crossed = _pendingMiss = false;
+        }
         _strikeAngle = reader.ReadSingle();
         _strikeDir = _strikeAngle.ToRotationVector2();
         _strikeSpeed = reader.ReadSingle();
@@ -521,6 +552,8 @@ public sealed partial class MinaTheWitchBoss
     /// </summary>
     public void StartSplitBaitDashChain(Player target, int firstWaveFeints, int baitPauseTicks, int secondWaveFeints, int strikesAtEnd)
     {
+        _charge = _sealCount = 0;
+        _weaving = strikesAtEnd > 0 && firstWaveFeints + secondWaveFeints >= 3;
         _feintsRemaining = Math.Max(1, firstWaveFeints);
         _baitPauseTicks = Math.Max(20, baitPauseTicks);
         _secondWaveFeints = Math.Max(0, secondWaveFeints);
@@ -536,6 +569,8 @@ public sealed partial class MinaTheWitchBoss
     /// </summary>
     public void StartFeintChain(Player target, int feintCount, int strikesAtEnd)
     {
+        _charge = _sealCount = 0;
+        _weaving = false;
         _feintsRemaining = Math.Max(1, feintCount);
         _secondWaveFeints = 0;
         _baitPauseTicks = 0;
@@ -561,6 +596,8 @@ public sealed partial class MinaTheWitchBoss
     /// </summary>
     internal void EmitSignatureDashLaunchVfx(Vector2 originWorld, float dashAngle, bool isSuddenStrike)
     {
+        if (!Main.dedServ) CaptureEcho(originWorld);
+        if (_weaving) RecordSeal(originWorld, isSuddenStrike);
         Vector2 backward = -dashAngle.ToRotationVector2();
         float backAngle = dashAngle + MathHelper.Pi;
 
@@ -674,7 +711,19 @@ public sealed partial class MinaTheWitchBoss
 
     public void LaunchSuddenPalmStrike(Player target)
     {
+        _charge = ChargeTicks;
+        NPC.damage = 0;
+        NPC.velocity = Vector2.Zero;
+        SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
+        NPC.netUpdate = true;
+    }
+
+    private void ReleasePalm(Player target)
+    {
         Vector2 origin = NPC.Center;
+        _palmOrigin = origin;
+        _previousRelative = Main.dedServ ? Vector2.Zero : origin - Main.LocalPlayer.Center;
+        _crossed = _pendingMiss = false;
         Vector2 toTarget = target.Center - origin;
         float dist = toTarget.Length();
         _strikeDir = dist > 2f ? toTarget / dist : Vector2.UnitX;
@@ -699,6 +748,16 @@ public sealed partial class MinaTheWitchBoss
 
     private bool TickSharpDashEngine(Player target)
     {
+        if (_charge > 0)
+        {
+            NPC.velocity = Vector2.Zero;
+            NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
+            SetAnimFrameDirect(MinaAnimState.PalmStrike, 1);
+            if (!Main.dedServ)
+                ScreenPostProcessSystem.RequestFocusWarp(NPC.Center, 0.9f, powerScale: 0.21f, maxRadius: 0.16f);
+            if (--_charge == 0) ReleasePalm(target);
+            return true;
+        }
         // 1. Активный обманный / одиночный рывок
         if (_isFeintDashing)
         {
@@ -712,7 +771,9 @@ public sealed partial class MinaTheWitchBoss
             Vector2 prevPos = Vector2.Lerp(_feintStartPos, _feintEndPos, prevEase);
             Vector2 nextPos = Vector2.Lerp(_feintStartPos, _feintEndPos, ease);
             NPC.velocity = nextPos - prevPos;
-            NPC.Center = nextPos;
+            // Engine integrates velocity once after AI. Snap only on the last step.
+            NPC.Center = t >= 1f ? nextPos : prevPos;
+            if (!Main.dedServ && t < 0.6f) MinaRupture.Trace(_feintStartPos, nextPos, false);
 
             if (t < 0.25f)
                 SetAnimFrameDirect(MinaAnimState.SnapDash, 1);
@@ -801,6 +862,8 @@ public sealed partial class MinaTheWitchBoss
         if (_isSuddenStrikeActive)
         {
             _strikeTicks++;
+            if (!Main.dedServ && _strikeTicks <= _strikeRushTicks + 1)
+                TrackPass();
 
             if (_strikeTicks <= _strikeRushTicks)
             {

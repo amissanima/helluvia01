@@ -268,6 +268,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             }
         }
 
+        if (!Main.dedServ) TickDashFeedback();
         if (_pierceImpactCooldown > 0)
             _pierceImpactCooldown--;
 
@@ -357,8 +358,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
     {
-        if (_pierceImpactCooldown > 0)
+        if (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks || _pierceImpactCooldown > 0)
             return;
+        if (target.whoAmI == Main.myPlayer) _crossed = true;
 
         _pierceImpactCooldown = 12;
         Vector2 exitDir = NPC.velocity.LengthSquared() > 2f
@@ -702,6 +704,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 origin = frameRect.Size() * 0.5f;
         float scale = GetDrawScale(frameRect);
         Vector2 drawCenter = NPC.Center - screenPos;
+        DrawDashFeedback(spriteBatch, tex, screenPos);
         float time = Main.GlobalTimeWrappedHourly;
 
         float introAlpha = _state == BossPhaseState.IntroRitual

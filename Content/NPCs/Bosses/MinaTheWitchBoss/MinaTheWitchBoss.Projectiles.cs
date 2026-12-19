@@ -63,6 +63,45 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
 
     public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 2600;
 
+    private void DrawPalmFracture(SpriteBatch sb, float progress)
+    {
+        Vector2 center = Projectile.Center - Main.screenPosition;
+        Vector2 axis = Angle.ToRotationVector2();
+        Vector2 normal = new(-axis.Y, axis.X);
+        float fade = 1f - progress;
+        float open = Math.Clamp(Age / 5f, 0f, 1f);
+        Color gold = new Color(255, 159, 48, 0) * fade;
+        Color white = new Color(255, 241, 202, 0) * fade;
+        // A stationary palm seal and five branching fissures in the exit plane.
+        for (int i = -2; i <= 2; i++)
+        {
+            Vector2 knuckle = center + normal * (i * 6f);
+            Vector2 finger = knuckle + axis * (32f - i * i * 4f) + normal * (i * 3f);
+            MinaTheWitchBoss.Stroke(sb, knuckle - axis * 11f, knuckle + axis * 6f, 6f, gold);
+            MinaTheWitchBoss.Stroke(sb, knuckle + axis * 7f, finger, 3f, white);
+            Vector2 prev = finger;
+            for (int j = 1; j <= 6; j++)
+            {
+                Vector2 next = finger + axis.RotatedBy(i * 0.46f) * (open * j * 22f)
+                    + normal * (MathF.Sin(i * 17f + j * 9f) * 11f * open);
+                MinaTheWitchBoss.Stroke(sb, prev, next, 3f - j * 0.38f, gold * fade);
+                if (j == 3)
+                    MinaTheWitchBoss.Stroke(sb, next, next + (next - prev).RotatedBy(0.8f) * 1.6f, 1f, white * fade);
+                prev = next;
+            }
+        }
+        for (int ring = 0; ring < 3; ring++)
+        {
+            float t = (Age - 3f - ring * 3f) / 15f;
+            if (t < 0f || t > 1f) continue;
+            Vector2 origin = center + axis * (t * 175f);
+            Vector2 Point(float a) => origin + (axis * (MathF.Cos(a) * 0.24f) + normal * MathF.Sin(a)) * (12f + 94f * t);
+            for (int k = 0; k < 40; k++)
+                MinaTheWitchBoss.Stroke(sb, Point(k * MathHelper.TwoPi / 40f), Point((k + 1) * MathHelper.TwoPi / 40f),
+                    3f * (1f - t), white * (1f - t));
+        }
+    }
+
     public override void SetDefaults()
     {
         Projectile.width = 16;
@@ -164,6 +203,7 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
         }
         else if (Mode == 1)
         {
+            DrawPalmFracture(sb, progress);
             EffectDrawing.DrawMinaThroughPierceEruption(
                 sb: sb,
                 exitWorldPos: Projectile.Center,

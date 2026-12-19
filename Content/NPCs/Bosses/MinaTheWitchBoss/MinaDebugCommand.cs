@@ -79,7 +79,7 @@ public sealed class MinaDebugCommand : ModCommand
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.StartSplitBaitDashChain(caller.Player, firstWaveFeints: 2, baitPauseTicks: 60, secondWaveFeints: 2, strikesAtEnd: 1);
-            caller.Reply("Mina -> 2x Feint -> 1.0s Bait Pause -> 2x Feint -> 230ms Palm Strike!", Color.Violet);
+            caller.Reply("Mina -> 2x Feint -> 1.0s Bait Pause -> 2x Feint -> Implosion -> Palm Strike!", Color.Violet);
             return;
         }
 
@@ -104,7 +104,7 @@ public sealed class MinaDebugCommand : ModCommand
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.NPC.Center = caller.Player.Center + new Vector2(470f * (caller.Player.direction >= 0 ? 1f : -1f), -90f);
             boss.LaunchSuddenPalmStrike(caller.Player);
-            caller.Reply("Mina -> Instant 230ms Palm Strike (no telegraph)!", Color.Crimson);
+            caller.Reply("Mina -> 6-tick implosion -> Palm Strike!", Color.Crimson);
             return;
         }
 
