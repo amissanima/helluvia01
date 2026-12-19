@@ -53,7 +53,7 @@ public sealed partial class MinaTheWitch
 
     private static void DrawSeal(SpriteBatch sb, Vector2 center, Vector2 gem, float t, float near, float reveal)
     {
-        float a = t * Spin, r = MathHelper.Lerp(26, Radius, reveal);
+        float a = t * Spin, r = MathHelper.Lerp(SpriteHeight * 0.5f + 5f, Radius, reveal);
         Ring(sb, center, r, a, 64, Gold, 0.28f * near + 0.4f * reveal);
         for (int i = 0; i < 6; i++)
         {

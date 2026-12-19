@@ -5,7 +5,8 @@ namespace helluvia01.Content.NPCs.Town;
 
 internal static class MinaVisualProfile
 {
-    internal const float Scale = 44f / 75f;
+    internal const float SpriteHeight = 44f * 1.4f;
+    internal const float Scale = SpriteHeight / 75f;
     internal const float Near = 78f, Far = 220f, Radius = 46f, Orbit = 57f;
     internal const float Spin = 0.36f, EyeGlow = 0.52f, GemGlow = 0.44f;
     internal static readonly Color Gold = new(255, 178, 55), Ivory = new(255, 244, 192),

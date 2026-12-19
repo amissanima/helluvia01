@@ -41,7 +41,7 @@ public sealed partial class MinaTheWitch
         {
             DrawEmbers(sb, foot, t, near);
             if (near > 0.02f || reveal > 0f)
-                DrawSeal(sb, foot - new Vector2(0,22), gem, t, near, reveal);
+                DrawSeal(sb, foot - new Vector2(0, SpriteHeight * 0.5f), gem, t, near, reveal);
         }
         sb.Draw(TextureAssets.Npc[Type].Value, foot, NPC.frame, drawColor, 0f,
             new Vector2(28,82), Scale, facing < 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);
