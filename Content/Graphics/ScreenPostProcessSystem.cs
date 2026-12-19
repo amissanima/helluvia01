@@ -507,6 +507,16 @@ namespace helluvia01.Content.Graphics
         private static BlackFlashState _blackFlash;
 
         private const int RubyFlashTicks = 16;
+        private static Vector2 _rubyOrigin;
+        private static int _rubyBlurTicks;
+
+        internal static void RubyRelease(Vector2 origin)
+        {
+            _rubyOrigin = origin;
+            _rubyBlurTicks = 15;
+            TriggerPixelSort(origin, 0.48f, 0f, 0.22f, 0.074f, 0.17f);
+        }
+
         private static int _minaPulseTicks;
         private static bool _minaShatter;
         internal static void MinaImpact(bool shatter)
@@ -810,7 +820,7 @@ namespace helluvia01.Content.Graphics
         public override void Unload()
         {
             MinaRupture.Reset();
-            _minaPulseTicks = 0;
+            _minaPulseTicks = _rubyBlurTicks = 0;
             if (!Main.dedServ)
             {
                 if (Filters.Scene != null)
@@ -831,7 +841,7 @@ namespace helluvia01.Content.Graphics
         public override void OnWorldUnload()
         {
             MinaRupture.Reset();
-            _minaPulseTicks = 0;
+            _minaPulseTicks = _rubyBlurTicks = 0;
             Cracks.Clear();
             _desaturateTarget = 0f;
             _desaturateIntensity = 0f;
@@ -859,6 +869,7 @@ namespace helluvia01.Content.Graphics
 
         public override void PostUpdateEverything()
         {
+            if (_rubyBlurTicks > 0) _rubyBlurTicks--;
             if (_minaPulseTicks > 0) _minaPulseTicks--;
             // Переносим запрос текущего тика в активный буфер и обнуляем target на следующий кадр
             _nineLivesActive = _nineLivesTarget;
@@ -1280,6 +1291,18 @@ namespace helluvia01.Content.Graphics
                     darkColor: _nineLivesActive.FogDarkColor,
                     scatterColor: _nineLivesActive.FogScatterColor
                 ));
+            }
+
+            if (_rubyBlurTicks > 0)
+            {
+                float impulse = _rubyBlurTicks / 15f;
+                Vector2 velocity = Main.LocalPlayer.velocity * Main.GameViewMatrix.Zoom /
+                    new Vector2(Main.screenWidth, Main.screenHeight);
+                TryRunPass((src, dst) => EffectDrawing.ApplyMotionBlurPass(
+                    source: src, destination: dst, worldCenter: _rubyOrigin,
+                    velocityUV: Vector2.Clamp(velocity, new Vector2(-0.022f), new Vector2(0.022f)),
+                    motionStrength: 0.17f * impulse, radialStrength: 0.105f * impulse,
+                    clearWorldCenter: _rubyOrigin, clearRadius: 0.055f));
             }
 
             // 5f. MotionBlur

@@ -97,6 +97,8 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (!Main.dedServ)
             ScreenPostProcessSystem.UnregisterScenePass(this);
 
+        _rubyRay?.Dispose();
+        _rubyRay = null;
         _irisDisc?.Dispose();
         _irisDisc = null;
         _eclipseFade = 0f;
@@ -116,7 +118,7 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (Main.dedServ)
             return;
 
-        bool wantsEclipse = TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.IsVioletEclipseSkyActive;
+        bool wantsEclipse = TryGetActiveBoss(out MinaTheWitchBoss? boss) && (boss.IsVioletEclipseSkyActive || boss.RubySkyRevealed);
         float target = wantsEclipse ? 1f : 0f;
         _eclipseFade = MathHelper.Lerp(_eclipseFade, target, target > _eclipseFade ? 0.08f : 0.045f);
         if (_eclipseFade < 0.004f)
@@ -169,16 +171,39 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             backgroundColor = Color.Lerp(backgroundColor, new Color(8, 2, 16), _eclipseFade);
     }
 
+    private static Texture2D? _rubyRay;
+
+    internal static Texture2D RubyRay()
+    {
+        if (_rubyRay != null && !_rubyRay.IsDisposed) return _rubyRay;
+        const int width = 1536, height = 128;
+        var data = new Color[width * height];
+        for (int x = 0; x < width; x++)
+        {
+            float u = x / (width - 1f);
+            float envelope = MathHelper.SmoothStep(0f, 1f, Math.Min(1f, u * 38f)) * (1f - u) * (1f - u);
+            for (int y = 0; y < height; y++)
+            {
+                float v = (2f * y / (height - 1f) - 1f) / (0.28f + 0.72f * u);
+                float soft = Math.Max(0f, 1f - v * v);
+                data[x + y * width] = Color.White * (envelope * soft * soft * soft);
+            }
+        }
+        _rubyRay = new Texture2D(Main.instance.GraphicsDevice, width, height);
+        _rubyRay.SetData(data);
+        return _rubyRay;
+    }
+
     private Texture2D? _irisDisc;
     private Texture2D IrisDisc()
     {
         if (_irisDisc != null && !_irisDisc.IsDisposed) return _irisDisc;
-        const int side = 512;
+        const int side = 1024;
         var pixels = new Color[side * side];
         for (int y = 0; y < side; y++)
         for (int x = 0; x < side; x++)
         {
-            float radius = new Vector2(x - 255.5f, y - 255.5f).Length() / 256f;
+            float radius = new Vector2(x - 511.5f, y - 511.5f).Length() / 512f;
             float edge = Math.Clamp((1f - radius) * 30f, 0f, 1f);
             pixels[x + y * side] = Color.Black * MathHelper.SmoothStep(0f, 1f, edge);
         }
@@ -195,6 +220,9 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         {
             if (TryGetActiveBoss(out var mina) && mina.RubyWard is { Iris: > 0f } ward)
             {
+                // Keep the violet stars behind the closing mask.
+                EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, 1f);
+                EffectDrawing.DrawMinaVioletStarfield(sb, Matrix.Identity, 1f, beginEndBatch: false);
                 float t = ward.Iris;
                 if (t >= 1f) return;
                 Vector2 p = Vector2.Transform(ward.Core - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
@@ -211,6 +239,9 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
                 sb.Draw(disc, p, null, Color.White, 0f, disc.Size() * 0.5f, radius * 2f / disc.Width, SpriteEffects.None, 0f);
                 return;
             }
+            // Prepare the two cached textures while the field is still dark.
+            if (_irisDisc == null) IrisDisc();
+            else if (_rubyRay == null) RubyRay();
             sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(-Main.screenWidth, -Main.screenHeight,
                 3 * Main.screenWidth, 3 * Main.screenHeight), Color.Black);
             return;

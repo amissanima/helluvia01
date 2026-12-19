@@ -71,27 +71,31 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float full = far * 1.06f;
         if (recall <= ThreadTicks) return full;
 
-        float t = Unit((recall - ThreadTicks) / (Gather - ThreadTicks));
-        float radius = full * (1f - t * t);
+        // Use the same eased travel as each star, with a short trailing edge.
+        float remaining = 0f, outer = 0f;
         foreach (Node n in EnsureNodes())
         {
-            if (Pull(n, recall) >= 1f) continue;
+            remaining += Remaining(n, recall - 6f);
             Vector2 delta = (StarPoint(n, Age - BreakAt) - _fracture) * Main.GameViewMatrix.Zoom;
-            radius = Math.Max(radius, delta.Length() + 48f);
+            outer = Math.Max(outer, delta.Length());
         }
-        return Math.Min(full, radius);
+        float cover = remaining / StarCount;
+        return Math.Min(full, Math.Max(full * cover, outer * 1.06f + 56f * cover));
     }
+
+    private static float Remaining(Node n, float recall) =>
+        1f - MathF.Pow(Pull(n, recall), 2.45f);
 
     private Vector2 StarPoint(Node n, float age)
     {
         float launch = Unit(age / (31f + 11f * MathF.Abs(MathF.Sin(n.Phase))));
         float outwards = 1f - MathF.Pow(1f - launch, 3f);
         float t = Pull(n, age - (GatherAt - BreakAt));
-        float fall = MathF.Pow(t, 2.45f);
+        float remaining = Remaining(n, age - (GatherAt - BreakAt));
         Vector2 drift = (n.Phase + age * 0.018f).ToRotationVector2() * 12f;
         Vector2 offset = n.Goal + drift - _fracture;
         float twist = MathF.Sin(n.Phase) * (0.25f * (1f - launch) + 0.72f * t * t);
-        return _fracture + offset.RotatedBy(twist) * (outwards * (1f - fall));
+        return _fracture + offset.RotatedBy(twist) * (outwards * remaining);
     }
 
     private bool TouchesStar(Rectangle box)
@@ -126,6 +130,57 @@ public sealed partial class MinaAmuletWardOrbProjectile
             EffectDrawing.DrawSharpCrossFlare(p + offset * radius * 1.37f, a, 0.16f, 22f, 3f,
                 Blood, Ruby, Color.White, alpha);
         }
+    }
+
+    private void DrawInhale(SpriteBatch sb, Vector2 origin, float strength)
+    {
+        EffectDrawing.DrawVortexSuctionArms(sb: sb, centerScreen: origin,
+            time: strength * 4f, armCount: 7, outerRadiusPx: 560f - 220f * strength,
+            innerRadiusPx: 48f, twistRadians: 1.8f, maxThicknessPx: 6f,
+            darkColor: Blood, glowColor: Ruby, coreColor: Pearl, opacity: strength * 0.67f);
+
+        Texture2D beam = MinaScenePass.RubyRay();
+        for (int i = 0; i < 64; i++)
+        {
+            float t = (strength * 1.34f + i * 0.618034f) % 1f;
+            float angle = i * 2.399963f + t * 0.16f;
+            float distance = 46f + (1f - t * t) * (310f + i % 8 * 39f);
+            Vector2 head = origin + angle.ToRotationVector2() * distance;
+            float fade = strength * MathF.Sin(t * MathHelper.Pi);
+            sb.Draw(beam, head, null, EffectDrawing.Emission(i % 3 == 0 ? Ruby : Pearl, fade),
+                angle - 0.12f, new Vector2(0f, beam.Height * 0.5f),
+                new Vector2((42f + t * 180f) / beam.Width, (4f + i % 5 * 3f) / beam.Height),
+                SpriteEffects.None, 0f);
+        }
+    }
+
+    private void DrawRubyRelease(SpriteBatch sb, Vector2 origin, int age)
+    {
+        float t = Unit(age / (float)(DockAt - BlastAt));
+        float fade = (1f - t) * (1f - t);
+        float span = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
+        Texture2D ray = MinaScenePass.RubyRay();
+        Vector2 pivot = new(0f, ray.Height * 0.5f);
+        for (int layer = 0; layer < 3; layer++)
+        {
+            int count = 54 + 31 * layer;
+            Color tint = layer == 0 ? Ruby : layer == 1 ? new Color(255, 76, 103) : Pearl;
+            float width = layer == 0 ? 296f : layer == 1 ? 89f : 21f;
+            for (int i = 0; i < count; i++)
+            {
+                float seed = i * 7.31f + layer * 3.4f;
+                float depth = 0.74f + 0.26f * MathF.Sin(seed);
+                float angle = (i + 0.32f * MathF.Cos(seed)) * MathHelper.TwoPi / count + layer * 0.23f;
+                float distance = RefugeRadius + depth * (layer * 22f + t * t * (280f + layer * 340f));
+                float length = span * (0.84f + 0.82f * t) * depth;
+                Vector2 start = origin + angle.ToRotationVector2() * distance;
+                sb.Draw(ray, start, null, EffectDrawing.Emission(tint, fade * depth * 0.88f),
+                    angle, pivot, new Vector2(length / ray.Width, width * depth / ray.Height),
+                    SpriteEffects.None, 0f);
+            }
+        }
+        EffectDrawing.DrawExactHazardRing(sb, _fracture, RefugeRadius, 6f,
+            Projectile.rotation, 1f - t, true, Blood, Ruby, Pearl);
     }
 
     private void DrawRupture(SpriteBatch sb, Vector2 p, int age, float gathered)
@@ -306,6 +361,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 DrawFilament(sb, a, points[i], reach, n.Phase, 1f - t * t);
             }
         }
+        if (Inhale > 0f) DrawInhale(sb, origin, Inhale);
         DrawRupture(sb, origin, age, collected / (float)StarCount);
         DrawRefuge(sb, origin, recall);
         Texture2D bloom = EffectDrawing.SoftBloomCircle;

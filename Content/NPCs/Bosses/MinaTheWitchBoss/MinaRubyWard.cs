@@ -18,6 +18,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const int Cycle = Jump + Telegraph + Fire, Crack = 24;
     private const int BreakAt = Shots * Cycle + Crack, GatherAt = BreakAt + 12 * 60;
     private const int Gather = 166, Dock = 36, Cooldown = 40 * 60;
+    private const int InhaleTicks = 32;
+    private float Inhale => Unit((Age - BlastAt + InhaleTicks) / (float)InhaleTicks);
     private const int BlastAt = GatherAt + Gather;
     private const int DockAt = BlastAt + ArbiterSafeZoneCircleProjectile.BlastTicks;
     private const float RefugeRadius = 184f;
@@ -161,6 +163,9 @@ public sealed partial class MinaAmuletWardOrbProjectile
             if (!Main.dedServ)
                 ScreenPostProcessSystem.TriggerFisheye(Main.LocalPlayer.Center, -0.105f, 1.13f, 0.16f);
             EnsureNodes();
+            if (!Main.dedServ && Inhale > 0f)
+                ScreenPostProcessSystem.RequestFocusWarp(_fracture, Inhale * Inhale,
+                    powerScale: 0.19f, maxRadius: 0.32f, chroma: 0.001f, rise: 0.6f, fall: 0.36f);
             if (!Main.dedServ && Age == GatherAt + Gather - 9)
             {
                 ShakeRuby(9f);
@@ -206,7 +211,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.41f, Volume = 1.20f }, _fracture);
         SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.18f }, _fracture);
         RubyImpact();
-        ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 103, 124), 0.33f, 2, 19, _fracture);
+        ScreenPostProcessSystem.RubyRelease(_fracture);
         for (int i = 0; i < 24; i++)
         {
             float angle = i * MathHelper.TwoPi / 24f;
@@ -227,7 +232,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         if (Scattered) { DrawConstellation(sb); return; }
         if (SlotIndex == 0 && Age >= BlastAt && Age < DockAt)
         {
-            ArbiterSafeZoneCircleProjectile.DrawArbiterBlast(sb, Projectile, RefugeRadius, Age - BlastAt, false, true);
+            DrawRubyRelease(sb, _fracture - Main.screenPosition, Age - BlastAt);
             DrawRupture(sb, _fracture - Main.screenPosition, Age - BreakAt, 1f);
             return;
         }

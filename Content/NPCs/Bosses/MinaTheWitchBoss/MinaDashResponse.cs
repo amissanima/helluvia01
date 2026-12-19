@@ -53,6 +53,7 @@ public sealed partial class MinaTheWitchBoss
     private const int MaxPalmGap = 144, Pursuit = 6, FollowThrough = 8;
     private int _palmAge, _counterTick, _counterTarget = -1;
     private ulong _starsUntil;
+    internal bool RubySkyRevealed { get; private set; }
     internal bool StarsOpen => Main.GameUpdateCount < _starsUntil;
     private int _rubyIndex = -1;
     internal MinaAmuletWardOrbProjectile RubyWard
@@ -68,6 +69,7 @@ public sealed partial class MinaTheWitchBoss
 
     internal void OpenStars(int index)
     {
+        RubySkyRevealed = true;
         _starsUntil = Main.GameUpdateCount + 2;
         _rubyIndex = index;
     }
