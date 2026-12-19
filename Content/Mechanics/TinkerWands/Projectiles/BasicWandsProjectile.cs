@@ -28,7 +28,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.timeLeft = 60;
         }
 
-        protected override void OnShotInitialized(CompiledShot shot)
+        protected override void OnShotConfigured(CompiledShot shot)
         {
             if (shot.SpellId == SpellId.Chainsaw)
             {
@@ -44,21 +44,21 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 Projectile.friendly = false;
                 Projectile.damage = 0;
 
-                if (shot.IsNolla && Projectile.owner == Main.myPlayer)
-                {
-                    Player owner = Main.player[Projectile.owner];
-                    Vector2 toMouse = Main.MouseWorld - owner.Center;
-                    float maxDist = 520f;
-                    if (toMouse.Length() > maxDist)
-                        toMouse = Vector2.Normalize(toMouse) * maxDist;
+            }
+        }
 
-                    Vector2 originCenter = owner.Center;
-                    Projectile.Center = originCenter + toMouse;
-                    Projectile.velocity = Vector2.Zero;
-
-                    ExecuteTeleport(originCenter);
-                    _teleported = true;
-                }
+        protected override void OnShotInitialized(CompiledShot shot)
+        {
+            if (shot.SpellId == SpellId.SmallTeleportBolt && shot.IsNolla && IsOwner && !shot.IsLarpaCopy)
+            {
+                Player owner = Main.player[Projectile.owner];
+                Vector2 toMouse = Main.MouseWorld - owner.Center;
+                if (toMouse.Length() > 520f) toMouse = toMouse.SafeNormalize(InitialAim) * 520f;
+                Vector2 origin = owner.Center;
+                Projectile.Center = origin + toMouse;
+                Projectile.velocity = Vector2.Zero;
+                ExecuteTeleport(origin);
+                _teleported = true;
             }
         }
 
@@ -67,7 +67,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             if (Shot == null)
                 return;
 
-            ApplyCommonModifierAI();
+            if (ApplyCommonModifierAI() || Main.dedServ) return;
 
             var def = SpellRegistry.Get(Shot.SpellId);
             Color color = Shot.IsHeavyVisual ? new Color(235, 45, 65) : (def?.AccentColor ?? Color.White);
@@ -79,7 +79,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
         public override void OnKill(int timeLeft)
         {
-            if (Shot != null && Shot.SpellId == SpellId.SmallTeleportBolt && !_teleported)
+            if (IsOwner && Shot != null && !Shot.IsLarpaCopy && Shot.SpellId == SpellId.SmallTeleportBolt && !_teleported)
             {
                 Player owner = Main.player[Projectile.owner];
                 ExecuteTeleport(owner.Center);

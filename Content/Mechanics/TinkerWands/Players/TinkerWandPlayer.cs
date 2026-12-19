@@ -14,12 +14,14 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Players
                 CircleOfVigourHealCooldown--;
         }
 
-        public bool HasActiveChanneledSawblade()
+        public bool HasActiveChanneledSawblade() => HasActiveChanneledSawblade(null);
+
+        public bool HasActiveChanneledSawblade(Item sourceWand)
         {
             int sawType = ModContent.ProjectileType<OmegaSawbladeProjectile>();
             foreach (Projectile p in Main.ActiveProjectiles)
             {
-                if (p.owner == Player.whoAmI && p.type == sawType && p.ModProjectile is OmegaSawbladeProjectile saw && saw.IsChanneling)
+                if (p.owner == Player.whoAmI && p.type == sawType && p.ModProjectile is OmegaSawbladeProjectile saw && saw.IsChanneling && (sourceWand == null || saw.ChannelsFrom(sourceWand)))
                     return true;
             }
             return false;

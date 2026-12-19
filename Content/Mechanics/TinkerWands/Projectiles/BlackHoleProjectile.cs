@@ -29,10 +29,13 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.timeLeft = 420;
         }
 
-        protected override void OnShotInitialized(CompiledShot shot)
+        protected override void OnShotConfigured(CompiledShot shot)
         {
             _maxDistancePixels = shot.IsAccelerating ? 300f * 16f : 90f * 16f;
-            Projectile.timeLeft = shot.IsAccelerating ? 420 : 260;
+        }
+
+        protected override void OnShotInitialized(CompiledShot shot)
+        {
             TinkerWandAudio.PlayBlackHoleLaunch(Projectile.Center, shot.IsAccelerating);
         }
 
@@ -42,28 +45,22 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 return;
             _bhAge++;
             float speedRatio = Math.Clamp(Projectile.velocity.Length() / 22f, 0f, 1f);
-            TinkerWandVisualSystem.OnBlackHoleTick(Projectile.Center, speedRatio, Shot.IsAccelerating);
+            if (IsOwner) TinkerWandVisualSystem.OnBlackHoleTick(Projectile.Center, speedRatio, Shot.IsAccelerating);
 
-            float speed = Projectile.velocity.Length();
-            if (Shot.IsAccelerating && speed > 0.01f)
-            {
-                float nextSpeed = Math.Min(speed * 1.022f, 22f);
-                Projectile.velocity = Vector2.Normalize(Projectile.velocity) * nextSpeed;
-                speed = nextSpeed;
-            }
-
-            DistanceTraveled += speed;
+            if (ApplyCommonModifierAI(maxAccelSpeed:22f, accelFactor:1.022f)) return;
+            DistanceTraveled += Projectile.velocity.Length();
             if (DistanceTraveled >= _maxDistancePixels)
             {
                 Projectile.Kill();
                 return;
             }
 
-            if (Main.netMode != NetmodeID.MultiplayerClient)
+            if (WandTerrain.CanEdit)
             {
                 CarveTunnel();
             }
 
+            if (Main.dedServ) return;
             // Гравитационное втягивание частиц (линзу позже подключим в ScreenPostProcessSystem)
             for (int i = 0; i < 3; i++)
             {
@@ -84,42 +81,22 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             int minY = Math.Max(4, centerY - CarveRadiusTiles);
             int maxY = Math.Min(Main.maxTilesY - 5, centerY + CarveRadiusTiles);
 
-            bool carvedAny = false;
-
+            var edit = new WandTerrain.Batch();
             for (int x = minX; x <= maxX; x++)
-            {
                 for (int y = minY; y <= maxY; y++)
                 {
-                    float dx = x - centerX;
-                    float dy = y - centerY;
-                    if (dx * dx + dy * dy > CarveRadiusTiles * CarveRadiusTiles + 0.5f)
-                        continue;
-
-                    Tile tile = Main.tile[x, y];
-                    if (!tile.HasTile)
-                        continue;
-
-                    if (Main.tileContainer[tile.TileType] ||
-                        TileID.Sets.BasicChest[tile.TileType] ||
-                        tile.TileType == TileID.LihzahrdAltar ||
-                        !WorldGen.CanKillTile(x, y))
-                        continue;
-
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-                    carvedAny = true;
+                    int dx=x-centerX, dy=y-centerY;
+                    if (dx*dx + dy*dy <= CarveRadiusTiles*CarveRadiusTiles) edit.Carve(x,y);
                 }
-            }
-
-            if (carvedAny && Main.netMode == NetmodeID.Server)
-            {
-                NetMessage.SendTileSquare(-1, centerX, centerY, CarveRadiusTiles * 2 + 2);
-            }
+            edit.Sync();
         }
 
         public override void OnKill(int timeLeft)
         {
+            if (Shot == null || Main.dedServ) { base.OnKill(timeLeft); return; }
             TinkerWandAudio.PlayBlackHoleImplode(Projectile.Center, Shot?.IsAccelerating == true);
-            TinkerWandVisualSystem.SpawnBlackHoleImplosion(Projectile.Center, Shot?.IsAccelerating == true);
+            if (IsOwner) TinkerWandVisualSystem.SpawnBlackHoleImplosion(Projectile.Center, Shot.IsAccelerating);
+            else EffectDrawing.SpawnHoleCollapseLasers(Projectile.Center, Shot.IsAccelerating ? 16 : 9, 150f, Shot.IsAccelerating ? 360f : 240f, 18, 28);
             for (int i = 0; i < 24; i++)
             {
                 Dust d = Dust.NewDustPerfect(Projectile.Center, DustID.PurpleTorch, Main.rand.NextVector2Circular(8f, 8f), 0, default, 1.7f);

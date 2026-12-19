@@ -10,6 +10,16 @@ namespace helluvia01.Content.Particles;
 
 public static partial class EffectDrawing
 {
+    // Cap only optional mesh passes, never a projectile head, hit boundary or warning.
+    private static int _wandRibbonsRemaining;
+    internal static void BeginWandDrawPass() => _wandRibbonsRemaining = 24;
+    private static bool TryReserveWandRibbon()
+    {
+        if (_wandRibbonsRemaining <= 0) return false;
+        _wandRibbonsRemaining--;
+        return true;
+    }
+
     // =========================================================================
     // 1. BLACK HOLE — ГОРИЗОНТ СОБЫТИЙ, АККРЕЦИЯ И РЕЛЯТИВИСТСКИЕ ДЖЕТЫ
     // =========================================================================
@@ -224,7 +234,9 @@ public static partial class EffectDrawing
         // 1. В фазе возврата ("NOITA'D") рисуем кровавую линию-приговор от пилы прямо к игроку!
         if (isReturn)
         {
-            Vector2 ownerScreen = ownerWorldCenter - Main.screenPosition;
+            // Only the first 20 return ticks steer; after that, telegraph the true flight path.
+            Vector2 ownerScreen = stateTimer <= 20f ? ownerWorldCenter - Main.screenPosition
+                : screenCenter + velocity.SafeNormalize(Vector2.UnitX) * Math.Clamp(velocity.Length() * 9f, 130f, 590f);
             DrawUltraHDLightningCluster(
                 sb, screenCenter, ownerScreen,
                 time: time * 1.4f,
@@ -389,6 +401,13 @@ public static partial class EffectDrawing
             isFrontRing: false
         );
 
+        // Dark pigment stays visible on bright backgrounds. The core follows the collision segment;
+        // only the bloom and lightning are allowed to grow and fade independently.
+        var pixel = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+        var sourcePixel = new Rectangle(0, 0, 1, 1);
+        sb.Draw(pixel, startScreen, sourcePixel, Surface(darkColor, 0.58f), directionAngle,
+            new Vector2(0f, 0.5f), new Vector2(lengthPx, 22f), SpriteEffects.None, 0f);
+
         // 2. Основной шейдерный цилиндр лазера (AlchemicalAcidBeam.fx)
         DrawAlchemicalBeam(
             sb, startWorld,
@@ -493,7 +512,7 @@ public static partial class EffectDrawing
 
         float curRadius = isNolla
             ? MathHelper.Lerp(radiusPx * 0.45f, radiusPx * 1.35f, 1f - MathF.Pow(1f - lifeProgress, 2.4f))
-            : radiusPx * (0.96f + 0.04f * MathF.Sin(time * 5.5f));
+            : radiusPx;
 
         // 1. Восходящий объёмный столб света (VolumetricRays.fx)
         DrawGodRayPillar(
@@ -680,7 +699,7 @@ public static partial class EffectDrawing
         }
 
         // 1. Сплошной шейдерный шлейф ScrollRibbon.fx (+ встречная яркая жила при перегрузке DivideBy / BloodToPower!)
-        if (trailWorldPoints.Length >= 3)
+        if (trailWorldPoints.Length >= 3 && TryReserveWandRibbon())
         {
             float ribbonWidth = (shot.IsAccelerating ? 22f : 16f) * sizeMult;
             DrawCurvedRibbonMesh(
@@ -698,7 +717,7 @@ public static partial class EffectDrawing
                 endWidthScale: 0.14f
             );
 
-            if (shot.VisualOverloadTier >= 2 && !shot.IsLarpaCopy)
+            if (shot.VisualOverloadTier >= 2 && !shot.IsLarpaCopy && TryReserveWandRibbon())
             {
                 DrawCurvedRibbonMesh(
                     worldPoints: trailWorldPoints,

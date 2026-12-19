@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using Terraria;
 using Terraria.Audio;
 using Terraria.GameContent;
 using Terraria.GameContent.UI.Elements;
+using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.UI;
@@ -29,18 +31,25 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
         public override void LeftClick(UIMouseEvent evt)
         {
             NoitaWandBase wand = _parentState.ActiveWand;
-            if (wand == null || _slotIndex >= wand.SpellSlots.Length)
+            if (!_parentState.CanEdit || _slotIndex >= wand.SpellSlots.Length)
                 return;
 
             Item slotItem = wand.SpellSlots[_slotIndex];
 
             // Shift + Click: быстро вернуть заклинание в инвентарь
-            if (Main.keyState.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.LeftShift) && !slotItem.IsAir)
+            if (WandTinkerState.ShiftHeld)
             {
-                Main.LocalPlayer.QuickSpawnItem(Main.LocalPlayer.GetSource_Misc("WandTinkerEject"), slotItem.Clone(), slotItem.stack);
-                slotItem.TurnToAir();
-                wand.RebuildEngine();
-                SoundEngine.PlaySound(SoundID.Grab);
+                if (slotItem.IsAir)
+                    return;
+                Player owner = Main.LocalPlayer;
+                int before = slotItem.stack;
+                Item remainder = owner.GetItem(owner.whoAmI, slotItem, GetItemSettings.InventoryUIToInventorySettings);
+                wand.SpellSlots[_slotIndex] = remainder;
+                if (remainder.IsAir || remainder.stack < before)
+                {
+                    wand.CommitEdit();
+                    SoundEngine.PlaySound(SoundID.Grab);
+                }
                 return;
             }
 
@@ -49,9 +58,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
             {
                 if (!slotItem.IsAir)
                 {
-                    Main.mouseItem = slotItem.Clone();
-                    slotItem.TurnToAir();
-                    wand.RebuildEngine();
+                    Main.mouseItem = slotItem;
+                    wand.SpellSlots[_slotIndex] = new Item();
+                    wand.CommitEdit();
                     SoundEngine.PlaySound(SoundID.Grab);
                 }
                 return;
@@ -72,14 +81,14 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
                 if (Main.mouseItem.stack <= 0)
                     Main.mouseItem.TurnToAir();
 
-                wand.RebuildEngine();
+                wand.CommitEdit();
                 SoundEngine.PlaySound(SoundID.Grab);
             }
             else if (Main.mouseItem.stack == 1)
             {
                 // Меняем местами (Swap) — удобно переставлять очередность спеллов!
                 (wand.SpellSlots[_slotIndex], Main.mouseItem) = (Main.mouseItem, wand.SpellSlots[_slotIndex]);
-                wand.RebuildEngine();
+                wand.CommitEdit();
                 SoundEngine.PlaySound(SoundID.Grab);
             }
         }
@@ -154,7 +163,12 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
     {
         public NoitaWandBase ActiveWand { get; private set; }
 
+        internal bool CanEdit => Main.playerInventory && ActiveWand?.IsOwnedBy(Main.LocalPlayer) == true;
+        internal static bool ShiftHeld => Main.keyState.IsKeyDown(Keys.LeftShift) || Main.keyState.IsKeyDown(Keys.RightShift);
+        private Rectangle _sealButtonRect;
         private UIPanel _panel;
+        private WandPreviewPlayback _preview;
+        private WandEditorLayout _layout;
         private readonly List<WandSpellSlotElement> _slotElements = new();
         private Rectangle _shuffleButtonRect;
         private Rectangle _closeButtonRect;
@@ -174,6 +188,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
         public void BindWand(NoitaWandBase wand)
         {
             ActiveWand = wand;
+            _preview = wand == null ? null : new WandPreviewPlayback();
+            _layout = default;
             foreach (var slot in _slotElements)
                 _panel.RemoveChild(slot);
             _slotElements.Clear();
@@ -182,67 +198,72 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
                 return;
 
             wand.EnsureInitialized();
-            int cap = wand.SpellSlots.Length;
-
-            // До 13 слотов — 1 ряд, от 14 до 26 слотов — автоматически 2 ряда (готово под 26-слотовые God Wands)
-            const int maxSlotsPerRow = 13;
-            int cols = System.Math.Min(cap, maxSlotsPerRow);
-            int rows = (cap + maxSlotsPerRow - 1) / maxSlotsPerRow;
-
-            float panelWidth = System.Math.Max(520f, 24f + cols * 50f);
-            float panelHeight = 108f + rows * 50f;
-            _panel.Width.Set(panelWidth, 0f);
-            _panel.Height.Set(panelHeight, 0f);
-
-            for (int i = 0; i < cap; i++)
+            _panel.BorderColor = wand.WandAccentColor;
+            for (int i = 0; i < wand.SpellSlots.Length; i++)
             {
-                int col = i % maxSlotsPerRow;
-                int row = i / maxSlotsPerRow;
-
                 var slot = new WandSpellSlotElement(this, i);
-                slot.Left.Set(4f + col * 50f, 0f);
-                slot.Top.Set(68f + row * 50f, 0f);
                 _panel.Append(slot);
                 _slotElements.Add(slot);
             }
+            ResizeEditor();
+            _preview.Update(wand.Engine, wand.LastCast, 0f);
+        }
 
+        private void ResizeEditor()
+        {
+            // UpdateUI already runs in a zoomed coordinate space; start from physical dimensions.
+            var screen = new System.Numerics.Vector2(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight) / Main.UIScale;
+            var layout = WandPreviewLayout.Editor(screen, _slotElements.Count);
+            if (_layout == layout)
+                return;
+            _layout = layout;
+            _panel.Left.Set(layout.Left, 0f);
+            _panel.Top.Set(layout.Top, 0f);
+            _panel.Width.Set(layout.Width, 0f);
+            _panel.Height.Set(layout.Height, 0f);
+            for (int i = 0; i < _slotElements.Count; i++)
+            {
+                _slotElements[i].Left.Set(4f + i % layout.Columns * 50f, 0f);
+                _slotElements[i].Top.Set(68f + i / layout.Columns * 50f, 0f);
+            }
             Recalculate();
         }
 
         public override void Update(GameTime gameTime)
         {
-            base.Update(gameTime);
-
-            if (ActiveWand == null)
-                return;
-
-            if (_panel.IsMouseHovering)
-                Main.LocalPlayer.mouseInterface = true;
-
-            // Закрываем UI, если игрок закрыл инвентарь
-            if (!Main.playerInventory)
+            if (!CanEdit)
             {
                 WandTinkerUISystem.Close();
                 return;
             }
+            ResizeEditor();
+            base.Update(gameTime);
+            _preview.Update(ActiveWand.Engine, ActiveWand.LastCast, (float)gameTime.ElapsedGameTime.TotalSeconds);
+            if (_panel.IsMouseHovering)
+                Main.LocalPlayer.mouseInterface = true;
+        }
 
-            // Обработка клика по кнопкам Shuffle и [X]
-            if (Main.mouseLeft && Main.mouseLeftRelease)
+        public override void LeftClick(UIMouseEvent evt)
+        {
+            if (!CanEdit)
+                return;
+            Point mouse = evt.MousePosition.ToPoint();
+            if (_closeButtonRect.Contains(mouse))
             {
-                Point mouse = new Point(Main.mouseX, Main.mouseY);
-                if (_shuffleButtonRect.Contains(mouse))
-                {
-                    if (ActiveWand.AllowShuffleToggle)
-                    {
-                        ActiveWand.ShuffleOverride = !ActiveWand.ShuffleOverride;
-                        ActiveWand.RebuildEngine();
-                        SoundEngine.PlaySound(SoundID.MenuTick);
-                    }
-                    else
-                    {
-                        SoundEngine.PlaySound(SoundID.Unlock with { Pitch = -0.6f, Volume = 0.5f });
-                    }
-                }
+                WandTinkerUISystem.Close();
+                SoundEngine.PlaySound(SoundID.MenuClose);
+            }
+            else if (_shuffleButtonRect.Contains(mouse) && ActiveWand.AllowShuffleToggle)
+            {
+                ActiveWand.ShuffleOverride = !ActiveWand.ShuffleOverride;
+                ActiveWand.CommitEdit();
+                SoundEngine.PlaySound(SoundID.MenuTick);
+            }
+            else if (_sealButtonRect.Contains(mouse) && ShiftHeld && ActiveWand.TrySealChassis(Main.LocalPlayer))
+                        {
+                            Recipe.FindRecipes();
+                WandTinkerUISystem.Close();
+                SoundEngine.PlaySound(SoundID.Grab);
             }
         }
 
@@ -257,12 +278,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
             Vector2 topLeft = new Vector2(dims.X + 14f, dims.Y + 10f);
             var stats = ActiveWand.Engine.Stats;
 
-            _panel.BorderColor = ActiveWand.WandAccentColor;
-
-            Utils.DrawBorderString(spriteBatch, stats.Name, topLeft, ActiveWand.WandAccentColor, 0.95f);
+            DrawFitted(spriteBatch, stats.Name, topLeft, ActiveWand.WandAccentColor, 0.95f, dims.Width - 188f);
 
             string meta = $"Cast: {stats.BaseCastDelayTicks / 60f:0.00}s  |  Rech: {stats.BaseRechargeTicks / 60f:0.00}s  |  Spells/Cast: {stats.SpellsPerCast}  |  Mana: {(int)ActiveWand.Engine.CurrentMana}/{(int)stats.ManaMax} (+{(int)stats.ManaChargePerSecond}/s)";
-            Utils.DrawBorderString(spriteBatch, meta, topLeft + new Vector2(0f, 22f), new Color(180, 215, 255), 0.68f);
+            DrawFitted(spriteBatch, meta, topLeft + new Vector2(0f, 22f), new Color(180, 215, 255), 0.68f, dims.Width - 28f);
 
             string acLine = stats.AlwaysCast != SpellId.None
                 ? $"Always Cast: {SpellRegistry.Get(stats.AlwaysCast)?.DisplayName ?? stats.AlwaysCast.ToString()}"
@@ -286,8 +305,43 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
             spriteBatch.Draw(pixel, _closeButtonRect, new Color(90, 35, 45, 230));
             Utils.DrawBorderString(spriteBatch, "X", new Vector2(_closeButtonRect.X + 7, _closeButtonRect.Y + 2), Color.White, 0.75f);
 
-            Utils.DrawBorderString(spriteBatch, "LMB: Place / Swap Spell   |   Shift+LMB: Eject   |   Order runs Left → Right",
-                new Vector2(dims.X + 14f, dims.Y + dims.Height - 22f), new Color(145, 145, 165), 0.65f);
+            WandPreviewPanel.Draw(spriteBatch, PreviewBounds, _preview, ActiveWand.WandAccentColor);
+
+            _sealButtonRect = Rectangle.Empty;
+            if (ActiveWand.ChassisType != 0)
+            {
+                _sealButtonRect = new Rectangle((int)dims.X + 14, (int)(dims.Y + dims.Height - 43), 264, 18);
+                spriteBatch.Draw(pixel, _sealButtonRect, new Color(68, 49, 62));
+                DrawFitted(spriteBatch, "Shift+Click: Seal empty, unfavorited wand for crafting",
+                    _sealButtonRect.TopLeft() + new Vector2(5f, 1f), Color.Wheat, 0.60f, _sealButtonRect.Width - 10f);
+            }
+
+            if (ActiveWand.LastCast is { } last && dims.Width >= 430f)
+            {
+                string previous = $"Last: {last.PlannedSpawnCount} planned  /  {last.AppliedCooldownTicks / 60f:0.00}s";
+                float width = FontAssets.MouseText.Value.MeasureString(previous).X * .60f;
+                Utils.DrawBorderString(spriteBatch, previous, new Vector2(dims.X + dims.Width - 14f - width, dims.Y + dims.Height - 41f),
+                    new Color(171, 162, 187), .60f);
+            }
+
+            DrawFitted(spriteBatch, "LMB: Place / Swap Spell   |   Shift+LMB: Eject   |   Order runs Left → Right",
+                new Vector2(dims.X + 14f, dims.Y + dims.Height - 22f), new Color(145, 145, 165), 0.65f, dims.Width - 28f);
+        }
+
+        private Rectangle PreviewBounds
+        {
+            get
+            {
+                var dims = _panel.GetDimensions();
+                return new((int)dims.X + 14, (int)dims.Y + _layout.PreviewTop, (int)dims.Width - 28, WandPreviewLayout.PreviewHeight);
+            }
+        }
+
+        private static void DrawFitted(SpriteBatch batch, string text, Vector2 start, Color color, float preferred, float maxWidth)
+        {
+            float scale = System.Math.Min(preferred, maxWidth / System.Math.Max(1f, FontAssets.MouseText.Value.MeasureString(text).X));
+            if (scale > 0f)
+                Utils.DrawBorderString(batch, text, start, color, scale);
         }
     }
 
@@ -331,7 +385,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
 
         public static void ToggleForWand(NoitaWandBase wand)
         {
-            if (Main.dedServ)
+            if (Main.dedServ || wand?.IsOwnedBy(Main.LocalPlayer) != true)
                 return;
 
             if (Main.GameUpdateCount - _lastToggleTick < 6)

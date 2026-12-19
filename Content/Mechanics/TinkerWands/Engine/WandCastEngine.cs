@@ -6,8 +6,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 {
     public sealed class SpellCastContext
     {
-        public int CastDelayTicks;
-        public int RechargeTicks;
+        public long CastDelayTicks;
+        public long RechargeTicks;
         public float SpreadDegrees;
 
         public int DamageFlatBonus;
@@ -95,6 +95,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
     public sealed class CastResult
     {
         public List<CompiledShot> Shots { get; init; } = new();
+        // Expanded burst and trigger tree, excluding runtime effects such as Larpa satellites.
+        public int PlannedSpawnCount { get; init; }
         public int AppliedCooldownTicks { get; init; }
         public bool Reloaded { get; init; }
         public bool Wrapped { get; init; }
@@ -104,6 +106,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 
     public sealed class WandCastEngine
     {
+        private sealed record PendingShot(SpellDefinition Def, List<CompiledShot> Payload, float CopyScale = 1f, int CopyTier = 0);
+
         private const int MaxRecursionDepth = 6;
         private const int MinCastDelayTicks = 3;
         private const int MaxShotsPerCast = 48;
@@ -112,32 +116,50 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
         private readonly List<SpellId> _deck = new();
         private readonly List<SpellId> _hand = new();
         private readonly List<SpellId> _discard = new();
-        private readonly Random _rng = new();
+        private int _nextShuffleSeed;
 
         public WandStats Stats { get; private set; }
         public float CurrentMana { get; private set; }
         public int CooldownTicks { get; private set; }
+        public int LastAppliedCooldownTicks { get; private set; }
         public IReadOnlyList<SpellId> Slots => _slots;
 
         public bool CanCast => CooldownTicks <= 0 && (_slots.Count > 0 || Stats.AlwaysCast != SpellId.None);
 
         public WandCastEngine(WandStats stats, IEnumerable<SpellId> initialSpells)
+            : this(stats, initialSpells, Random.Shared.Next()) { }
+
+        internal WandCastEngine(WandStats stats, IEnumerable<SpellId> initialSpells, int shuffleSeed)
         {
+            _nextShuffleSeed = shuffleSeed;
             Configure(stats, initialSpells);
         }
 
         public void Configure(WandStats stats, IEnumerable<SpellId> spells)
         {
+            CurrentMana = stats.ManaMax;
+            CooldownTicks = 0;
+            LastAppliedCooldownTicks = 0;
+            ReplaceDeck(stats, spells);
+        }
+
+        public void ReconfigurePreservingResources(WandStats stats, IEnumerable<SpellId> spells)
+        {
+            CurrentMana = Math.Min(CurrentMana, stats.ManaMax);
+            ReplaceDeck(stats, spells);
+        }
+
+        private void ReplaceDeck(WandStats stats, IEnumerable<SpellId> spells)
+        {
+            var replacement = new List<SpellId>(spells);
             Stats = stats;
             _slots.Clear();
-            foreach (var spell in spells)
+            foreach (var spell in replacement)
             {
                 if (spell != SpellId.None && _slots.Count < stats.Capacity)
                     _slots.Add(spell);
             }
 
-            CurrentMana = stats.ManaMax;
-            CooldownTicks = 0;
             ResetDeckFromSlots();
         }
 
@@ -161,6 +183,38 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             return true;
         }
 
+        private WandCastEngine(WandCastEngine source)
+        {
+            Stats = source.Stats;
+            CurrentMana = source.CurrentMana;
+            _nextShuffleSeed = source._nextShuffleSeed;
+            _slots.AddRange(source._slots);
+            _deck.AddRange(source._deck);
+            _hand.AddRange(source._hand);
+            _discard.AddRange(source._discard);
+            // The snapshot intentionally starts ready, even during a live cooldown.
+        }
+
+        // Persistence and item cloning restore resource state; a preview intentionally ignores cooldown.
+        internal void RestoreResources(float mana, int cooldown, int cycle)
+        {
+            CurrentMana = float.IsFinite(mana) ? Math.Clamp(mana, 0f, Stats.ManaMax) : 0f;
+            CooldownTicks = Math.Clamp(cooldown, 0, 3600);
+            LastAppliedCooldownTicks = Math.Clamp(cycle, CooldownTicks, 3600);
+        }
+
+        internal WandCastEngine CopyForItem() => new WandCastEngine(this)
+        {
+            CooldownTicks = this.CooldownTicks,
+            LastAppliedCooldownTicks = this.LastAppliedCooldownTicks
+        };
+
+        public CastResult PreviewCast()
+        {
+            var snapshot = new WandCastEngine(this);
+            return snapshot.TryCast(out var result) ? result : new CastResult();
+        }
+
         public bool TryCast(out CastResult result)
         {
             result = null;
@@ -174,7 +228,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             var trace = new List<string>();
             bool wrappedThisCast = false;
             bool forceReload = false;
-            int totalShotsCount = 0;
+            int remainingSpawns = MaxShotsPerCast;
 
             var shots = CompileBlock(
                 context: rootContext,
@@ -183,7 +237,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 includeAlwaysCast: true,
                 wrappedThisCast: ref wrappedThisCast,
                 forceReload: ref forceReload,
-                totalShotsCount: ref totalShotsCount,
+                remainingSpawns: ref remainingSpawns,
                 trace: trace
             );
 
@@ -197,18 +251,21 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 reloaded = true;
             }
 
-            int castDelay = rootContext.ForceZeroCastDelay ? 0 : Math.Max(0, rootContext.CastDelayTicks);
-            int recharge = Math.Max(0, rootContext.RechargeTicks);
+            long castDelay = rootContext.ForceZeroCastDelay ? 0 : Math.Max(0, rootContext.CastDelayTicks);
+            long recharge = Math.Max(0, rootContext.RechargeTicks);
 
-            int appliedCooldown = reloaded
+            long appliedCooldown = reloaded
                 ? Math.Max(castDelay, recharge)
                 : castDelay;
 
-            CooldownTicks = Math.Max(MinCastDelayTicks, appliedCooldown);
+            CooldownTicks = (int)Math.Clamp(appliedCooldown, MinCastDelayTicks, 3600L);
+
+            LastAppliedCooldownTicks = CooldownTicks;
 
             result = new CastResult
             {
                 Shots = shots,
+                PlannedSpawnCount = MaxShotsPerCast - remainingSpawns,
                 AppliedCooldownTicks = CooldownTicks,
                 BloodSacrificePercent = Math.Clamp(rootContext.BloodSacrificePercent, 0f, 0.30f),
                 Reloaded = reloaded,
@@ -226,10 +283,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             bool includeAlwaysCast,
             ref bool wrappedThisCast,
             ref bool forceReload,
-            ref int totalShotsCount,
+            ref int remainingSpawns,
             List<string> trace)
         {
-            var pendingShots = new List<(SpellDefinition Def, List<CompiledShot> Payload)>();
+            var pendingShots = new List<PendingShot>();
             if (depth >= MaxRecursionDepth)
                 return new List<CompiledShot>();
 
@@ -240,8 +297,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 {
                     int dummyDraw = 0;
                     trace.Add($"AC({alwaysDef.ShortCode})");
-                    var freeAlways = alwaysDef with { ManaCost = 0f };
-                    ProcessSpell(freeAlways, context, ref dummyDraw, depth, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                    var freeAlways = alwaysDef with { ManaCost = Math.Min(0f, alwaysDef.ManaCost) };
+                    ProcessSpell(freeAlways, context, ref dummyDraw, depth, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
                 }
             }
 
@@ -258,23 +315,23 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     continue;
 
                 drawBudget--;
-                ProcessSpell(def, context, ref drawBudget, depth, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                ProcessSpell(def, context, ref drawBudget, depth, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
             }
 
             var compiled = new List<CompiledShot>(pendingShots.Count);
-            foreach (var (def, payload) in pendingShots)
+            foreach (var (def, payload, copyScale, copyTier) in pendingShots)
             {
                 int finalDamage = def.BaseDamage > 0
-                    ? Math.Max(1, (int)((def.BaseDamage + context.DamageFlatBonus) * context.DamageMultiplier))
+                    ? Math.Max(1, (int)((def.BaseDamage + context.DamageFlatBonus) * Math.Min(12f, context.DamageMultiplier * copyScale)))
                     : 0;
 
                 float finalSpeed = def.BaseSpeed > 0f
-                    ? Math.Max(1.0f, def.BaseSpeed * context.SpeedMultiplier)
+                    ? Math.Clamp(def.BaseSpeed * context.SpeedMultiplier, 1f, 96f)
                     : 0f;
 
                 int finalLifetime = context.IsNolla
                     ? 1
-                    : Math.Max(2, def.BaseLifetimeTicks + context.LifetimeBonusTicks);
+                    : Math.Clamp(def.BaseLifetimeTicks + context.LifetimeBonusTicks, 2, 3600);
 
                 compiled.Add(new CompiledShot
                 {
@@ -282,7 +339,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     Damage = finalDamage,
                     Speed = finalSpeed,
                     LifetimeTicks = finalLifetime,
-                    SpreadDegrees = Math.Max(0f, context.SpreadDegrees),
+                    SpreadDegrees = Math.Clamp(context.SpreadDegrees, copyTier > 0 ? 5.5f : 0f, 180f),
                     BurstCount = Math.Max(1, def.BurstCount),
                     IsNolla = context.IsNolla,
                     IsAccelerating = context.IsAccelerating,
@@ -293,15 +350,42 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     SpawnAtCursor = def.SpawnAtCursor,
                     ScalesDamageWithSpeed = def.ScalesDamageWithSpeed,
                     TriggerPayload = payload,
+                    IsPingPong = context.IsPingPong,
+                    IsSpiralArc = context.IsSpiralArc,
+                    IsPhasing = context.IsPhasing,
+                    IsBoomerang = context.IsBoomerang,
+                    HasChaosLarpa = context.HasChaosLarpa,
+                    IsExplosive = context.IsExplosive,
+                    FriendlyFire = context.FriendlyFire,
+                    IsMatterEater = context.IsMatterEater,
+                    CritChanceBonus = context.CritChanceBonus,
                     AppliesWet = context.AppliesWet,
                     CritOnWetBonus = context.CritOnWetBonus,
                     DamageFieldStacks = context.DamageFieldStacks,
-                    VisualOverloadTier = context.VisualOverloadTier + (context.IsHeavyVisual ? 1 : 0) + (context.BloodSacrificePercent > 0f ? 1 : 0),
+                    VisualOverloadTier = Math.Min(6, context.VisualOverloadTier + copyTier) + (context.IsHeavyVisual ? 1 : 0) + (context.BloodSacrificePercent > 0f ? 1 : 0),
                     IsBloodToPower = context.BloodSacrificePercent > 0f,
                 });
             }
 
             return compiled;
+        }
+
+        private static void ApplyDeltas(SpellCastContext context, SpellDefinition def)
+        {
+            context.CastDelayTicks += def.CastDelayDeltaTicks;
+            context.RechargeTicks += def.RechargeDeltaTicks;
+            context.SpreadDegrees += def.SpreadDeltaDegrees;
+        }
+
+        private static void ApplyModifier(SpellCastContext context, SpellDefinition def)
+        {
+            def.ApplyModifier?.Invoke(context);
+            context.SpeedMultiplier = Math.Clamp(context.SpeedMultiplier, 0.01f, 128f);
+            context.DamageFlatBonus = Math.Min(context.DamageFlatBonus, 25000);
+            context.DamageMultiplier = Math.Min(context.DamageMultiplier, 12f);
+            context.CritChanceBonus = Math.Min(context.CritChanceBonus, 1200);
+            context.CritOnWetBonus = Math.Min(context.CritOnWetBonus, 1200);
+            context.DamageFieldStacks = Math.Min(context.DamageFieldStacks, 8);
         }
 
         private void ProcessSpell(
@@ -311,8 +395,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             int depth,
             ref bool wrappedThisCast,
             ref bool forceReload,
-            ref int totalShotsCount,
-            List<(SpellDefinition Def, List<CompiledShot> Payload)> pendingShots,
+            ref int remainingSpawns,
+            List<PendingShot> pendingShots,
             List<string> trace)
         {
             float effectiveManaCost = (def.Category == SpellCategory.Modifier && context.FreeModifiersUntilProjectile && def.ManaCost > 0f)
@@ -327,9 +411,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 
             CurrentMana = Math.Clamp(CurrentMana - effectiveManaCost, 0f, Stats.ManaMax);
 
-            context.CastDelayTicks += def.CastDelayDeltaTicks;
-            context.RechargeTicks += def.RechargeDeltaTicks;
-            context.SpreadDegrees += def.SpreadDeltaDegrees;
+            ApplyDeltas(context, def);
 
             if (def.ResetsCastDelay)
                 context.ForceZeroCastDelay = true;
@@ -337,7 +419,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             switch (def.Category)
             {
                 case SpellCategory.Modifier:
-                    def.ApplyModifier?.Invoke(context);
+                    ApplyModifier(context, def);
                     trace.Add(context.FreeModifiersUntilProjectile ? $"{def.ShortCode}*" : def.ShortCode);
                     drawBudget++;
                     break;
@@ -348,14 +430,15 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     break;
 
                 case SpellCategory.Meta:
-                    ExecuteMetaSpell(def, context, ref drawBudget, depth, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                    ExecuteMetaSpell(def, context, ref drawBudget, depth, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
                     break;
 
                 case SpellCategory.Projectile:
-                    if (totalShotsCount >= MaxShotsPerCast)
+                    if (remainingSpawns <= 0)
                         return;
 
-                    totalShotsCount++;
+                    int burst = Math.Min(Math.Max(1, def.BurstCount), remainingSpawns);
+                    remainingSpawns -= burst;
                     bool hasTrigger = def.HasTrigger || context.PendingAddTrigger;
                     context.PendingAddTrigger = false;
                     context.FreeModifiersUntilProjectile = false;
@@ -367,14 +450,18 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     {
                         var childCtx = SpellCastContext.CreateTriggerChild();
                         trace.Add("[TRIG{");
-                        payload = CompileBlock(childCtx, 1, depth + 1, includeAlwaysCast: false, ref wrappedThisCast, ref forceReload, ref totalShotsCount, trace);
+                        // The same payload is attached to every carrier in the burst.
+                        int allowance = remainingSpawns / burst;
+                        int childRemaining = allowance;
+                        payload = CompileBlock(childCtx, 1, depth + 1, includeAlwaysCast: false, ref wrappedThisCast, ref forceReload, ref childRemaining, trace);
+                        remainingSpawns -= burst * (allowance - childRemaining);
                         trace.Add("}]");
 
                         context.BloodSacrificePercent += childCtx.BloodSacrificePercent;
                         context.RechargeTicks += childCtx.RechargeTicks;
                     }
 
-                    pendingShots.Add((def, payload));
+                    pendingShots.Add(new PendingShot(burst == def.BurstCount ? def : def with { BurstCount = burst }, payload));
                     break;
             }
         }
@@ -386,8 +473,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             int depth,
             ref bool wrappedThisCast,
             ref bool forceReload,
-            ref int totalShotsCount,
-            List<(SpellDefinition Def, List<CompiledShot> Payload)> pendingShots,
+            ref int remainingSpawns,
+            List<PendingShot> pendingShots,
             List<string> trace)
         {
             if (metaDef.Id == SpellId.AddTrigger)
@@ -421,7 +508,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     context.PendingDivideMultiplier = totalFactor;
                     trace.Add($"÷{factor}");
                     var freeNext = nextDef with { ManaCost = 0f, CastDelayDeltaTicks = 0 };
-                    ProcessSpell(freeNext, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                    ProcessSpell(freeNext, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
                     return;
                 }
 
@@ -430,39 +517,39 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 {
                     trace.Add($"÷{totalFactor}({nextDef.ShortCode})");
                     for (int i = 0; i < totalFactor; i++)
-                        nextDef.ApplyModifier?.Invoke(context);
+                    {
+                        ApplyDeltas(context, nextDef);
+                        ApplyModifier(context, nextDef);
+                    }
 
                     context.VisualOverloadTier = Math.Min(context.VisualOverloadTier + (totalFactor >= 10 ? 2 : 1), 6);
-
-                    // Ограничиваем безумное переполнение урона, оставляя его на уровне эндгейма Calamity/Infernum
-                    context.DamageFlatBonus = Math.Min(context.DamageFlatBonus, 25000);
-                    context.DamageMultiplier = Math.Min(context.DamageMultiplier, 12f);
-                    context.CritChanceBonus = Math.Min(context.CritChanceBonus, 1200);
-                    context.CritOnWetBonus = Math.Min(context.CritOnWetBonus, 1200);
-                    context.DamageFieldStacks = Math.Min(context.DamageFieldStacks, 12);
 
                     drawBudget++;
                     return;
                 }
 
-                // Для снарядов / мультикастов: ограничиваем физическое число копий до 6, остаток вливаем в множитель урона
+                // Для снарядов / мультикастов: ограничиваем физическое число копий до 16, остаток вливаем в множитель урона
                 int physicalCopies = Math.Min(totalFactor, 16);
                 float foldedDamageBoost = Math.Clamp((float)totalFactor / physicalCopies * 0.82f, 0.85f, 5.5f);
-                context.DamageMultiplier = Math.Min(context.DamageMultiplier * foldedDamageBoost, 12f);
-                context.VisualOverloadTier = Math.Min(context.VisualOverloadTier + (totalFactor >= 10 ? 2 : 1), 6);
-
-                // Легкий веер, чтобы 16 копий красиво рассыпались по экрану, а не слипались в 1 пиксель
-                if (physicalCopies > 1)
-                    context.SpreadDegrees = Math.Max(context.SpreadDegrees, 5.5f);
-
+                int firstCopyIndex = pendingShots.Count;
                 trace.Add($"÷{totalFactor}({nextDef.ShortCode})");
                 var freeCopy = nextDef with { ManaCost = 0f, CastDelayDeltaTicks = 0 };
 
                 for (int i = 0; i < physicalCopies; i++)
                 {
                     int copyDraw = 0;
-                    ProcessSpell(freeCopy, context, ref copyDraw, depth + 1, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                    ProcessSpell(freeCopy, context, ref copyDraw, depth + 1, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
                     drawBudget += copyDraw;
+                }
+                // Multicasts can add future draws, but unrelated shots in the block are not copies.
+                for (int i = firstCopyIndex; i < pendingShots.Count; i++)
+                {
+                    var shot = pendingShots[i];
+                    pendingShots[i] = shot with
+                    {
+                        CopyScale = Math.Min(12f, shot.CopyScale * foldedDamageBoost),
+                        CopyTier = Math.Min(6, shot.CopyTier + (totalFactor >= 10 ? 2 : 1))
+                    };
                 }
                 return;
             }
@@ -473,10 +560,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             // Tau копирует 2 следующих заклинания в колоде (без их удаления и без траты их маны)
             if (metaDef.Id == SpellId.Tau)
             {
-                int copies = Math.Min(2, _deck.Count);
-                for (int i = 0; i < copies; i++)
-                {
-                    SpellId peekId = _deck[i];
+                // Copied triggers and meta spells may draw from the live deck.
+                                foreach (SpellId peekId in _deck.GetRange(0, Math.Min(2, _deck.Count)))
+                                {
                     if (peekId == SpellId.Tau)
                         continue;
 
@@ -485,7 +571,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     {
                         trace.Add($"Τ({copied.ShortCode})");
                         var freeCopy = copied with { ManaCost = 0f };
-                        ProcessSpell(freeCopy, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                        ProcessSpell(freeCopy, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
                     }
                 }
                 return;
@@ -506,7 +592,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             {
                 trace.Add($"{metaDef.ShortCode}({targetDef.ShortCode})");
                 var freeCopy = targetDef with { ManaCost = 0f };
-                ProcessSpell(freeCopy, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref totalShotsCount, pendingShots, trace);
+                ProcessSpell(freeCopy, context, ref drawBudget, depth + 1, ref wrappedThisCast, ref forceReload, ref remainingSpawns, pendingShots, trace);
             }
         }
 
@@ -556,9 +642,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 
         private void ShuffleList(List<SpellId> list)
         {
+            var rng = new Random(_nextShuffleSeed);
+            _nextShuffleSeed = rng.Next();
             for (int i = list.Count - 1; i > 0; i--)
             {
-                int j = _rng.Next(i + 1);
+                int j = rng.Next(i + 1);
                 (list[i], list[j]) = (list[j], list[i]);
             }
         }

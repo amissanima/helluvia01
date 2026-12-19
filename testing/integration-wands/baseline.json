@@ -1,0 +1,145 @@
+{
+  "packages": {
+    "helluvia01.tmod": "af2a707955a4c4956e36ce97c78c983713eef6909608ecddcc7dc139a8244084",
+    "SubworldLibrary.tmod": "1b926ac9706a62724c15ebcc14752c258e0b5f8524cc8685ace35ce1d5043fd9",
+    "WandPeerProbe.tmod": "dbbfbf03112d815ae2564cd833ae74c4be104899e7cd9d98cef22ddb5088b111"
+  },
+  "listener": "127.0.0.1:37100",
+  "status": "failed",
+  "error": "Trigger state/identity mismatch: {'server': set(), 'owner': {(0, 0, 55)}, 'observer': set()}",
+  "scenario": "dedicated server + casting owner + observing client",
+  "roles": {
+    "server": {
+      "loadedMvid": "a829962f-c058-4e9e-acc1-322a8e7bec5a",
+      "world": {
+        "world": "ModTestWorld",
+        "player": null,
+        "netMode": 2,
+        "slot": 255
+      },
+      "projectiles": [
+        {
+          "tick": 1632,
+          "owner": 0,
+          "identity": 0,
+          "type": "BasicNoitaProjectile",
+          "spell": null,
+          "damage": 55,
+          "payload": null
+        },
+        {
+          "tick": 1690,
+          "owner": 0,
+          "identity": 1,
+          "type": "BasicNoitaProjectile",
+          "spell": null,
+          "damage": 65,
+          "payload": null
+        }
+      ],
+      "frame": []
+    },
+    "owner": {
+      "loadedMvid": "a829962f-c058-4e9e-acc1-322a8e7bec5a",
+      "world": {
+        "world": "ModTestWorld",
+        "player": "ModTester",
+        "netMode": 1,
+        "slot": 0
+      },
+      "projectiles": [
+        {
+          "tick": 1464,
+          "owner": 0,
+          "identity": 0,
+          "type": "BasicNoitaProjectile",
+          "spell": "SparkBoltTrigger",
+          "damage": 55,
+          "payload": [
+            "SparkBolt"
+          ]
+        },
+        {
+          "tick": 1511,
+          "owner": 0,
+          "identity": 1,
+          "type": "BasicNoitaProjectile",
+          "spell": "SparkBolt",
+          "damage": 65,
+          "payload": []
+        }
+      ],
+      "frame": [
+        {
+          "w": 800,
+          "h": 720
+        }
+      ]
+    },
+    "observer": {
+      "loadedMvid": "a829962f-c058-4e9e-acc1-322a8e7bec5a",
+      "world": {
+        "world": "ModTestWorld",
+        "player": "ModWitness",
+        "netMode": 1,
+        "slot": 1
+      },
+      "projectiles": [
+        {
+          "tick": 118,
+          "owner": 0,
+          "identity": 0,
+          "type": "BasicNoitaProjectile",
+          "spell": null,
+          "damage": 55,
+          "payload": null
+        },
+        {
+          "tick": 162,
+          "owner": 0,
+          "identity": 1,
+          "type": "BasicNoitaProjectile",
+          "spell": null,
+          "damage": 65,
+          "payload": null
+        }
+      ],
+      "frame": [
+        {
+          "w": 800,
+          "h": 720
+        }
+      ]
+    }
+  },
+  "singlePlayer": {
+    "status": "passed",
+    "packages": {
+      "helluvia01.tmod": "af2a707955a4c4956e36ce97c78c983713eef6909608ecddcc7dc139a8244084",
+      "SubworldLibrary.tmod": "1b926ac9706a62724c15ebcc14752c258e0b5f8524cc8685ace35ce1d5043fd9",
+      "WandPeerProbe.tmod": "351eec96bb69c807edd800f5e440f86f40893a83142c880ae2de83114d89efaf"
+    },
+    "triggerIds": {
+      "owner": [
+        [
+          0,
+          0,
+          55
+        ]
+      ]
+    },
+    "childIds": {
+      "owner": [
+        [
+          0,
+          1,
+          65
+        ]
+      ]
+    }
+  },
+  "rawReportDirectories": [
+    "wand-peers-e22a22f79bf5",
+    "wand-peers-5e0581be4d79"
+  ]
+}

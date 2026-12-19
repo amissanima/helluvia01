@@ -41,9 +41,24 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         private static uint _lastPostPulseFrame;
         private static uint _lastCameraPunchFrame;
 
+        // All local wand effects share one boss query per update, including multicast/Larpa.
+        private static uint _bossFrame = uint.MaxValue;
+        private static bool _hasBoss;
+        private static bool BossSceneActive()
+        {
+            if (_bossFrame != Main.GameUpdateCount)
+            {
+                _bossFrame = Main.GameUpdateCount;
+                _hasBoss = false;
+                foreach (NPC npc in Main.ActiveNPCs)
+                    if (npc.boss) { _hasBoss = true; break; }
+            }
+            return _hasBoss;
+        }
+
         private static bool TryConsumePostPulseCooldown(uint minGapTicks = 12)
         {
-            if (Main.GameUpdateCount - _lastPostPulseFrame < minGapTicks)
+            if (BossSceneActive() || Main.GameUpdateCount - _lastPostPulseFrame < minGapTicks)
                 return false;
             _lastPostPulseFrame = Main.GameUpdateCount;
             return true;
@@ -51,7 +66,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
 
         private static void PunchCamera(Vector2 worldPos, Vector2 dir, float strength, float vibration, int frames)
         {
-            if (Main.dedServ || Main.GameUpdateCount - _lastCameraPunchFrame < 6)
+            if (Main.dedServ || BossSceneActive() || Main.GameUpdateCount - _lastCameraPunchFrame < 6)
                 return;
 
             _lastCameraPunchFrame = Main.GameUpdateCount;
@@ -177,7 +192,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             EffectDrawing.SpawnHoleCollapseLasers(worldPos, wasAccelerating ? 16 : 9, 150f, wasAccelerating ? 360f : 240f, 18, 28);
             EffectDrawing.SpawnParallaxNeedleWave(worldPos, 32, 14f, 32f, new Color(185, 70, 255), Color.White, drag: 0.87f, minLife: 22, maxLife: 36, lengthScale: 1.22f);
 
-            if (Vector2.DistanceSquared(worldPos, Main.LocalPlayer.Center) <= 1600f * 1600f)
+            if (Vector2.DistanceSquared(worldPos, Main.LocalPlayer.Center) <= 1600f * 1600f && TryConsumePostPulseCooldown(14))
             {
                 ScreenPostProcessSystem.TriggerFisheye(worldPos, strength: wasAccelerating ? -0.46f : -0.28f, radius: 0.95f, decay: 0.11f);
                 ScreenPostProcessSystem.TriggerPixelSort(worldPos, strength: 0.88f, angle: -0.35f, threshold: 0.18f, streakLength: 0.18f, decay: 0.14f);
@@ -187,7 +202,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         }
         public static void OnBlackHoleTick(Vector2 worldPos, float speedRatio, bool isAccelerating)
         {
-            if (Main.dedServ || Main.LocalPlayer == null || !Main.LocalPlayer.active)
+            if (Main.dedServ || Main.LocalPlayer == null || !Main.LocalPlayer.active || BossSceneActive())
                 return;
 
             float distSq = Vector2.DistanceSquared(worldPos, Main.LocalPlayer.Center);
@@ -209,7 +224,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         }
         public static void OnOmegaSawbladeReturnTrigger(Vector2 worldPos, Vector2 toOwnerDir)
         {
-            if (Main.dedServ)
+            if (Main.dedServ || BossSceneActive())
                 return;
 
             float ang = toOwnerDir.SafeNormalize(Vector2.UnitX).ToRotation();
@@ -220,7 +235,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         }
         public static void OnOmegaSawbladeReturnTick(Vector2 worldPos, Vector2 ownerPos)
         {
-            if (Main.dedServ)
+            if (Main.dedServ || BossSceneActive())
                 return;
 
             float dist = Vector2.Distance(worldPos, ownerPos);
@@ -238,7 +253,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         }
         public static void OnOmegaSawbladeSelfHit(Vector2 ownerPos)
         {
-            if (Main.dedServ)
+            if (Main.dedServ || BossSceneActive())
                 return;
 
             ScreenPostProcessSystem.TriggerNuclearBw(ownerPos, strength: 1.0f, contrast: 5.2f, flashBoost: 0.28f, decay: 0.15f);
@@ -279,9 +294,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
 
         private static void OnDrawProjectiles(On_Main.orig_DrawProjectiles orig, Main self)
         {
+            EffectDrawing.BeginWandDrawPass();
             orig(self);
 
-            if (Main.dedServ || Main.gameMenu)
+            if (Main.dedServ || Main.gameMenu || (_effects.Count == 0 && Main.LocalPlayer?.HeldItem?.ModItem is not NoitaWandBase))
                 return;
 
             bool step = _lastUpdateFrame != Main.GameUpdateCount && !Main.gamePaused;
@@ -299,6 +315,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
                 Main.GameViewMatrix.TransformationMatrix
             );
 
+            Rectangle viewport = _effects.Count == 0 ? Rectangle.Empty : EffectDrawing.GetFullViewportRect(Main.GameViewMatrix.TransformationMatrix, 48);
+            viewport.Offset(Main.screenPosition.ToPoint());
             for (int i = _effects.Count - 1; i >= 0; i--)
             {
                 TransientEffect fx = _effects[i];
@@ -310,7 +328,12 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
                     continue;
                 }
 
-                DrawTransient(sb, fx, t);
+                Vector2 end = fx.Kind == TransientKind.BlinkRift ? fx.PosB : fx.PosA;
+                float pad = Math.Max(128f, fx.Radius * 2f);
+                Rectangle footprint = new((int)(Math.Min(fx.PosA.X, end.X) - pad), (int)(Math.Min(fx.PosA.Y, end.Y) - pad),
+                    (int)(Math.Abs(end.X - fx.PosA.X) + 2f * pad), (int)(Math.Abs(end.Y - fx.PosA.Y) + 2f * pad));
+                if (viewport.Intersects(footprint))
+                    DrawTransient(sb, fx, t);
 
                 if (step)
                 {
@@ -426,7 +449,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             // Полоска перезарядки (Recharge / Cast Delay), если КД ощутимый
             if (engine.CooldownTicks > 2)
             {
-                float maxCd = Math.Max(10f, Math.Max(engine.Stats.BaseCastDelayTicks, engine.Stats.BaseRechargeTicks));
+                float maxCd = Math.Max(1f, engine.LastAppliedCooldownTicks);
                 float cdRatio = Math.Clamp(engine.CooldownTicks / maxCd, 0f, 1f);
                 Rectangle cdRect = new((int)(barCenter.X - width * 0.5f), (int)barCenter.Y + height + 2, (int)(width * cdRatio), 2);
                 sb.Draw(pixel, cdRect, new Color(255, 205, 95, 220));

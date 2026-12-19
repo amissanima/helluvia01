@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><BuildMod>false</BuildMod><OutputTmlReferences>true</OutputTmlReferences><NoWarn>$(NoWarn);0436</NoWarn></PropertyGroup>
+  <Import Project="../../../tModLoader.targets" />
+  <ItemGroup>
+    <Reference Include="../../bin/Debug/net8.0/helluvia01.dll" />
+    <Reference Include="../../lib/SubworldLibrary.dll" />
+    <Reference Remove="$(tMLLibraryPath)/steamworks.net.anycpu/**/lib/net8.0/Steamworks.NET.dll" />
+    <Reference Include="$(tMLLibraryPath)/steamworks.net.anycpu/*/runtimes/win/lib/net8.0/Steamworks.NET.dll" Private="true" />
+    <Compile Include="../../Content/Mechanics/TinkerWands/Projectiles/*.cs;../../Content/Mechanics/TinkerWands/Players/*.cs" />
+  </ItemGroup>
+</Project>

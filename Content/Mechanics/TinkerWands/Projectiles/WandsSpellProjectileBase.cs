@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
@@ -9,7 +10,6 @@ using helluvia01.Content.Mechanics.TinkerWands.Data;
 using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using helluvia01.Content.Mechanics.TinkerWands.Players;
 using helluvia01.Content.Mechanics.TinkerWands.Systems;
-using Terraria.Audio;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 {
@@ -37,17 +37,75 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         protected ReadOnlySpan<Vector2> TrailPoints => new(_trailHistory, 0, _trailCount);
         protected int AiTicks => _aiTicks;
 
-        public void Initialize(CompiledShot shot, int larpaParentWhoAmI = -1, float larpaStartAngle = 0f )
+        private int _orbitIdentity = -1;
+        private NoitaSpellProjectileBase _boundParent;
+        protected bool IsOwner => Projectile.owner >= 0 && Projectile.owner < Main.maxPlayers && Projectile.owner == Main.myPlayer && Main.netMode != NetmodeID.Server;
+        protected Vector2 InitialAim => _initialForwardDir;
+        private bool IsReady => Shot != null && (uint)Projectile.owner < Main.maxPlayers;
+        public override bool PreAI()
+        {
+            if (!IsReady) return false;
+            if (!Shot.IsLarpaCopy) return true;
+            ApplyCommonModifierAI(); // Copies never channel, teleport, heal or launch another family.
+            return false;
+        }
+        public override bool? CanDamage() => IsReady ? null : false;
+        private bool _exploded;
+        private CastFamily _family;
+        protected Item SourceWand => _family?.Wand;
+        protected ITinkerWandHost SourceHost => _family?.Host;
+
+        // Owner-local, shared by every burst, trigger and copy descended from a single cast.
+        private sealed class CastFamily(Item wand)
+        {
+            public readonly Item Wand = wand;
+            public readonly ITinkerWandHost Host = wand?.ModItem as ITinkerWandHost;
+            private int remaining = 128;
+            public bool Reserve(int owner, int cap)
+            {
+                if (remaining <= 0 || TinkerWandPlayer.CountActiveNoitaProjectiles(owner) >= cap) return false;
+                remaining--;
+                return true;
+            }
+        }
+
+        public void Initialize(CompiledShot shot, int larpaParentWhoAmI = -1, float larpaStartAngle = 0f)
+        {
+            int nodes = WandShotWire.Nodes;
+            var safe = WandShotWire.Snapshot(shot, damage => damage, ref nodes);
+            if (safe != null)
+            {
+                if (IsOwner) _family = new CastFamily(Main.player[Projectile.owner]?.HeldItem);
+                InitializeSnapshot(safe, larpaParentWhoAmI, larpaStartAngle);
+            }
+        }
+
+        private void InitializeSnapshot(CompiledShot shot, int parentIndex = -1, float angle = 0f)
+        {
+            _larpaParentWhoAmI = parentIndex;
+            _orbitIdentity = (uint)parentIndex < Main.maxProjectiles ? Main.projectile[parentIndex].identity : -1;
+            _larpaAngle = angle;
+            var parent = (uint)parentIndex < Main.maxProjectiles ? Main.projectile[parentIndex]?.ModProjectile as NoitaSpellProjectileBase : null;
+            _initialForwardDir = Projectile.velocity.SafeNormalize(parent?.InitialAim ?? Vector2.UnitX);
+            Configure(shot);
+            if (!shot.IsLarpaCopy) OnShotInitialized(shot);
+            Projectile.netUpdate = true;
+            if (IsOwner && Main.netMode == NetmodeID.MultiplayerClient)
+                NetMessage.SendData(MessageID.SyncProjectile, number: Projectile.whoAmI);
+
+            // Спавним 4 орбитальных копии Orbit Larpa (только для родительского снаряда)
+            if (shot.HasOrbitLarpa && !shot.IsLarpaCopy && IsOwner &&
+                TinkerWandPlayer.CountActiveNoitaProjectiles(Projectile.owner) < LarpaProjectileSoftCap)
+            {
+                SpawnOrbitLarpaSatellites(shot);
+            }
+        }
+
+        private void Configure(CompiledShot shot)
         {
             Shot = shot;
-            _larpaParentWhoAmI = larpaParentWhoAmI;
-            _larpaAngle = larpaStartAngle;
+            Projectile.damage = Projectile.originalDamage = shot.Damage;
             Projectile.timeLeft = shot.LifetimeTicks;
-            _aiTicks = 0;
-            _trailCount = 0;
-            if (Projectile.velocity.LengthSquared() > 0.01f)
-                _initialForwardDir = Vector2.Normalize(Projectile.velocity);
-
             if (shot.IsPhasing || shot.IsMatterEater)
                 Projectile.tileCollide = false;
 
@@ -58,20 +116,62 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 Projectile.localNPCHitCooldown = 6;
             }
 
-            if (shot.IsLarpaCopy)
+            if (_orbitIdentity >= 0)
             {
                 Projectile.tileCollide = false;
             }
 
-            OnShotInitialized(shot);
-
-            // Спавним 4 орбитальных копии Orbit Larpa (только для родительского снаряда)
-            if (shot.HasOrbitLarpa && !shot.IsLarpaCopy && Projectile.owner == Main.myPlayer &&
-                TinkerWandPlayer.CountActiveNoitaProjectiles(Projectile.owner) < LarpaProjectileSoftCap)
-            {
-                SpawnOrbitLarpaSatellites(shot);
-            }
+            OnShotConfigured(shot);
         }
+
+        protected virtual void OnShotConfigured(CompiledShot shot) { }
+
+        public override void SendExtraAI(BinaryWriter writer)
+        {
+            if (Shot == null) { writer.Write((ushort)0); return; }
+            using var stream = new MemoryStream();
+            using var frame = new BinaryWriter(stream);
+            frame.Write((byte)1); frame.Write((ushort)Math.Clamp(Projectile.timeLeft, 1, 3600));
+            frame.Write(_initialForwardDir.ToRotation()); frame.Write(_orbitIdentity); frame.Write(_larpaAngle); frame.Write(_aiTicks);
+            int remaining = WandShotWire.Nodes;
+            WandShotWire.Write(frame, Shot, ref remaining);
+            writer.Write((ushort)stream.Length);
+            writer.Write(stream.GetBuffer(), 0, (int)stream.Length);
+        }
+
+        public override void ReceiveExtraAI(BinaryReader reader)
+        {
+            try
+            {
+                int length = reader.ReadUInt16();
+                if (length > WandShotWire.FrameBytes) { for (int i = 0; i < length; i++) reader.ReadByte(); return; }
+                var bytes = reader.ReadBytes(length);
+                if (bytes.Length != length || length == 0 || (uint)Projectile.owner >= Main.maxPlayers) return;
+                if (Shot != null)
+                {
+                    // Preserve the source damage snapshot on subsequent steering packets.
+                    Projectile.damage = Projectile.originalDamage = Projectile.friendly ? Shot.Damage : 0;
+                    return;
+                }
+                using var stream = new MemoryStream(bytes); using var frame = new BinaryReader(stream);
+                if (frame.ReadByte() != 1) return;
+                int life = frame.ReadUInt16(); float aim = frame.ReadSingle(); int parent = frame.ReadInt32();
+                float angle = frame.ReadSingle(); int age = frame.ReadInt32();
+                if (life is < 1 or > 3600 || !float.IsFinite(aim) || !float.IsFinite(angle) || parent < -1 || age is < 0 or > 100000) return;
+                int remaining = WandShotWire.Nodes;
+                var shot = WandShotWire.Read(frame, ref remaining);
+                int expectedType = SpellRegistry.Get(shot.SpellId).GetProjectileType();
+                bool legacyBasic = this is NoitaSpellProjectile && expectedType == ModContent.ProjectileType<BasicNoitaProjectile>();
+                if (stream.Position != length || (!legacyBasic && expectedType != Projectile.type) || parent >= 0 && !shot.IsLarpaCopy) return;
+                _initialForwardDir = aim.ToRotationVector2(); _orbitIdentity = parent; _larpaAngle = angle; _aiTicks = age;
+                Configure(shot); // Only local projectile fields. Never spawn, heal, teleport, charge or mine on receipt.
+                Projectile.timeLeft = life;
+            }
+            catch (EndOfStreamException) { }
+            catch (InvalidDataException) { }
+        }
+
+        internal static int CopyDamage(int damage, float fraction) => damage <= 0 ? 0 : Math.Max(1, (int)(damage * fraction));
 
         private void SpawnOrbitLarpaSatellites(CompiledShot parentShot)
         {
@@ -82,7 +182,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             int projType = def.GetProjectileType();
             var copyShot = parentShot with
             {
-                Damage = Math.Max(1, (int)(parentShot.Damage * 0.55f)),
+                Damage = CopyDamage(parentShot.Damage, 0.55f),
+                HasChaosLarpa = false,
                 HasOrbitLarpa = false,
                 IsLarpaCopy = true,
                 BurstCount = 1,
@@ -92,6 +193,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             int satCount = parentShot.VisualOverloadTier >= 2 ? 6 : 4;
             for (int i = 0; i < satCount; i++)
             {
+                if (_family == null || !_family.Reserve(Projectile.owner, LarpaProjectileSoftCap)) break;
                 float angle = MathHelper.TwoPi * i / satCount;
                 Vector2 offset = angle.ToRotationVector2() * LarpaOrbitRadius;
                 int idx = Projectile.NewProjectile(
@@ -106,7 +208,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
                 if (idx >= 0 && idx < Main.maxProjectiles && Main.projectile[idx].ModProjectile is NoitaSpellProjectileBase sat)
                 {
-                    sat.Initialize(copyShot, Projectile.whoAmI, angle);
+                    sat._family = _family;
+                    sat.InitializeSnapshot(copyShot, Projectile.whoAmI, angle);
                 }
             }
         }
@@ -117,7 +220,12 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         /// Вызывается в начале AI() каждого снаряда-наследника: обрабатывает Orbit Larpa, Accelerating и Homing.
         /// Возвращает true, если движение полностью перехвачено (например, сателлит Larpa).
         /// </summary>
-        protected bool ApplyCommonModifierAI(float maxAccelSpeed = 34f, float accelFactor = 1.07f)
+        protected bool ApplyCommonModifierAI(float maxAccelSpeed = 34f, float accelFactor = 1.07f) =>
+            ApplyModifiers(true, maxAccelSpeed, accelFactor);
+
+        protected bool ApplyAnchoredModifiers() => ApplyModifiers(false, 0f, 1f);
+
+        private bool ApplyModifiers(bool move, float maxAccelSpeed, float accelFactor)
         {
             if (_pierceTriggerCooldown > 0)
                 _pierceTriggerCooldown--;
@@ -126,23 +234,33 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 return false;
 
             // Сателлиты Orbit Larpa крутятся вокруг родительского снаряда
-            if (Shot.IsLarpaCopy)
+            if (_orbitIdentity >= 0)
             {
-                if (_larpaParentWhoAmI < 0 || _larpaParentWhoAmI >= Main.maxProjectiles || !Main.projectile[_larpaParentWhoAmI].active)
+                bool Matches(Projectile p) => p != null && p.active && p.owner == Projectile.owner && p.identity == _orbitIdentity &&
+                    p.type == Projectile.type && p.whoAmI != Projectile.whoAmI && p.ModProjectile is NoitaSpellProjectileBase mod &&
+                    mod.Shot?.IsLarpaCopy == false && (_boundParent == null || ReferenceEquals(mod, _boundParent));
+                Projectile parent = (uint)_larpaParentWhoAmI < Main.maxProjectiles ? Main.projectile[_larpaParentWhoAmI] : null;
+                if (!Matches(parent))
                 {
-                    Projectile.Kill();
+                    parent = null;
+                    if (_boundParent == null)
+                        foreach (var candidate in Main.ActiveProjectiles)
+                            if (Matches(candidate)) { parent = candidate; _larpaParentWhoAmI = candidate.whoAmI; break; }
+                }
+                if (parent == null)
+                {
+                    if (IsOwner) Projectile.Kill(); // Remote spawn packets may arrive out of order.
                     return true;
                 }
-
-                Projectile parent = Main.projectile[_larpaParentWhoAmI];
+                _boundParent ??= (NoitaSpellProjectileBase)parent.ModProjectile;
                 _larpaAngle += 0.22f;
                 Projectile.Center = parent.Center + _larpaAngle.ToRotationVector2() * LarpaOrbitRadius;
-                Projectile.velocity = parent.velocity;
-                return true;
+                Projectile.velocity = Vector2.Zero;
+                move = false;
             }
 
             // Accelerating Shot
-            if (Shot.IsAccelerating)
+            if (move && Shot.IsAccelerating)
             {
                 float speed = Projectile.velocity.Length();
                 if (speed > 0.05f)
@@ -153,13 +271,13 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             }
 
             // Homing (мягкое, но агрессивное доведение на ближайшего врага в радиусе 520 px)
-            if (Shot.IsHoming && Projectile.friendly)
+            if (move && Shot.IsHoming && Projectile.friendly)
             {
                 NPC target = FindClosestEnemy(520f);
                 if (target != null)
                 {
                     float currentSpeed = Math.Max(8f, Projectile.velocity.Length());
-                    Vector2 desired = Vector2.Normalize(target.Center - Projectile.Center) * currentSpeed;
+                    Vector2 desired = (target.Center - Projectile.Center).SafeNormalize(_initialForwardDir) * currentSpeed;
                     Projectile.velocity = Vector2.Lerp(Projectile.velocity, desired, 0.14f);
                 }
             }
@@ -172,24 +290,24 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 _trailCount++;
 
             // Ping-Pong Path: резкие колебания туда-обратно
-            if (Shot.IsPingPong)
+            if (move && Shot.IsPingPong)
             {
                 float wave = MathF.Cos(_aiTicks * 0.35f);
                 Projectile.velocity = _initialForwardDir * (Math.Max(6f, Shot.Speed) * wave * 1.4f);
             }
 
             // Spiral Arc: закручивает траекторию в спираль
-            if (Shot.IsSpiralArc)
+            if (move && Shot.IsSpiralArc)
             {
                 Projectile.velocity = Projectile.velocity.RotatedBy(0.14f);
             }
 
             // Phasing Arc: каждые 14 тиков телепортируется рывком вперед сквозь стены
-            if (Shot.IsPhasing && _aiTicks % 14 == 0 && Projectile.velocity.LengthSquared() > 0.1f)
+            if (move && Shot.IsPhasing && _aiTicks % 14 == 0 && Projectile.velocity.LengthSquared() > 0.1f)
             {
                 Vector2 jumpDir = Vector2.Normalize(Projectile.velocity);
                 Projectile.Center += jumpDir * 96f;
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; !Main.dedServ && i < 6; i++)
                 {
                     Dust d = Dust.NewDustPerfect(Projectile.Center, DustID.DungeonSpirit, Main.rand.NextVector2Circular(2f, 2f), 0, new Color(120, 190, 255), 1.2f);
                     d.noGravity = true;
@@ -197,7 +315,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             }
 
             // Boomerang: заворачивает обратно к игроку
-            if (Shot.IsBoomerang)
+            if (move && Shot.IsBoomerang)
             {
                 Player owner = Main.player[Projectile.owner];
                 if (owner.active && !owner.dead)
@@ -209,7 +327,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             }
 
             // Chaos Larpa: разбрасывает мини-копии в случайные стороны
-            if (Shot.HasChaosLarpa && !Shot.IsLarpaCopy && _aiTicks % 8 == 0 && Projectile.owner == Main.myPlayer &&
+            if (Shot.HasChaosLarpa && !Shot.IsLarpaCopy && _aiTicks % 8 == 0 && IsOwner &&
                 TinkerWandPlayer.CountActiveNoitaProjectiles(Projectile.owner) < LarpaProjectileSoftCap)
             {
                 SpawnChaosLarpaBurst();
@@ -224,7 +342,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             }
 
             // Bloodlust: каноничный friendly-fire после короткой задержки (чтобы не бить при вылете из ствола)
-            if (Shot.FriendlyFire && _aiTicks > 14 && Projectile.friendly)
+            if (IsOwner && Shot.FriendlyFire && _aiTicks > 14 && Projectile.friendly)
             {
                 Player owner = Main.player[Projectile.owner];
                 if (owner.active && !owner.dead && Projectile.Hitbox.Intersects(owner.Hitbox))
@@ -236,6 +354,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                         Math.Sign(Projectile.velocity.X)
                     );
                     Projectile.Kill();
+                    return true;
                 }
             }
 
@@ -245,7 +364,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 float fieldRadius = 110f + Math.Min(Shot.DamageFieldStacks, 8) * 14f;
                 float fieldRadiusSq = fieldRadius * fieldRadius;
 
-                if (Projectile.owner == Main.myPlayer)
+                if (IsOwner)
                 {
                     int auraDmg = Math.Max(35, (int)(Projectile.damage * (0.28f + Shot.DamageFieldStacks * 0.14f)));
                     foreach (NPC npc in Main.ActiveNPCs)
@@ -262,7 +381,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
             }
 
-            return false;
+            return _orbitIdentity >= 0;
         }
 
         private NPC FindClosestEnemy(float maxRange)
@@ -322,7 +441,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
             var copyShot = Shot with
             {
-                Damage = Math.Max(1, (int)(Shot.Damage * 0.45f)),
+                Damage = CopyDamage(Shot.Damage, 0.45f),
                 LifetimeTicks = Math.Min(Shot.LifetimeTicks, 32),
                 HasChaosLarpa = false,
                 HasOrbitLarpa = false,
@@ -331,6 +450,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 TriggerPayload = new List<CompiledShot>()
             };
 
+            if (_family == null || !_family.Reserve(Projectile.owner, LarpaProjectileSoftCap)) return;
             Vector2 randDir = Main.rand.NextVector2Unit();
             int idx = Projectile.NewProjectile(
                 Projectile.GetSource_FromThis(),
@@ -343,25 +463,34 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             );
 
             if (idx >= 0 && idx < Main.maxProjectiles && Main.projectile[idx].ModProjectile is NoitaSpellProjectileBase copy)
-                copy.Initialize(copyShot);
+            {
+                copy._family = _family;
+                copy.InitializeSnapshot(copyShot);
+            }
         }
 
         protected void TriggerExplosion()
         {
-            if (Shot == null || !Shot.IsExplosive)
+            if (_exploded || Shot == null || !Shot.IsExplosive)
                 return;
 
-            SoundEngine.PlaySound(SoundID.Item14 with { Volume = 0.55f, Pitch = 0.15f }, Projectile.Center);
-            Color blastCol = Shot.FriendlyFire ? new Color(245, 24, 52) : new Color(255, 125, 35);
-            TinkerWandVisualSystem.SpawnExplosionBurst(Projectile.Center, 95f, blastCol, overloaded: Shot.VisualOverloadTier >= 1);
+            _exploded = true;
+            Detonate();
+        }
 
-            for (int i = 0; i < 16; i++)
+        protected virtual void Detonate()
+        {
+            TinkerWandAudio.PlayExplosion(Projectile.Center, Shot.VisualOverloadTier >= 1);
+            Color blastCol = Shot.FriendlyFire ? new Color(245, 24, 52) : new Color(255, 125, 35);
+            TinkerWandVisualSystem.SpawnExplosionBurst(Projectile.Center, 95f, blastCol, overloaded: IsOwner && Shot.VisualOverloadTier >= 1);
+
+            for (int i = 0; !Main.dedServ && i < 16; i++)
             {
                 Dust d = Dust.NewDustPerfect(Projectile.Center, DustID.Torch, Main.rand.NextVector2Circular(7f, 7f), 0, new Color(255, 130, 50), 1.8f);
                 d.noGravity = true;
             }
 
-            if (Projectile.owner != Main.myPlayer)
+            if (!IsOwner)
                 return;
 
             const float radiusSq = 95f * 95f;
@@ -381,26 +510,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             int cx = (int)(Projectile.Center.X / 16f);
             int cy = (int)(Projectile.Center.Y / 16f);
 
+            var edit = new WandTerrain.Batch();
             for (int x = cx - 1; x <= cx + 1; x++)
-            {
-                for (int y = cy - 1; y <= cy + 1; y++)
-                {
-                    if (x < 4 || x >= Main.maxTilesX - 4 || y < 4 || y >= Main.maxTilesY - 4)
-                        continue;
-
-                    Tile tile = Main.tile[x, y];
-                    if (!tile.HasTile)
-                        continue;
-
-                    if (Main.tileContainer[tile.TileType] ||
-                        TileID.Sets.BasicChest[tile.TileType] ||
-                        tile.TileType == TileID.LihzahrdAltar ||
-                        !WorldGen.CanKillTile(x, y))
-                        continue;
-
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-                }
-            }
+                for (int y = cy - 1; y <= cy + 1; y++) edit.Carve(x, y);
+            edit.Sync();
         }
 
         public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
@@ -424,7 +537,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
         protected void FireTriggerPayload(Vector2 origin, Vector2 directionRef, bool fromPiercingHit = false)
         {
-            if (Shot == null || Shot.TriggerPayload.Count == 0)
+            if (!IsOwner || _family == null || Shot == null || Shot.TriggerPayload.Count == 0)
                 return;
 
             // Пробивной триггер (Piercing + Trigger) может срабатывать многократно с защитным КД!
@@ -441,25 +554,20 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 _triggerFired = true;
             }
 
-            if (Projectile.owner != Main.myPlayer)
-                return;
+            EmitPayload(origin, directionRef.SafeNormalize(InitialAim));
+        }
 
-            // Предохранитель от переполнения лимита снарядов Terraria
-            if (TinkerWandPlayer.CountActiveNoitaProjectiles(Projectile.owner) >= NoitaProjectileSoftCap)
-                return;
-
-            Vector2 baseDir = directionRef.LengthSquared() > 0.01f
-                ? Vector2.Normalize(directionRef)
-                : Vector2.UnitX;
-
+        protected virtual void EmitPayload(Vector2 origin, Vector2 baseDir)
+        {
+            if (TinkerWandPlayer.CountActiveNoitaProjectiles(Projectile.owner) >= NoitaProjectileSoftCap) return;
             TinkerWandVisualSystem.SpawnTriggerBurst(origin, baseDir.ToRotation(), new Color(255, 110, 235));
             TinkerWandAudio.PlayTriggerSnap(origin);
-            SpawnCompiledShots(
+            SpawnSnapshot(
                 Projectile.GetSource_FromThis(),
                 Main.player[Projectile.owner],
                 origin,
                 baseDir,
-                Shot.TriggerPayload
+                Shot.TriggerPayload, _family
             );
         }
 
@@ -470,45 +578,55 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Vector2 baseDirection,
             IReadOnlyList<CompiledShot> shots)
         {
-            // Гарантируем, что SmallTeleportBolt срабатывает первым в блоке — тогда CircleOfVigour спавнится уже в точке приземления!
-            var ordered = new List<CompiledShot>(shots);
-            ordered.Sort((a, b) =>
+            if (owner == null || owner.whoAmI != Main.myPlayer || Main.netMode == NetmodeID.Server || shots == null) return;
+            var family = new CastFamily(source is EntitySource_ItemUse itemUse ? itemUse.Item : owner.HeldItem);
+            var magic = owner.GetTotalDamage(DamageClass.Magic);
+            float crossMod = TinkerWandCrossMod.GetSpellDamageMultiplier();
+            Func<int, float> scale = d => magic.ApplyTo(d) * crossMod;
+            int remaining = WandShotWire.Nodes;
+            var snapshot = new List<CompiledShot>();
+            for (int i = 0; i < Math.Min(shots.Count, WandShotWire.Nodes) && remaining > 0; i++)
             {
-                int pa = a.SpellId == SpellId.SmallTeleportBolt ? 0 : 1;
-                int pb = b.SpellId == SpellId.SmallTeleportBolt ? 0 : 1;
-                return pa.CompareTo(pb);
-            });
+                var shot = WandShotWire.Snapshot(shots[i], scale, ref remaining);
+                if (shot != null) snapshot.Add(shot);
+            }
+            SpawnSnapshot(source, owner, origin, baseDirection, snapshot, family);
+        }
 
-            foreach (CompiledShot shot in ordered)
-            {
-                if (TinkerWandPlayer.CountActiveNoitaProjectiles(owner.whoAmI) >= NoitaProjectileSoftCap + 40)
-                    break;
-                SpellDefinition def = SpellRegistry.Get(shot.SpellId);
-                if (def?.GetProjectileType == null)
-                    continue;
-
-                int projType = def.GetProjectileType();
-                Vector2 spawnPos = (shot.SpawnAtCursor && owner.whoAmI == Main.myPlayer)
-                    ? Main.MouseWorld
-                    : (shot.SpellId == SpellId.CircleOfVigour ? owner.Center : origin);
-
-                int burst = Math.Max(1, shot.BurstCount);
-                for (int b = 0; b < burst; b++)
+        private static void SpawnSnapshot(IEntitySource source, Player owner, Vector2 origin, Vector2 baseDirection,
+            IReadOnlyList<CompiledShot> shots, CastFamily family)
+        {
+            baseDirection = baseDirection.SafeNormalize(Vector2.UnitX);
+            // Stable partition: teleport first, preserve deck order for the remaining shots.
+            for (int pass = 0; pass < 2; pass++)
+                foreach (CompiledShot shot in shots)
                 {
-                    float spreadDeg = shot.SpreadDegrees + (burst > 1 ? 6f : 0f);
-                    float spreadRad = MathHelper.ToRadians(Main.rand.NextFloat(-spreadDeg, spreadDeg));
-                    Vector2 velocity = baseDirection.RotatedBy(spreadRad) * shot.Speed;
+                    if ((shot.SpellId == SpellId.SmallTeleportBolt) != (pass == 0)) continue;
+                    SpellDefinition def = SpellRegistry.Get(shot.SpellId);
+                    if (def?.GetProjectileType == null)
+                        continue;
 
-                    int scaledDamage = shot.Damage > 0
-                        ? Math.Max(1, (int)(shot.Damage * TinkerWandCrossMod.GetSpellDamageMultiplier()))
-                        : 0;
-                    int idx = Projectile.NewProjectile(source, spawnPos, velocity, projType, scaledDamage, 2f, owner.whoAmI);
-                    if (idx >= 0 && idx < Main.maxProjectiles && Main.projectile[idx].ModProjectile is NoitaSpellProjectileBase noitaProj)
+                    int projType = def.GetProjectileType();
+                    Vector2 spawnPos = (shot.SpawnAtCursor && owner.whoAmI == Main.myPlayer)
+                        ? Main.MouseWorld
+                        : (shot.SpellId == SpellId.CircleOfVigour ? owner.Center : origin);
+
+                    int burst = Math.Max(1, shot.BurstCount);
+                    for (int b = 0; b < burst; b++)
                     {
-                        noitaProj.Initialize(shot);
+                        if (!family.Reserve(owner.whoAmI, NoitaProjectileSoftCap)) return;
+                        float spreadDeg = shot.SpreadDegrees + (burst > 1 ? 6f : 0f);
+                        float spreadRad = MathHelper.ToRadians(Main.rand.NextFloat(-spreadDeg, spreadDeg));
+                        Vector2 velocity = baseDirection.RotatedBy(spreadRad) * shot.Speed;
+
+                        int idx = Projectile.NewProjectile(source, spawnPos, velocity, projType, shot.Damage, 2f, owner.whoAmI);
+                        if (idx >= 0 && idx < Main.maxProjectiles && Main.projectile[idx].ModProjectile is NoitaSpellProjectileBase noitaProj)
+                        {
+                            noitaProj._family = family;
+                            noitaProj.InitializeSnapshot(shot);
+                        }
                     }
                 }
-            }
         }
     }
 }

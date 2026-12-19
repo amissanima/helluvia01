@@ -157,6 +157,31 @@ Items: {
 		DisplayName: Cunning Contraption
 		Tooltip: ""
 	}
+
+	CrackedMinesWandChassis: {
+		DisplayName: Cracked Mines Wand Chassis
+		Tooltip: ""
+	}
+
+	SauvanYdinWandChassis: {
+		DisplayName: Sauvan Ydin Wand Chassis
+		Tooltip: ""
+	}
+
+	WandOfDestructionChassis: {
+		DisplayName: Wand Of Destruction Chassis
+		Tooltip: ""
+	}
+
+	WandOfMultitudesChassis: {
+		DisplayName: Wand Of Multitudes Chassis
+		Tooltip: ""
+	}
+
+	WandOfSwiftnessChassis: {
+		DisplayName: Wand Of Swiftness Chassis
+		Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms

@@ -13,6 +13,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
     {
         private const float FieldRadius = 78f;
         private int _maxLife = 120;
+        private bool _healedLocalPlayer;
 
         public override void SetDefaults()
         {
@@ -25,45 +26,32 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.timeLeft = 120;
         }
 
+        protected override void OnShotConfigured(CompiledShot shot)
+        {
+            if (!shot.IsLarpaCopy) Projectile.velocity = Vector2.Zero;
+            if (shot.IsNolla) Projectile.timeLeft = 25;
+            _maxLife = Math.Max(1, Projectile.timeLeft);
+        }
+
         protected override void OnShotInitialized(CompiledShot shot)
         {
-            Projectile.velocity = Vector2.Zero;
-            Player owner = Main.player[Projectile.owner];
+            if (!IsOwner) return;
+            var owner = Main.player[Projectile.owner];
             Projectile.Center = owner.Center;
-
-            // Даже с Nolla даем короткую 25-тиковую визуальную вспышку кольца, но лечим мгновенно
-            if (shot.IsNolla)
-                Projectile.timeLeft = 25;
-
-            _maxLife = Math.Max(1, Projectile.timeLeft);
-
-            TryInstantHeal(owner);
+            TryHeal(owner, instant:true);
         }
 
         public override void AI()
         {
-            Player owner = Main.player[Projectile.owner];
-            if (Shot != null && Shot.IsNolla)
+            if (Shot == null || ApplyAnchoredModifiers()) return;
+            if (Shot.IsNolla) Projectile.Center = Main.player[Projectile.owner].Center;
+            else if (Projectile.timeLeft % 20 == 0 && !Main.dedServ && Main.netMode != NetmodeID.Server)
             {
-                // Приклеиваем вспышку Nolla-хила к игроку, даже если CoV сработал раньше Tele
-                Projectile.Center = owner.Center;
+                // As with self-damage, each target owns its health, not each observing machine.
+                Player local = Main.LocalPlayer;
+                if (local.active && local.Distance(Projectile.Center) <= FieldRadius) TryHeal(local, instant:false);
             }
-            else if (Projectile.timeLeft % 20 == 0)
-            {
-                foreach (Player p in Main.ActivePlayers)
-                {
-                    if (!p.dead && p.Distance(Projectile.Center) <= FieldRadius)
-                    {
-                        var tp = p.GetModPlayer<TinkerWandPlayer>();
-                        if (tp.CircleOfVigourHealCooldown <= 0)
-                        {
-                            p.Heal(Math.Max(8, (int)(p.statLifeMax2 * 0.02f)));
-                            tp.CircleOfVigourHealCooldown = 35;
-                        }
-                    }
-                }
-            }
-
+            if (Main.dedServ) return;
             // Контур кольца (позже заменим на рунный шейдер в EffectDrawing)
             for (int i = 0; i < 4; i++)
             {
@@ -73,19 +61,15 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             }
         }
 
-        private static void TryInstantHeal(Player player)
+        private void TryHeal(Player player, bool instant)
         {
-            if (player.dead || player.whoAmI != Main.myPlayer)
-                return;
-
+            if (_healedLocalPlayer || player.dead || player.whoAmI != Main.myPlayer) return;
             var tp = player.GetModPlayer<TinkerWandPlayer>();
-            if (tp.CircleOfVigourHealCooldown > 0)
-                return;
-
-            int heal = Math.Max(18, (int)(player.statLifeMax2 * 0.06f));
-            player.Heal(heal);
-            TinkerWandAudio.PlayCircleOfVigour(player.Center);
-            tp.CircleOfVigourHealCooldown = 120; // 2 секунды до следующего бурст-хила
+            if (tp.CircleOfVigourHealCooldown > 0) return;
+            _healedLocalPlayer = true;
+            player.Heal(instant ? Math.Max(18, (int)(player.statLifeMax2 * .06f)) : Math.Max(8, (int)(player.statLifeMax2 * .02f)));
+            if (instant) TinkerWandAudio.PlayCircleOfVigour(player.Center);
+            tp.CircleOfVigourHealCooldown = instant ? 120 : 35;
         }
 
         public override bool PreDraw(ref Color lightColor)

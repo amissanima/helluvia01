@@ -22,9 +22,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
         private ref float State => ref Projectile.ai[0];
         private ref float Timer => ref Projectile.ai[1];
+        private bool _returnShown;
         private Vector2 _lastMoveDir = Vector2.UnitX;
 
-        public bool IsChanneling => State == StateChannel;
+        internal bool ChannelsFrom(Item wand) => SourceHost != null && ReferenceEquals(SourceWand, wand) && ReferenceEquals(SourceHost, wand.ModItem);
+        public bool IsChanneling => Shot != null && !Shot.IsLarpaCopy && State == StateChannel;
 
         public override void SetDefaults()
         {
@@ -45,6 +47,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         {
             State = StateChannel;
             Timer = 0;
+            _lastMoveDir = InitialAim;
             Projectile.velocity = Vector2.Zero;
             TinkerWandAudio.PlayOmegaSawCast(Projectile.Center);
         }
@@ -52,12 +55,13 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         public override void AI()
         {
             Player owner = Main.player[Projectile.owner];
-            if (!owner.active || owner.dead)
+            if (!owner.active || owner.dead || IsOwner && !ChannelsFrom(owner.HeldItem))
             {
                 Projectile.Kill();
                 return;
             }
 
+            if (ApplyAnchoredModifiers()) return;
             Projectile.rotation += State == StateReturn ? 0.9f : 0.5f;
 
             if (State == StateChannel)
@@ -65,41 +69,25 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 Projectile.timeLeft = 180;
                 Timer++;
 
-                bool holdingLmb = Projectile.owner != Main.myPlayer || Main.mouseLeft;
-                bool hasWandMana = owner.HeldItem?.ModItem is ITinkerWandHost wandHost && wandHost.TryConsumeChannelMana(0.45f);
-
-                if (holdingLmb && hasWandMana)
+                if (IsOwner)
                 {
-                    if (Projectile.owner == Main.myPlayer)
+                    if (Main.mouseLeft && SourceHost.TryConsumeChannelMana(0.45f))
                     {
                         Vector2 toMouse = Main.MouseWorld - Projectile.Center;
                         float dist = toMouse.Length();
-                        if (dist > 8f)
-                            _lastMoveDir = toMouse / dist;
-
-                        // Четкое следование за курсором без перелета и орбиты
-                        Projectile.velocity = dist < 4f
-                            ? Vector2.Zero
-                            : toMouse * 0.35f;
-
-                        if (Projectile.velocity.Length() > 32f)
-                            Projectile.velocity = Vector2.Normalize(Projectile.velocity) * 32f;
-
+                        if (dist > 8f) _lastMoveDir = toMouse / dist;
+                        Projectile.velocity = dist < 4f ? Vector2.Zero : toMouse * 0.35f;
+                        if (Projectile.velocity.LengthSquared() > 32f * 32f) Projectile.velocity = _lastMoveDir * 32f;
+                        if ((int)Timer % 6 == 0) Projectile.netUpdate = true;
+                    }
+                    else
+                    {
+                        State = StateLunge;
+                        Timer = 0;
+                        Projectile.velocity = _lastMoveDir * 13f;
+                        SoundEngine.PlaySound(SoundID.Item71, Projectile.Center);
                         Projectile.netUpdate = true;
                     }
-                }
-                else
-                {
-                    State = StateLunge;
-                    Timer = 0;
-
-                    Vector2 lungeDir = _lastMoveDir.LengthSquared() > 0.1f
-                        ? _lastMoveDir
-                        : Vector2.Normalize(Projectile.Center - owner.Center);
-
-                    Projectile.velocity = lungeDir * 13f;
-                    SoundEngine.PlaySound(SoundID.Item71, Projectile.Center);
-                    Projectile.netUpdate = true;
                 }
             }
             else if (State == StateLunge)
@@ -107,27 +95,25 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 Timer++;
                 Projectile.velocity *= 0.85f;
 
-                if (Timer >= 15)
+                if (Timer >= 15 && IsOwner)
                 {
                     State = StateReturn;
                     Timer = 0;
-                    Vector2 toOwner = Vector2.Normalize(owner.Center - Projectile.Center);
+                    Vector2 toOwner = (owner.Center - Projectile.Center).SafeNormalize(-_lastMoveDir);
                     Projectile.velocity = toOwner * 18f;
                     Projectile.timeLeft = 75;
-                    EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 22, 12f, 26f, new Color(255, 22, 48), Color.White, drag: 0.86f, minLife: 18, maxLife: 30);
-                    TinkerWandVisualSystem.OnOmegaSawbladeReturnTrigger(Projectile.Center, toOwner);
-                    TinkerWandAudio.PlayOmegaSawReturn(Projectile.Center);
+                    Projectile.netUpdate = true;
                 }
             }
             else if (State == StateReturn)
             {
                 Timer++;
-                TinkerWandVisualSystem.OnOmegaSawbladeReturnTick(Projectile.Center, owner.Center);
+                if (IsOwner) TinkerWandVisualSystem.OnOmegaSawbladeReturnTick(Projectile.Center, owner.Center);
 
                 // 20 тиков жесткого наведения на игрока, затем пролет по прямой (реалистичное окно для уворота)
                 if (Timer <= 20)
                 {
-                    Vector2 desired = Vector2.Normalize(owner.Center - Projectile.Center) * 44f;
+                    Vector2 desired = (owner.Center - Projectile.Center).SafeNormalize(-_lastMoveDir) * 44f;
                     Projectile.velocity = Vector2.Lerp(Projectile.velocity, desired, 0.25f);
                 }
                 else
@@ -135,7 +121,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                     Projectile.velocity *= 1.03f;
                 }
 
-                if (Projectile.Hitbox.Intersects(owner.Hitbox))
+                if (IsOwner && Projectile.Hitbox.Intersects(owner.Hitbox))
                 {
                     int selfDamage = Math.Max(350, (int)(owner.statLifeMax2 * 0.55f));
                     string deathMsg = $"{owner.name} was bisected by their own Omega Sawblade.";
@@ -152,6 +138,14 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 }
             }
 
+            if (Main.dedServ) return;
+            if (State == StateReturn && !_returnShown)
+            {
+                _returnShown = true;
+                EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 22, 12f, 26f, new Color(255, 22, 48), Color.White, drag: 0.86f, minLife: 18, maxLife: 30);
+                if (IsOwner) TinkerWandVisualSystem.OnOmegaSawbladeReturnTrigger(Projectile.Center, (owner.Center - Projectile.Center).SafeNormalize(-_lastMoveDir));
+                TinkerWandAudio.PlayOmegaSawReturn(Projectile.Center);
+            }
             for (int i = 0; i < 2; i++)
             {
                 Color dustColor = State == StateReturn ? new Color(255, 25, 45) : new Color(255, 110, 60);

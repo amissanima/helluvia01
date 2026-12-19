@@ -1,6 +1,8 @@
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using Terraria.DataStructures;
+using helluvia01.Content.Mechanics.TinkerWands.Systems;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.TinkerWands.Data;
 
@@ -12,6 +14,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// </summary>
     public class CrackedMinesWand : NoitaWandBase
     {
+        public override int ChassisType => ModContent.ItemType<CrackedMinesWandChassis>();
         public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Blue;
         public override int WandValue => Item.sellPrice(silver: 80);
@@ -30,6 +33,15 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
             BaseSpreadDegrees: 8f
         );
 
+        public override void OnCreated(ItemCreationContext context)
+        {
+            if (context is not RecipeItemCreationContext)
+                return;
+            EnsureInitialized();
+            SpellSlots[0] = new Item(TinkerWandContentSystem.GetSpellItemType(SpellId.SparkBolt));
+            CommitEdit();
+        }
+
         public override void AddRecipes()
         {
             CreateRecipe()
@@ -37,6 +49,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
                 .AddIngredient(ItemID.FallenStar, 5)
                 .AddIngredient(ItemID.Amethyst, 3)
                 .AddTile(TileID.WorkBenches)
+                .DisableDecraft()
                 .Register();
         }
     }
@@ -68,7 +81,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
         public override void AddRecipes()
         {
             CreateRecipe()
-                .AddIngredient(ModContent.ItemType<CrackedMinesWand>())
+                .AddIngredient<CrackedMinesWandChassis>()
                 .AddIngredient(ItemID.HallowedBar, 12)
                 .AddIngredient(ItemID.CrystalShard, 15)
                 .AddIngredient(ItemID.SoulofSight, 8)

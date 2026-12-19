@@ -14,6 +14,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         private float CurrentBeamLength => Shot != null && Shot.IsPingPong ? 540f : 135f;
         private Vector2 _beamDir = Vector2.UnitX;
         private int _maxLife = 8;
+        private bool _carved;
 
         public override void SetDefaults()
         {
@@ -29,23 +30,30 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.localNPCHitCooldown = 4;
         }
 
+        protected override void OnShotConfigured(CompiledShot shot)
+        {
+            _maxLife = Math.Max(1, shot.LifetimeTicks);
+            _beamDir = InitialAim;
+            if (!shot.IsLarpaCopy) Projectile.velocity = Vector2.Zero;
+        }
+
         protected override void OnShotInitialized(CompiledShot shot)
         {
-            TinkerWandVisualSystem.OnLuminousDrillCast(Projectile.Center, _beamDir.ToRotation(), shot.IsPingPong);
+            if (IsOwner) TinkerWandVisualSystem.OnLuminousDrillCast(Projectile.Center, _beamDir.ToRotation(), shot.IsPingPong);
             TinkerWandAudio.PlayLuminousDrill(Projectile.Center, shot.IsPingPong);
-            _maxLife = Math.Max(4, Projectile.timeLeft);
-            _beamDir = Projectile.velocity.LengthSquared() > 0.001f
-                ? Vector2.Normalize(Projectile.velocity)
-                : Vector2.UnitX;
+        }
 
-            Projectile.velocity = Vector2.Zero;
-
-            if (Main.netMode != NetmodeID.MultiplayerClient)
-                CarveBeamTiles();
+        private void CarveOnce()
+        {
+            if (_carved || Shot == null || Shot.IsLarpaCopy || !WandTerrain.CanEdit) return;
+            _carved = true;
+            CarveBeamTiles();
         }
 
         public override void AI()
         {
+            CarveOnce();
+            if (ApplyAnchoredModifiers() || Main.dedServ) return;
             // Временная визуализация луча (заменим на яркий лазерный шейдер в EffectDrawing)
             for (int i = 0; i < 10; i++)
             {
@@ -72,6 +80,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
 
         private void CarveBeamTiles()
         {
+            var edit = new WandTerrain.Batch();
             for (float dist = 16f; dist <= CurrentBeamLength; dist += 14f)
             {
                 Vector2 point = Projectile.Center + _beamDir * dist;
@@ -84,29 +93,28 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                     {
                         int x = tx + ox;
                         int y = ty + oy;
-                        if (x < 4 || x >= Main.maxTilesX - 4 || y < 4 || y >= Main.maxTilesY - 4)
-                            continue;
-
-                        Tile tile = Main.tile[x, y];
-                        if (!tile.HasTile)
-                            continue;
-
-                        if (Main.tileContainer[tile.TileType] ||
-                            TileID.Sets.BasicChest[tile.TileType] ||
-                            tile.TileType == TileID.LihzahrdAltar ||
-                            !WorldGen.CanKillTile(x, y))
-                            continue;
-
-                        WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+                        edit.Carve(x, y);
                     }
                 }
             }
+            edit.Sync();
+        }
+
+        public override bool OnTileCollide(Vector2 oldVelocity) =>
+            Shot?.SpellId != Data.SpellId.LuminousDrillTimer && base.OnTileCollide(oldVelocity);
+
+        public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
+        {
+            if (Shot?.SpellId != Data.SpellId.LuminousDrillTimer) base.OnHitNPC(target, hit, damageDone);
+            else TriggerExplosion();
         }
 
         public override void OnKill(int timeLeft)
         {
-            Vector2 beamTip = Projectile.Center + _beamDir * CurrentBeamLength;
-            FireTriggerPayload(beamTip, _beamDir);
+            CarveOnce();
+            if (Shot?.SpellId != Data.SpellId.LuminousDrillTimer) { base.OnKill(timeLeft); return; }
+            TriggerExplosion();
+            if (timeLeft <= 0) FireTriggerPayload(Projectile.Center + _beamDir * CurrentBeamLength, _beamDir);
         }
         public override bool PreDraw(ref Color lightColor)
         {

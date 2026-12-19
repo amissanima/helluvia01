@@ -1,0 +1,20 @@
+{
+  "testedPackageSHA256": "af2a707955a4c4956e36ce97c78c983713eef6909608ecddcc7dc139a8244084",
+  "stress": {
+    "status": "passed",
+    "scratchReport": "wand-peers-7aa2e11516e1/report.json",
+    "screenshot": "baseline-stress.png",
+    "screenshotSHA256": "35577c86493f2e5f648934ac81813dec3be37c23e3cc16bb49e7cf411a78e7f7",
+    "conditions": "One 800x720 real client and a loopback dedicated server. One paired run; 479 focused post-draw intervals and 480 game ticks per window. Intervals include pacing; not GPU time.",
+    "idle": {"meanFPS": 59.97957213478304, "medianFrameMs": 16.6555, "p95FrameMs": 18.93249, "medianAliveWand": 0, "peakAliveWand": 0},
+    "load": {"meanFPS": 59.994283634436165, "medianFrameMs": 16.6058, "p95FrameMs": 19.26091, "medianAliveWand": 90, "peakAliveWand": 95, "peakAllProjectiles": 97, "verifiedCastTicks": 40, "parentShots": 280, "larpaCopies": 1120}
+  },
+  "drill": {
+    "status": "failed",
+    "scratchReport": "wand-peers-77e0ebafd3d7/report.json",
+    "ownerAndProjectileIdentity": [0, 0],
+    "owner": {"angleDeg": -77.5, "near": true, "tip": true, "side": false, "beyond": false},
+    "serverAndObserver": {"angleDeg": 0.4999997913837433, "near": false, "tip": false, "side": true, "beyond": false},
+    "finding": "Actual projectile Colliding callback aims almost horizontally on both remote peers, not along the owner's upward ray. This tests collision geometry, not damage events."
+  }
+}

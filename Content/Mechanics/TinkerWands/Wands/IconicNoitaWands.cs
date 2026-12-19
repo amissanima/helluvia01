@@ -8,13 +8,30 @@ using helluvia01.Content.Mechanics.TinkerWands.Items.Grimoires;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
 {
+    public abstract class TowerExchangeWand : NoitaWandBase
+    {
+        public override void AddRecipes()
+        {
+            int[] chassisTypes = { ModContent.ItemType<WandOfSwiftnessChassis>(), ModContent.ItemType<WandOfMultitudesChassis>(),
+                ModContent.ItemType<WandOfDestructionChassis>(), ModContent.ItemType<SauvanYdinWandChassis>() };
+            foreach (int chassis in chassisTypes)
+            {
+                if (chassis == ChassisType)
+                    continue;
+                CreateRecipe().AddIngredient(chassis).AddIngredient(ItemID.LunarBar, 8)
+                    .AddTile(TileID.LunarCraftingStation).DisableDecraft().Register();
+            }
+        }
+    }
+
     /// <summary>
     /// 1. Wand of Swiftness (Tower Wand):
     /// Король мобильности и пулеметных сборок. Встроенный Always Cast: Circle of Vigour
     /// превращает Nolla + Small Teleport Bolt в идеальный Travel + Heal артефакт.
     /// </summary>
-    public class WandOfSwiftness : NoitaWandBase
+    public class WandOfSwiftness : TowerExchangeWand
     {
+        public override int ChassisType => ModContent.ItemType<WandOfSwiftnessChassis>();
         public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Purple;
         public override int WandValue => Item.sellPrice(platinum: 1);
@@ -40,8 +57,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// 12 слотов и Spells/Cast: 4 — создан для безумных мультикаст-комбо,
     /// Divide By 4, Chaos Larpa и пробивных триггер-штормов.
     /// </summary>
-    public class WandOfMultitudes : NoitaWandBase
+    public class WandOfMultitudes : TowerExchangeWand
     {
+        public override int ChassisType => ModContent.ItemType<WandOfMultitudesChassis>();
         public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Purple;
         public override int WandValue => Item.sellPrice(platinum: 1);
@@ -66,8 +84,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// Максимальный запас маны (1200) и встроенный Heavy Shot.
     /// Главная база для Omega Sawblade, взрывных триггеров и Black Hole на 300 тайлов.
     /// </summary>
-    public class WandOfDestruction : NoitaWandBase
+    public class WandOfDestruction : TowerExchangeWand
     {
+        public override int ChassisType => ModContent.ItemType<WandOfDestructionChassis>();
         public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Red;
         public override int WandValue => Item.sellPrice(platinum: 1);
@@ -93,8 +112,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
     /// Фирменный артефакт Mestarien Mestari. Безумный реген 520/s + Always Cast: Add Mana,
     /// но заблокированный Shuffle: ON — идеальная плата за бесконечный поток мета-магии.
     /// </summary>
-    public class SauvanYdinWand : NoitaWandBase
+    public class SauvanYdinWand : TowerExchangeWand
     {
+        public override int ChassisType => ModContent.ItemType<SauvanYdinWandChassis>();
         public override string Texture => $"helluvia01/Content/Mechanics/TinkerWands/Assets/Wands/{Name}";
         public override int WandRarity => ItemRarityID.Red;
         public override int WandValue => Item.sellPrice(platinum: 1, gold: 50);
@@ -144,10 +164,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items.Wands
             TinkerWandCrossMod.EnsureInitialized();
 
             Recipe recipe = CreateRecipe()
-                .AddIngredient(ModContent.ItemType<WandOfSwiftness>())
-                .AddIngredient(ModContent.ItemType<WandOfMultitudes>())
-                .AddIngredient(ModContent.ItemType<WandOfDestruction>())
-                .AddIngredient(ModContent.ItemType<SauvanYdinWand>())
+                .AddIngredient<WandOfSwiftnessChassis>()
+                .AddIngredient<WandOfMultitudesChassis>()
+                .AddIngredient<WandOfDestructionChassis>()
+                .AddIngredient<SauvanYdinWandChassis>()
                 .AddIngredient(ModContent.ItemType<CodexOfThe33rdOrb>());
 
             // Если обнаружен Calamity — привязываем к эндгейм-слиткам Cosmilite / Auric; иначе — к Люминиту

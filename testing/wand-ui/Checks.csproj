@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <BuildMod>false</BuildMod><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <OutputTmlReferences>true</OutputTmlReferences>
+    <ModAssembly Condition="'$(ModAssembly)' == ''">../../bin/Debug/net8.0/helluvia01.dll</ModAssembly>
+  </PropertyGroup>
+  <Import Project="../../../tModLoader.targets" />
+  <ItemGroup><Reference Include="$(ModAssembly)"/><Reference Include="../../lib/SubworldLibrary.dll"/></ItemGroup>
+</Project>

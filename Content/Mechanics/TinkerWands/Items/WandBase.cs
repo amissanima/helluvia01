@@ -32,6 +32,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
         public bool ShuffleOverride { get; set; }
         public WandCastEngine Engine { get; private set; }
 
+        public CastResult LastCast { get; private set; }
         private bool _initialized;
         private TooltipProfile? _tooltipProfile;
 
@@ -58,10 +59,18 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 SpellSlots[i].TurnToAir();
             }
 
-            RebuildEngine();
+            RefreshEngine();
         }
 
-        public void RebuildEngine()
+        internal void CommitEdit()
+        {
+            RefreshEngine();
+            Item.NetStateChanged();
+        }
+
+        public void RebuildEngine() => CommitEdit();
+
+        private void RefreshEngine()
         {
             var effectiveStats = BaseStats with { Shuffle = ShuffleOverride };
             var activeSpells = new List<SpellId>(SpellSlots.Length);
@@ -78,7 +87,32 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             if (Engine == null)
                 Engine = new WandCastEngine(effectiveStats, activeSpells);
             else
-                Engine.Configure(effectiveStats, activeSpells);
+                Engine.ReconfigurePreservingResources(effectiveStats, activeSpells);
+        }
+
+        public virtual int ChassisType => 0;
+
+        public bool IsOwnedBy(Player player)
+        {
+            if (player == null || !player.active || player.dead || player.ghost)
+                return false;
+            for (int i = 0; i < 58; i++)
+                if (ReferenceEquals(player.inventory[i], Item) && !Item.IsAir && ReferenceEquals(Item.ModItem, this))
+                    return true;
+            return false;
+        }
+
+        public bool TrySealChassis(Player player)
+        {
+            if (ChassisType == 0 || !IsOwnedBy(player) || Item.favorited)
+                return false;
+            EnsureInitialized();
+            foreach (Item card in SpellSlots)
+                if (!card.IsAir)
+                    return false;
+            Item.SetDefaults(ChassisType);
+            Item.NetStateChanged();
+            return true;
         }
 
         public bool TryConsumeChannelMana(float amount)
@@ -114,9 +148,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             for (int i = 0; i < SpellSlots.Length; i++)
                 clone.SpellSlots[i] = SpellSlots[i].Clone();
 
-            clone.Engine = null;
+            clone.Engine = Engine.CopyForItem();
             clone._tooltipProfile = null;
-            clone.RebuildEngine();
             return clone;
         }
 
@@ -124,6 +157,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
         {
             EnsureInitialized();
             tag["Shuffle"] = ShuffleOverride;
+            tag["WandMana"] = Engine.CurrentMana;
+            tag["WandCooldown"] = Engine.CooldownTicks;
+            tag["WandCycle"] = Engine.LastAppliedCooldownTicks;
 
             var savedSlots = new List<TagCompound>(SpellSlots.Length);
             for (int i = 0; i < SpellSlots.Length; i++)
@@ -145,12 +181,18 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                     SpellSlots[i] = ItemIO.Load(savedSlots[i]);
             }
 
-            RebuildEngine();
+            RefreshEngine();
+            // Old items only saved their cards; initialize those fully charged, as before.
+            Engine.RestoreResources(tag.ContainsKey("WandMana") ? tag.GetFloat("WandMana") : BaseStats.ManaMax,
+                tag.ContainsKey("WandCooldown") ? tag.GetInt("WandCooldown") : 0, tag.GetInt("WandCycle"));
         }
 
         public override void NetSend(BinaryWriter writer)
         {
             EnsureInitialized();
+            writer.Write(Engine.CurrentMana);
+            writer.Write(Engine.CooldownTicks);
+            writer.Write(Engine.LastAppliedCooldownTicks);
             writer.Write(ShuffleOverride);
             writer.Write(SpellSlots.Length);
             for (int i = 0; i < SpellSlots.Length; i++)
@@ -160,15 +202,20 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
         public override void NetReceive(BinaryReader reader)
         {
             EnsureInitialized();
+            float mana = reader.ReadSingle();
+            int cooldown = reader.ReadInt32();
+            int cycle = reader.ReadInt32();
             ShuffleOverride = reader.ReadBoolean();
             int len = reader.ReadInt32();
+            if (len != SpellSlots.Length)
+                throw new InvalidDataException("Wand slot count does not match its chassis.");
             for (int i = 0; i < len; i++)
             {
                 Item received = ItemIO.Receive(reader, readStack: true);
-                if (i < SpellSlots.Length)
-                    SpellSlots[i] = received;
+                SpellSlots[i] = received;
             }
-            RebuildEngine();
+            RefreshEngine();
+            Engine.RestoreResources(mana, cooldown, cycle);
         }
 
         public override void UpdateInventory(Player player)
@@ -176,7 +223,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             EnsureInitialized();
             if (player.whoAmI == Main.myPlayer)
             {
-                bool isChanneling = player.GetModPlayer<TinkerWandPlayer>().HasActiveChanneledSawblade();
+                bool isChanneling = player.GetModPlayer<TinkerWandPlayer>().HasActiveChanneledSawblade(Item);
                 Engine.TickUpdate(pauseManaRegen: isChanneling);
             }
         }
@@ -221,9 +268,14 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 return false;
             }
 
-            if (!Engine.TryCast(out CastResult result))
+            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result))
                 return false;
             
+            LastCast = result;
+            Item.NetStateChanged();
+            if (result.Shots.Count == 0)
+                return false;
+
             // Blood to Power: списываем долю HP за каст, но никогда не убиваем ниже 1 HP напрямую
             if (result.BloodSacrificePercent > 0f && player.statLife > 2)
             {
@@ -270,6 +322,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                     return $"Wand Mana: [c/78C8FF:{(int)Engine.CurrentMana} / {(int)stats.ManaMax}] (+{(int)stats.ManaChargePerSecond}/s)  |  Capacity: {stats.Capacity}";
                 })
             };
+
+            if (ChassisType != 0)
+                entries.Add(TooltipEntry.Text("Empty and unfavorite this wand, then Shift+click Seal in the editor to use it for crafting."));
 
             if (BaseStats.AlwaysCast != SpellId.None)
             {

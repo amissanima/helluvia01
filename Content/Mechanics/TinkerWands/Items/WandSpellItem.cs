@@ -43,7 +43,14 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 SpellCategory.Modifier => ItemRarityID.Cyan,
                 _ => ItemRarityID.LightPurple
             };
-            Item.value = Item.sellPrice(gold: 2);
+            Item.value = SpellId == SpellId.SparkBolt ? Item.sellPrice(copper: 1) : Item.sellPrice(gold: 2);
+        }
+
+        public override void AddRecipes()
+        {
+            if (SpellId == SpellId.SparkBolt)
+                CreateRecipe().AddIngredient(ItemID.FallenStar).AddIngredient(ItemID.Gel)
+                    .AddTile(TileID.WorkBenches).Register();
         }
 
         public override void ModifyTooltips(List<TooltipLine> tooltips)

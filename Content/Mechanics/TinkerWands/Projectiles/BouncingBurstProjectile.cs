@@ -31,7 +31,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 return;
 
             // Разгоняется мощнее обычных снарядов, раскрывая синергию Accelerating + SpeedUp
-            ApplyCommonModifierAI(maxAccelSpeed: 42f, accelFactor: 1.045f);
+            if (ApplyCommonModifierAI(maxAccelSpeed: 42f, accelFactor: 1.045f) || Main.dedServ) return;
 
             float speedRatio = Math.Clamp(Projectile.velocity.Length() / 20f, 0.5f, 3.0f);
             Color glow = Color.Lerp(new Color(100, 255, 140), new Color(255, 255, 120), (speedRatio - 0.5f) / 2.5f);

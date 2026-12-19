@@ -124,22 +124,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             }
         }
 
-        /// <summary>
-        /// Автоматический множитель урона Noita-заклинаний под установленные контент-моды.
-        /// В соло-режиме = 1.0x; с Calamity = 1.12x; с Infernum / Ragnarok / Fargo = 1.25x.
-        /// </summary>
-        public static float GetSpellDamageMultiplier()
-        {
-            EnsureInitialized();
-
-            if (IsInfernumDifficultyActive() || RagnarokMod != null || FargoSoulsMod != null)
-                return 1.25f;
-
-            if (CalamityMod != null)
-                return 1.12f;
-
-            return 1.0f;
-        }
+        // Compatibility API: installed content can change acquisition, never base spell damage.
+        public static float GetSpellDamageMultiplier() => 1f;
 
         private static int FindItemType(Mod mod, params string[] internalNames)
         {

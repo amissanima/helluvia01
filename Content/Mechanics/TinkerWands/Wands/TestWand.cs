@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using Terraria.ModLoader.IO;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
@@ -100,18 +103,49 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
         {
             var clone = (TestNoitaWand)base.Clone(newEntity);
             clone._presetIndex = _presetIndex;
-            clone._engine = new WandCastEngine(
-                TestPresets[_presetIndex].Stats,
-                TestPresets[_presetIndex].Spells
-            );
+            clone._engine = Engine.CopyForItem();
             return clone;
+        }
+
+        public override void SaveData(TagCompound tag)
+        {
+            tag["Preset"] = _presetIndex;
+            tag["WandMana"] = Engine.CurrentMana;
+            tag["WandCooldown"] = Engine.CooldownTicks;
+            tag["WandCycle"] = Engine.LastAppliedCooldownTicks;
+        }
+
+        public override void LoadData(TagCompound tag)
+        {
+            int preset = Math.Clamp(tag.GetInt("Preset"), 0, TestPresets.Length - 1);
+            RestorePreset(preset, tag.ContainsKey("WandMana") ? tag.GetFloat("WandMana") : TestPresets[preset].Stats.ManaMax,
+                tag.GetInt("WandCooldown"), tag.GetInt("WandCycle"));
+        }
+
+        public override void NetSend(BinaryWriter writer)
+        {
+            writer.Write((byte)_presetIndex);
+            writer.Write(Engine.CurrentMana);
+            writer.Write(Engine.CooldownTicks);
+            writer.Write(Engine.LastAppliedCooldownTicks);
+        }
+
+        public override void NetReceive(BinaryReader reader) =>
+            RestorePreset(reader.ReadByte(), reader.ReadSingle(), reader.ReadInt32(), reader.ReadInt32());
+
+        private void RestorePreset(int preset, float mana, int cooldown, int cycle)
+        {
+            _presetIndex = Math.Clamp(preset, 0, TestPresets.Length - 1);
+            var (stats, spells) = TestPresets[_presetIndex];
+            Engine.ReconfigurePreservingResources(stats, spells);
+            Engine.RestoreResources(mana, cooldown, cycle);
         }
 
         public override void UpdateInventory(Player player)
         {
             if (player.whoAmI == Main.myPlayer)
             {
-                bool isChanneling = player.GetModPlayer<TinkerWandPlayer>().HasActiveChanneledSawblade();
+                bool isChanneling = player.GetModPlayer<TinkerWandPlayer>().HasActiveChanneledSawblade(Item);
                 Engine.TickUpdate(pauseManaRegen: isChanneling);
             }
         }
@@ -129,7 +163,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 {
                     _presetIndex = (_presetIndex + 1) % TestPresets.Length;
                     var (stats, spells) = TestPresets[_presetIndex];
-                    Engine.Configure(stats, spells);
+                    Engine.ReconfigurePreservingResources(stats, spells);
+                    Item.NetStateChanged();
 
                     Main.NewText($"[Noita Wand] {stats.Name}", new Color(130, 255, 200));
                     if (stats.AlwaysCast != SpellId.None)
@@ -155,7 +190,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             if (player.altFunctionUse == 2)
                 return false;
 
-            if (!Engine.TryCast(out CastResult result))
+            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result))
                 return false;
 
             Vector2 aimDir = Vector2.Normalize(Main.MouseWorld - player.Center);
