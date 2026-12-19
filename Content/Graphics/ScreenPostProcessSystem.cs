@@ -798,7 +798,7 @@ namespace helluvia01.Content.Graphics
 
         public override void Unload()
         {
-            MinaRupture.Reset(true);
+            MinaRupture.Reset();
             if (!Main.dedServ)
             {
                 if (Filters.Scene != null)
@@ -818,7 +818,7 @@ namespace helluvia01.Content.Graphics
 
         public override void OnWorldUnload()
         {
-            MinaRupture.Reset(false);
+            MinaRupture.Reset();
             Cracks.Clear();
             _desaturateTarget = 0f;
             _desaturateIntensity = 0f;

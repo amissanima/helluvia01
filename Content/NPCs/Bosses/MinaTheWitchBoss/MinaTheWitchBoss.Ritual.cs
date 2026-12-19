@@ -122,8 +122,10 @@ public sealed partial class MinaTheWitchBoss
     internal static void Stroke(SpriteBatch sb, Vector2 a, Vector2 b, float width, Color tint)
     {
         Vector2 d = b - a;
-        sb.Draw(TextureAssets.MagicPixel.Value, a, null, tint, d.ToRotation(),
-            new Vector2(0f, 0.5f), new Vector2(d.Length(), width), SpriteEffects.None, 0f);
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        sb.Draw(pixel, a, null, tint, d.ToRotation(),
+            new Vector2(0f, pixel.Height * 0.5f),
+            new Vector2(d.Length() / pixel.Width, width / pixel.Height), SpriteEffects.None, 0f);
     }
 
     private void DrawDashFeedback(SpriteBatch sb, Texture2D tex, Vector2 screen)
