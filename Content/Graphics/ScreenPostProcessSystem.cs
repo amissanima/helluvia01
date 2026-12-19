@@ -510,7 +510,7 @@ namespace helluvia01.Content.Graphics
         private static bool _minaShatter;
         internal static void MinaImpact(bool shatter)
         {
-            if (Main.dedServ || (shatter && _minaPulseTicks > 0)) return;
+            if (Main.dedServ || (!shatter && _minaShatter && _minaPulseTicks > 0)) return;
             _minaShatter = shatter;
             _minaPulseTicks = shatter ? 8 : 14;
         }
@@ -1413,9 +1413,11 @@ namespace helluvia01.Content.Graphics
             if (_minaPulseTicks > 0)
             {
                 int age = (_minaShatter ? 8 : 14) - _minaPulseTicks;
-                bool hot = !_minaShatter && age < 4;
+                bool hot = _minaShatter ? age < 3 : age < 4;
                 Color red = new Color(222, 8, 32);
-                float weight = hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
+                float weight = _minaShatter
+                    ? age switch { 0 or 1 => 0.80f, 2 => 0.48f, 3 or 4 => 0f, 5 or 6 => 0.91f, _ => 0.42f }
+                    : hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
                 var mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
                     hot ? Color.White : red, weight);
                 TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask));

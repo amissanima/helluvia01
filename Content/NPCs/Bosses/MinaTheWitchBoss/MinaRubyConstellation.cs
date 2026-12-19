@@ -126,17 +126,18 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float diameter = 41f + (1f - MathF.Pow(1f - t, 1.6f)) * waveSize;
             float depth = 0.36f + 0.28f * (0.5f + 0.5f * MathF.Sin(time * 1.85f + orbit * 2f));
             float opacity = MathF.Pow(1f - t, 1.45f);
-            Ring(sb, p, diameter, depth, angle, Ruby, 1.25f * opacity);
-            Ring(sb, p, diameter * 0.85f, depth, angle, Color.White, 0.84f * opacity);
+            Ring(sb, p, diameter, depth, angle, Ruby, 0.75f * opacity);
+            Ring(sb, p, diameter * 0.85f, depth, angle, Color.White, 0.46f * opacity);
+            EngraveWave(sb, p, diameter, depth, angle, opacity, age, orbit, false);
         }
         float pulse = 0.5f + 0.5f * MathF.Sin(time * 6f);
         float radius = 21f + pulse * 3f + 16f * gathered;
         Texture2D glow = EffectDrawing.SoftBloomCircle;
-        sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, 0.62f + 0.28f * pulse), 0f,
+        sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, 0.42f + 0.20f * pulse), 0f,
             glow.Size() * 0.5f, (128f + 180f * gathered + 370f * flash) / glow.Width, SpriteEffects.None, 0f);
-        sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, envelope * (0.94f + power)),
+        sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, envelope * (0.55f + 0.42f * power)),
             0f, glow.Size() * 0.5f, (195f + beat * 142f + 520f * power) / glow.Width, SpriteEffects.None, 0f);
-        sb.Draw(glow, p, null, EffectDrawing.Emission(Color.White, 0.61f * envelope),
+        sb.Draw(glow, p, null, EffectDrawing.Emission(Color.White, 0.42f * envelope),
             0f, glow.Size() * 0.5f, (64f + 122f * power) / glow.Width, SpriteEffects.None, 0f);
         if (age < 68)
         {
@@ -147,8 +148,9 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 if (t <= 0f || t >= 1f) continue;
                 float diameter = 74f + (1f - MathF.Pow(1f - t, 2.45f)) * screen * (1.12f - i * 0.095f);
                 float fade = 1f - MathHelper.SmoothStep(0f, 1f, t);
-                Ring(sb, p, diameter, 0.90f + i * 0.03f, i * 1.3f, i % 2 == 0 ? Ruby : Color.White, 1.34f * fade);
-                Ring(sb, p, diameter * 0.958f, 0.90f + i * 0.03f, i * 1.3f, Ruby, 0.56f * fade);
+                Ring(sb, p, diameter, 0.90f + i * 0.03f, i * 1.3f, i % 2 == 0 ? Ruby : Color.White, 0.64f * fade);
+                Ring(sb, p, diameter * 0.958f, 0.90f + i * 0.03f, i * 1.3f, Ruby, 0.25f * fade);
+                EngraveWave(sb, p, diameter, 0.90f + i * 0.03f, i * 1.3f, fade, age, i, true);
             }
             if (age < 30)
             {
@@ -170,7 +172,18 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
         EffectDrawing.DrawSolarPlanetSphere(sb, _fracture, radius * 1.45f, gathered, 1.5f,
             Color.Black, Color.Lerp(Blood, Ruby, gathered), Color.Lerp(Blood, Color.White, gathered), 1f);
-        DrawCorona(sb, p, radius, time, 0.92f);
+        DrawCorona(sb, p, radius, time, 0.83f);
+        DrawAstrolabe(sb, p, age, 48f + 54f * power + 105f * flash, 0.63f + flash * 0.37f + power * 0.22f);
+        if (Age >= BlastAt)
+        {
+            int release = Age - BlastAt;
+            float t = Unit(release / 32f);
+            float diameter = 2f * RefugeRadius / Front;
+            EngraveWave(sb, p, diameter, 1f, 0f, 1f - t, release, 0, true);
+            float front = diameter + 1420f * (1f - MathF.Pow(1f - t, 2.2f));
+            Ring(sb, p, front, 1f, 0f, Pearl, 0.39f * (1f - t));
+            EngraveWave(sb, p, front, 1f, 0f, 1f - t, release, 1, true);
+        }
         EffectDrawing.DrawSharpCrossFlare(p, 0.08f, 0.16f, 72f + 435f * flash + 170f * gathered,
             6f + 21f * flash + 8f * gathered, Blood, Ruby, Color.White, 0.90f, 0.49f);
     }

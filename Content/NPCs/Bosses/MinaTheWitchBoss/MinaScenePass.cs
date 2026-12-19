@@ -201,6 +201,11 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
                 Vector2 size = new(Main.screenWidth, Main.screenHeight);
                 float far = new Vector2(Math.Max(Math.Abs(p.X), Math.Abs(size.X - p.X)),
                     Math.Max(Math.Abs(p.Y), Math.Abs(size.Y - p.Y))).Length();
+                // Background targets include a border for off-screen tiles. Convert
+                // from visible screen pixels into the active background viewport.
+                var viewport = Main.instance.GraphicsDevice.Viewport;
+                Vector2 padding = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
+                p += padding;
                 float radius = far * 1.06f * (1f - MathHelper.SmoothStep(0f, 1f, t));
                 var disc = IrisDisc();
                 sb.Draw(disc, p, null, Color.White, 0f, disc.Size() * 0.5f, radius * 2f / disc.Width, SpriteEffects.None, 0f);

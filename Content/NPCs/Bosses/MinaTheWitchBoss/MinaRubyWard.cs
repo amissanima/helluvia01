@@ -127,14 +127,21 @@ public sealed partial class MinaAmuletWardOrbProjectile
             Projectile.netUpdate = Main.netMode != NetmodeID.MultiplayerClient;
             if (!Main.dedServ) SoundEngine.PlaySound(SoundID.Shatter, _fracture);
         }
+        int impactAge = Age >= BlastAt ? Age - BlastAt : Age - BreakAt;
+        if (!Main.dedServ && impactAge >= 0 && impactAge < 9)
+        {
+            float force = impactAge < 3 ? 1f : 0.67f * (9 - impactAge) / 6f;
+            ScreenPostProcessSystem.RequestFocusWarp(_fracture, force, powerScale: 0.27f,
+                maxRadius: 0.235f, chroma: 0.003f, rise: 0.90f, fall: 0.36f);
+        }
         if (Age == BreakAt)
         {
-            ScreenPostProcessSystem.MinaImpact(true);
+            RubyImpact();
             if (!Main.dedServ)
             {
                 ShakeRuby(17f);
                 ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.83f, _aim, 0.14f, 0.26f, 0.19f);
-                ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.34f, 0.74f, 0.17f);
+
                 SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.55f }, _fracture);
                 float span = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
                 float speed = Math.Clamp(span / 22f, 82f, 182f);
@@ -181,13 +188,22 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
     }
 
+    private void RubyImpact()
+    {
+        if (Main.dedServ) return;
+        Vector2 eye = Main.LocalPlayer.Center;
+        ScreenPostProcessSystem.MinaImpact(true);
+        ScreenPostProcessSystem.TriggerFisheye(eye, -0.51f, 1.13f, 0.21f);
+        ScreenPostProcessSystem.TriggerEdgeDepth(eye, 0.64f, 1.19f, 0.18f);
+    }
+
     private void IgniteRefuge(MinaTheWitchBoss boss)
     {
         Player local = Main.LocalPlayer;
         ShakeRuby(31f);
         SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.41f, Volume = 1.20f }, _fracture);
         SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.18f }, _fracture);
-        ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.39f, 1.14f, 0.12f);
+        RubyImpact();
         ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 103, 124), 0.33f, 2, 19, _fracture);
         for (int i = 0; i < 24; i++)
         {
