@@ -506,13 +506,14 @@ namespace helluvia01.Content.Graphics
 
         private static BlackFlashState _blackFlash;
 
+        private const int RubyFlashTicks = 16;
         private static int _minaPulseTicks;
         private static bool _minaShatter;
         internal static void MinaImpact(bool shatter)
         {
             if (Main.dedServ || (!shatter && _minaShatter && _minaPulseTicks > 0)) return;
             _minaShatter = shatter;
-            _minaPulseTicks = shatter ? 8 : 14;
+            _minaPulseTicks = shatter ? RubyFlashTicks : 14;
         }
 
         public static bool IsPostProcessingActive =>
@@ -1412,14 +1413,23 @@ namespace helluvia01.Content.Graphics
             // Composite after normal desaturation and inversion so the red survives.
             if (_minaPulseTicks > 0)
             {
-                int age = (_minaShatter ? 8 : 14) - _minaPulseTicks;
-                bool hot = _minaShatter ? age < 3 : age < 4;
+                int age = (_minaShatter ? RubyFlashTicks : 14) - _minaPulseTicks;
                 Color red = new Color(222, 8, 32);
-                float weight = _minaShatter
-                    ? age switch { 0 or 1 => 0.80f, 2 => 0.48f, 3 or 4 => 0f, 5 or 6 => 0.91f, _ => 0.42f }
-                    : hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
-                var mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
-                    hot ? Color.White : red, weight);
+                MaskedBwParams mask;
+                if (_minaShatter)
+                {
+                    // Four ticks per silhouette, two clear ticks between hits.
+                    Color background = age / 6 == 1 ? Color.White : Color.Black;
+                    float weight = (age % 6) switch { 0 or 1 or 2 => 1f, 3 => 0.55f, _ => 0f };
+                    mask = MaskedBwParams.FullScreenSilhouette(background, red, weight);
+                }
+                else
+                {
+                    bool hot = age < 4;
+                    float weight = hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
+                    mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
+                        hot ? Color.White : red, weight);
+                }
                 TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask));
             }
 

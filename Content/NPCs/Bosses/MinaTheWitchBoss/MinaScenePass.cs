@@ -206,7 +206,7 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
                 var viewport = Main.instance.GraphicsDevice.Viewport;
                 Vector2 padding = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
                 p += padding;
-                float radius = far * 1.06f * (1f - MathHelper.SmoothStep(0f, 1f, t));
+                float radius = ward.IrisRadius(far);
                 var disc = IrisDisc();
                 sb.Draw(disc, p, null, Color.White, 0f, disc.Size() * 0.5f, radius * 2f / disc.Width, SpriteEffects.None, 0f);
                 return;

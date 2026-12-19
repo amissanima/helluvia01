@@ -158,6 +158,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         if (Scattered)
         {
             boss.OpenStars(Projectile.whoAmI);
+            if (!Main.dedServ)
+                ScreenPostProcessSystem.TriggerFisheye(Main.LocalPlayer.Center, -0.105f, 1.13f, 0.16f);
             EnsureNodes();
             if (!Main.dedServ && Age == GatherAt + Gather - 9)
             {
