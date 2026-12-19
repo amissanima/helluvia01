@@ -623,6 +623,19 @@ public static partial class EffectDrawing
 
         Texture2D shock = SoftShockwaveRing;
         Vector2 shockOrig = shock.Size() * 0.5f;
+        // Two near-field compression fronts, narrow on the axis of travel.
+        for (int k = 0; k < 2; k++)
+        {
+            float t = (progress - k * 0.075f) / 0.44f;
+            if (t < 0f || t >= 1f) continue;
+            float travel = 1f - MathF.Pow(1f - t, 2.1f);
+            float diameter = 60f + travel * (k == 0 ? 314f : 226f);
+            Vector2 pos = exitScreen + dir * (16f + (k == 0 ? 244f : 152f) * travel);
+            Vector2 size = new(diameter * (0.24f + 0.12f * t) / shock.Width, diameter / shock.Height);
+            float alpha = (1f - t) * (1f - t) * 1.4f;
+            sb.Draw(shock, pos, null, Emission(arterialFlame, alpha), exitAngle, shockOrig, size * 1.11f, SpriteEffects.None, 0f);
+            sb.Draw(shock, pos, null, Emission(whiteGold, alpha), exitAngle, shockOrig, size, SpriteEffects.None, 0f);
+        }
         for (int s = 0; s < 6; s++)
         {
             // Each ring leaves the exit plane separately, then outruns the previous ring's glow.

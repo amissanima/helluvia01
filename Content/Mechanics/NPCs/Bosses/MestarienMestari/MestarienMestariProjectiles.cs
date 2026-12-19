@@ -6923,11 +6923,28 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
             return;
         }
 
+        DrawArbiterBlast(sb, Projectile, r, e - TelegraphTicks, IsCorridorFinale, false);
+    }
+
+    internal static void DrawArbiterBlast(SpriteBatch sb, Projectile source, float r, int blastAge, bool vortex, bool ruby)
+    {
+        Vector2 screenCenter = source.Center - Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        Color darkEmber = new(32, 6, 4);
+        Color crimsonFlame = ruby ? new Color(218, 5, 39) : new Color(235, 42, 22);
+        Color solarOrange = ruby ? new Color(255, 50, 81) : new Color(255, 128, 28);
+        Color moltenGold = ruby ? new Color(255, 203, 216) : new Color(255, 216, 84);
+        Color whiteCore = new(255, 250, 224);
+        Texture2D ribbonTex = EffectDrawing.SoftBeamRibbon;
+        Texture2D bloomTex = EffectDrawing.SoftBloomCircle;
+        Texture2D needleTex = EffectDrawing.ElongatedNeedleRay;
+        Texture2D starTex = EffectDrawing.PointedStarRay;
+        float reach = ruby ? Math.Max(1f, (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length() / 2100f) : 1f;
         // =====================================================================
         // ФАЗА 2: ПАРАЛЛАКС-ВЗРЫВ НАРУЖУ (языки пламени летят от кромки в экран)
         // Внутри безопасного круга — спокойный чистый центр ("глаз бури")
         // =====================================================================
-        float blastT = Math.Clamp((e - TelegraphTicks) / (float)BlastTicks, 0f, 1f);
+        float blastT = Math.Clamp(blastAge / (float)BlastTicks, 0f, 1f);
         float blastEase = 1f - MathF.Pow(1f - blastT, 2.8f);
         float blastFade = MathF.Pow(1f - blastT, 1.35f);
         Vector2 needleOrigin = new(0f, needleTex.Height * 0.5f);
@@ -6939,7 +6956,7 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
         {
             float parallaxSpeed = 1f + layer * 0.95f;
             float startDist = r + MathHelper.Lerp(0f, 220f * parallaxSpeed, blastT * blastT);
-            float rayLength = MathHelper.Lerp(1450f, 2100f, blastEase) * (0.85f + layer * 0.25f);
+            float rayLength = reach * MathHelper.Lerp(1450f, 2100f, blastEase) * (0.85f + layer * 0.25f);
             float baseThick = (layer == 0 ? 155f : (layer == 1 ? 86f : 34f)) * MathHelper.Lerp(1.35f, 0.45f, blastT);
             Color col = layer == 0 ? crimsonFlame : (layer == 1 ? solarOrange : whiteCore);
             float layerAlpha = (layer == 0 ? 0.78f : (layer == 1 ? 0.92f : 0.98f)) * blastFade;
@@ -6948,7 +6965,7 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
 
             for (int i = 0; i < rayCount; i++)
             {
-                float jitter = MathF.Sin(Projectile.whoAmI * 5.3f + i * 3.7f + layer * 2.1f) * 0.045f;
+                float jitter = MathF.Sin(source.whoAmI * 5.3f + i * 3.7f + layer * 2.1f) * 0.045f;
                 float ang = i * (MathHelper.TwoPi / rayCount) + layer * 0.085f + jitter;
                 Vector2 dir = ang.ToRotationVector2();
                 float radialJitter = (0.78f + 0.44f * MathF.Abs(MathF.Sin(i * 4.3f + layer * 1.9f)));
@@ -6972,7 +6989,7 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
         const int embersCount = 24;
         for (int k = 0; k < embersCount; k++)
         {
-            float seed = Projectile.whoAmI * 7.1f + k * 2.91f;
+            float seed = source.whoAmI * 7.1f + k * 2.91f;
             float ang = k * (MathHelper.TwoPi / embersCount) + MathF.Sin(seed) * 0.14f;
             float depthMult = 0.65f + (k % 4) * 0.42f;
             float travel = r + 18f + MathF.Pow(blastT, 0.75f) * 1280f * depthMult;
@@ -7002,10 +7019,10 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
                 0f
             );
         }
-        if (IsCorridorFinale)
+        if (vortex)
         {
             EffectDrawing.DrawAccretionVortex(
-                worldCenter: Projectile.Center,
+                worldCenter: source.Center,
                 diameterPx: MathHelper.Lerp(r * 6.5f, r * 1.4f, blastEase),
                 intensity: 1.85f * blastFade,
                 suctionSpeed: 10.5f,
@@ -7031,7 +7048,7 @@ public sealed class ArbiterSafeZoneCircleProjectile : ModProjectile
 
         // Обод безопасной зоны остаётся резким поверх взрыва, чтобы чётко выделять "глаз бури"
         EffectDrawing.DrawExactHazardRing(
-            sb, Projectile.Center, r, RingHalfThickness * 1.4f, Projectile.rotation,
+            sb, source.Center, r, RingHalfThickness * 1.4f, source.rotation,
             alpha: blastFade, armed: true,
             darkColor: darkEmber, primaryColor: whiteCore, accentColor: moltenGold
         );

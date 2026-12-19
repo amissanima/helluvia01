@@ -54,7 +54,54 @@ public sealed partial class MinaTheWitchBoss
     private int _palmAge, _counterTick, _counterTarget = -1;
     private ulong _starsUntil;
     internal bool StarsOpen => Main.GameUpdateCount < _starsUntil;
-    internal void OpenStars() => _starsUntil = Main.GameUpdateCount + 2;
+    private int _rubyIndex = -1;
+    internal MinaAmuletWardOrbProjectile RubyWard
+    {
+        get
+        {
+            if (_rubyIndex < 0 || _rubyIndex >= Main.maxProjectiles) return null;
+            Projectile p = Main.projectile[_rubyIndex];
+            return p.active && (int)p.ai[0] == NPC.whoAmI && p.ai[1] == 0f
+                ? p.ModProjectile as MinaAmuletWardOrbProjectile : null;
+        }
+    }
+
+    internal void OpenStars(int index)
+    {
+        _starsUntil = Main.GameUpdateCount + 2;
+        _rubyIndex = index;
+    }
+
+    private bool _waitingForRuby;
+    private bool HoldForRuby()
+    {
+        if (RubyWard?.Holding != true || _state == BossPhaseState.DeathSupernova)
+        {
+            if (_waitingForRuby)
+            {
+                _waitingForRuby = false;
+                NPC.damage = Balance.BaseContactDamage;
+                _idleSnapCooldown = 32;
+                NPC.netUpdate = true;
+            }
+            return false;
+        }
+        if (!_waitingForRuby)
+        {
+            _waitingForRuby = true;
+            ResetAttackTransientState();
+            ClearTransientAttackProjectiles(includeWards: false);
+            _palmAge = 0;
+            SetAnimState(MinaAnimState.Hover, forceRestart: true);
+            NPC.netUpdate = true;
+        }
+        NPC.damage = 0;
+        NPC.velocity = new Vector2(0f, 0.45f * MathF.Sin(Main.GameUpdateCount * 0.08f));
+        NPC.rotation *= 0.72f;
+        _spriteBlurIntensity *= 0.78f;
+        _palmAuraIntensity *= 0.78f;
+        return true;
+    }
     internal bool CanSendRuby => _state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana;
 
     internal bool CanCounter(Player player) =>

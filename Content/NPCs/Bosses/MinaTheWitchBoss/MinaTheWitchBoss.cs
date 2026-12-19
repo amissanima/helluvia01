@@ -275,6 +275,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         }
 
         if (!Main.dedServ) TickDashFeedback();
+        if (HoldForRuby()) return;
         if (_pierceImpactCooldown > 0)
             _pierceImpactCooldown--;
 

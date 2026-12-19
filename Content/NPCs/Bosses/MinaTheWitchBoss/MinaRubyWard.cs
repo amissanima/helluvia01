@@ -18,6 +18,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const int Cycle = Jump + Telegraph + Fire, Crack = 24;
     private const int BreakAt = Shots * Cycle + Crack, GatherAt = BreakAt + 12 * 60;
     private const int Gather = 166, Dock = 36, Cooldown = 40 * 60;
+    private const int BlastAt = GatherAt + Gather;
+    private const int DockAt = BlastAt + ArbiterSafeZoneCircleProjectile.BlastTicks;
+    private const float RefugeRadius = 184f;
+    internal bool Holding => SlotIndex == 0 && Age >= GatherAt - 1 && Age < DockAt;
+    internal Vector2 Core => _fracture;
+    internal float Iris => Unit((Age - GatherAt) / (float)Gather);
     private const int StarCount = 34;
     private static readonly Color Ruby = new(246, 9, 39);
     private static readonly Color Blood = new(34, 0, 7);
@@ -29,9 +35,18 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private bool Firing => Hunting && Step >= Jump + Telegraph;
     internal bool Scattered => SlotIndex == 0 && Age >= BreakAt && Age < GatherAt + Gather;
 
-    internal void DebugStart(bool shatter)
+    private bool _blastPlayed;
+
+    internal void DebugStart(string key, Player player)
     {
-        Projectile.ai[2] = shatter ? Shots * Cycle : 0;
+        _blastPlayed = false;
+        Projectile.ai[2] = key == "stars" ? Shots * Cycle : 0;
+        if (key == "gather")
+        {
+            Projectile.Center = player.Center + new Vector2(355f * player.direction, -90f);
+            AnchorField(player.Center);
+            Projectile.ai[2] = GatherAt - 24;
+        }
         Projectile.netUpdate = true;
     }
 
@@ -50,6 +65,17 @@ public sealed partial class MinaAmuletWardOrbProjectile
         _fracture = reader.ReadVector2();
         _nodes = null;
         _aim = reader.ReadSingle();
+    }
+
+    private void AnchorField(Vector2 center)
+    {
+        _fracture = Projectile.Center;
+        _from = center;
+        _to = Main.netMode == NetmodeID.SinglePlayer
+            ? (new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f + new Vector2(500f)) / Main.GameViewMatrix.Zoom
+            : new Vector2(1460f, 1040f);
+        _nodes = null;
+        _blastPlayed = false;
     }
 
     private void TickRuby(MinaTheWitchBoss boss, Vector2 orbit)
@@ -97,13 +123,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
         if (Age == Shots * Cycle + 1)
         {
-            _fracture = Projectile.Center;
-            // Reuse the synchronized jump endpoints after the final shot.
-            _from = boss.NPC.target < Main.maxPlayers ? Main.player[boss.NPC.target].Center : _fracture;
-            _to = Main.netMode == NetmodeID.SinglePlayer
-                ? (new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f + new Vector2(500f)) / Main.GameViewMatrix.Zoom
-                : new Vector2(1460f, 1040f);
-            _nodes = null;
+            AnchorField(boss.NPC.target < Main.maxPlayers ? Main.player[boss.NPC.target].Center : Projectile.Center);
             Projectile.netUpdate = Main.netMode != NetmodeID.MultiplayerClient;
             if (!Main.dedServ) SoundEngine.PlaySound(SoundID.Shatter, _fracture);
         }
@@ -116,12 +136,21 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.83f, _aim, 0.14f, 0.26f, 0.19f);
                 ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.34f, 0.74f, 0.17f);
                 SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.55f }, _fracture);
-                EffectDrawing.SpawnParallaxNeedleWave(_fracture, 66, 13f, 46f, Ruby, Color.White);
+                float span = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
+                float speed = Math.Clamp(span / 22f, 82f, 182f);
+                for (int i = 0; i < 24; i++)
+                {
+                    float angle = _aim + MathHelper.TwoPi * i / 24f;
+                    EffectDrawing.SpawnParallaxNeedleWave(_fracture, 6, speed * 0.52f, speed, Ruby, Color.White,
+                        drag: 0.965f, minLife: 30, maxLife: 51, lengthScale: 1.85f, coneAngle: angle, coneSpread: 0.28f);
+                }
+                EffectDrawing.SpawnParallaxNeedleWave(_fracture, 48, 14f, 48f, Ruby, new Color(255, 179, 192),
+                    drag: 0.93f, minLife: 19, maxLife: 38, lengthScale: 1.28f);
             }
         }
         if (Scattered)
         {
-            boss.OpenStars();
+            boss.OpenStars(Projectile.whoAmI);
             EnsureNodes();
             if (!Main.dedServ && Age == GatherAt + Gather - 9)
             {
@@ -132,8 +161,18 @@ public sealed partial class MinaAmuletWardOrbProjectile
             if (Age == GatherAt && !Main.dedServ) SoundEngine.PlaySound(SoundID.Item29, _fracture);
             return;
         }
-        if (Age < GatherAt + Gather) return;
-        float back = (Age - GatherAt - Gather) / (float)Dock;
+        if (Age < BlastAt) return;
+        if (Age < DockAt)
+        {
+            boss.OpenStars(Projectile.whoAmI);
+            if (!_blastPlayed && Age == BlastAt && !Main.dedServ)
+            {
+                _blastPlayed = true;
+                IgniteRefuge(boss);
+            }
+            return;
+        }
+        float back = (Age - DockAt) / (float)Dock;
         Projectile.Center = Vector2.SmoothStep(_fracture, orbit, Math.Clamp(back, 0f, 1f));
         if (back >= 1f)
         {
@@ -142,9 +181,38 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
     }
 
+    private void IgniteRefuge(MinaTheWitchBoss boss)
+    {
+        Player local = Main.LocalPlayer;
+        ShakeRuby(31f);
+        SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.41f, Volume = 1.20f }, _fracture);
+        SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.18f }, _fracture);
+        ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.39f, 1.14f, 0.12f);
+        ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 103, 124), 0.33f, 2, 19, _fracture);
+        for (int i = 0; i < 24; i++)
+        {
+            float angle = i * MathHelper.TwoPi / 24f;
+            Vector2 edge = _fracture + angle.ToRotationVector2() * (RefugeRadius + 12f);
+            EffectDrawing.SpawnParallaxNeedleWave(edge, 6, 24f, 89f, Ruby, Color.White, drag: 0.954f,
+                minLife: 18, maxLife: 36, lengthScale: 1.75f, coneAngle: angle, coneSpread: 0.43f);
+        }
+        // A single Arbiter-style hit, resolved on the player's client.
+        if (!local.active || local.dead || local.creativeGodMode || InsideRefuge(local.Center)) return;
+        if (boss.NPC.target != local.whoAmI && Vector2.DistanceSquared(local.Center, boss.NPC.Center) > 4600f * 4600f &&
+            Vector2.DistanceSquared(local.Center, _fracture) > 2800f * 2800f) return;
+        local.Hurt(Terraria.DataStructures.PlayerDeathReason.ByNPC(boss.NPC.whoAmI),
+            Projectile.damage * 3, Math.Sign(local.Center.X - _fracture.X), dodgeable: false);
+    }
+
     private void DrawWard(SpriteBatch sb)
     {
         if (Scattered) { DrawConstellation(sb); return; }
+        if (SlotIndex == 0 && Age >= BlastAt && Age < DockAt)
+        {
+            ArbiterSafeZoneCircleProjectile.DrawArbiterBlast(sb, Projectile, RefugeRadius, Age - BlastAt, false, true);
+            DrawRupture(sb, _fracture - Main.screenPosition, Age - BreakAt, 1f);
+            return;
+        }
         if (Hunting && Step >= Jump)
             ConclaveWatcherEyeProjectile.DrawConclaveRay(sb, Projectile.Center, _aim, Projectile.whoAmI,
                 Step - Jump, Telegraph, Fire, Locked, Cycle - Step + 10, 0, false);

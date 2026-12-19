@@ -43,16 +43,17 @@ public sealed partial class MinaAmuletWardOrbProjectile
         {
             ref Node n = ref nodes[i];
             n.Parent = -1;
+            n.LinkEnd = Math.Clamp(MathF.Round(ThreadTicks * (n.Distance / far)), 1f, ThreadTicks);
             float best = n.Distance;
             for (int j = 0; j < i; j++)
             {
                 float edge = Vector2.Distance(n.Goal, nodes[j].Goal);
-                if (edge >= best || nodes[j].Distance > n.Distance * 0.91f) continue;
+                if (edge >= best || nodes[j].Distance > n.Distance * 0.91f ||
+                    nodes[j].LinkEnd >= n.LinkEnd) continue;
                 best = edge;
                 n.Parent = j;
             }
             n.LinkStart = n.Parent < 0 ? 0f : nodes[n.Parent].LinkEnd;
-            n.LinkEnd = ThreadTicks * n.Distance / far;
             float rank = i / (float)(StarCount - 1);
             n.PullAt = ThreadTicks + 82f * (1f - rank);
             n.Duration = 20f + 53f * rank;
@@ -77,6 +78,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private bool TouchesStar(Rectangle box)
     {
+        if (Age >= GatherAt && InsideRefuge(box.Center.ToVector2())) return false;
         Vector2 min = box.TopLeft(), max = min + box.Size();
         foreach (Node n in EnsureNodes())
         {
@@ -111,20 +113,50 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private void DrawRupture(SpriteBatch sb, Vector2 p, int age, float gathered)
     {
         float time = Main.GlobalTimeWrappedHourly;
-        float flash = 1f - Unit(age / 36f);
+        float flash = 1f - Unit(age / 47f);
+        float rise = Unit((Age - GatherAt) / (float)Gather);
+        float power = rise * rise;
+        float beat = (age / 57f + 0.85f * power) % 1f;
+        float envelope = (1f - beat) * (1f - beat);
+        float waveSize = 146f + 332f * power;
+        for (int orbit = 0; orbit < 3; orbit++)
+        {
+            float t = (beat + orbit / 3f) % 1f;
+            float angle = time * (orbit == 1 ? -1.12f : 0.82f) + orbit * MathHelper.Pi / 3f;
+            float diameter = 41f + (1f - MathF.Pow(1f - t, 1.6f)) * waveSize;
+            float depth = 0.36f + 0.28f * (0.5f + 0.5f * MathF.Sin(time * 1.85f + orbit * 2f));
+            float opacity = MathF.Pow(1f - t, 1.45f);
+            Ring(sb, p, diameter, depth, angle, Ruby, 1.25f * opacity);
+            Ring(sb, p, diameter * 0.85f, depth, angle, Color.White, 0.84f * opacity);
+        }
         float pulse = 0.5f + 0.5f * MathF.Sin(time * 6f);
         float radius = 21f + pulse * 3f + 16f * gathered;
         Texture2D glow = EffectDrawing.SoftBloomCircle;
         sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, 0.62f + 0.28f * pulse), 0f,
             glow.Size() * 0.5f, (128f + 180f * gathered + 370f * flash) / glow.Width, SpriteEffects.None, 0f);
-        if (age < 52)
+        sb.Draw(glow, p, null, EffectDrawing.Emission(Ruby, envelope * (0.94f + power)),
+            0f, glow.Size() * 0.5f, (195f + beat * 142f + 520f * power) / glow.Width, SpriteEffects.None, 0f);
+        sb.Draw(glow, p, null, EffectDrawing.Emission(Color.White, 0.61f * envelope),
+            0f, glow.Size() * 0.5f, (64f + 122f * power) / glow.Width, SpriteEffects.None, 0f);
+        if (age < 68)
         {
+            float screen = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
             for (int i = 0; i < 4; i++)
             {
-                float t = Unit((age - i * 4f) / 36f);
+                float t = Unit((age - i * 5f) / 52f);
                 if (t <= 0f || t >= 1f) continue;
-                Ring(sb, p, 70f + (1f - MathF.Pow(1f - t, 3f)) * (890f - i * 104f),
-                    0.73f + i * 0.06f, i * 1.3f, i % 2 == 0 ? Ruby : Color.White, 1f - t);
+                float diameter = 74f + (1f - MathF.Pow(1f - t, 2.45f)) * screen * (1.12f - i * 0.095f);
+                float fade = 1f - MathHelper.SmoothStep(0f, 1f, t);
+                Ring(sb, p, diameter, 0.90f + i * 0.03f, i * 1.3f, i % 2 == 0 ? Ruby : Color.White, 1.34f * fade);
+                Ring(sb, p, diameter * 0.958f, 0.90f + i * 0.03f, i * 1.3f, Ruby, 0.56f * fade);
+            }
+            if (age < 30)
+            {
+                EffectDrawing.DrawSphericalLightningCage(sb, p, 46f + age * 5.8f, time * 6f, 3f,
+                    frontHalf: true, darkColor: Blood, glowColor: Ruby, coreColor: Color.White,
+                    arcCount: 6, opacity: 1f - age / 30f, thicknessPx: 3.5f);
+                EffectDrawing.DrawSharpCrossFlare(p, MathHelper.PiOver2, 0.17f, 670f * flash,
+                    27f * flash, Blood, Ruby, Color.White, flash, 0.32f);
             }
             for (int i = 0; i < 28; i++)
             {
@@ -146,24 +178,71 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private static void DrawFilament(SpriteBatch sb, Vector2 a, Vector2 b, float reach, float phase, float alpha)
     {
         Vector2 d = b - a;
-        if (reach <= 0f || d.LengthSquared() < 4f || alpha < 0.01f) return;
-        Vector2 side = new Vector2(-d.Y, d.X).SafeNormalize(Vector2.UnitY);
+        float length = d.Length() * reach;
+        if (length < 1f || alpha < 0.01f) return;
+        Texture2D ribbon = EffectDrawing.SoftBeamRibbon;
+        float angle = d.ToRotation();
+        Vector2 origin = new(0f, ribbon.Height * 0.5f);
         float time = Main.GlobalTimeWrappedHourly;
-        float beat = (time * 1.8f + phase) % 1f;
-        Vector2 last = a;
-        for (int j = 1; j <= 12; j++)
+        float shimmer = 0.92f + 0.08f * MathF.Sin(time * 4f + phase);
+        void Layer(float width, Color color, float power)
         {
-            float t = j * reach / 12f;
-            float flicker = MathF.Sin(phase + time * 7f + t * 9f);
-            float wave = MathF.Sin(t * MathHelper.Pi) * (6f * flicker + 2f * MathF.Sin(t * 23f - time * 14f));
-            Vector2 next = a + d * t + side * wave;
-            float spark = MathF.Max(0f, 1f - 8f * MathF.Abs(t - beat));
-            MinaTheWitchBoss.Stroke(sb, last, next, 4.1f + spark, new Color(235, 27, 62, 0) * (0.38f * alpha));
-            MinaTheWitchBoss.Stroke(sb, last, next, 1.2f + spark * 1.4f,
-                new Color(255, 234, 243, 0) * ((0.78f + 0.20f * flicker + spark * 0.4f) * alpha));
-            last = next;
+            sb.Draw(ribbon, a, null, EffectDrawing.Emission(color, power * alpha * shimmer),
+                angle, origin, new Vector2(length / ribbon.Width, width / ribbon.Height), SpriteEffects.None, 0f);
         }
-        if (reach < 1f) EffectDrawing.DrawSharpCrossFlare(last, d.ToRotation(), 0.16f, 29f, 4f, Blood, Ruby, Color.White, alpha);
+        Layer(21f, new Color(245, 48, 89), 0.17f);
+        Layer(8f, new Color(255, 181, 204), 0.42f);
+        Layer(3.4f, Color.White, 0.99f);
+        float beat = (time * 0.83f + phase) % 1f;
+        Vector2 glint = a + d * reach * beat;
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        sb.Draw(bloom, glint, null, EffectDrawing.Emission(Color.White, 0.48f * alpha * MathF.Sin(beat * MathHelper.Pi)),
+            angle, bloom.Size() * 0.5f, new Vector2(Math.Min(length, 86f) / bloom.Width, 8f / bloom.Height), SpriteEffects.None, 0f);
+        if (reach < 1f)
+            EffectDrawing.DrawSharpCrossFlare(a + d * reach, angle, 0.16f, 39f, 4f, Blood, Ruby, Color.White, alpha);
+    }
+
+    private bool InsideRefuge(Vector2 point) =>
+        Vector2.DistanceSquared(point, _fracture) <= RefugeRadius * RefugeRadius;
+
+    private void DrawRefuge(SpriteBatch sb, Vector2 origin, int recall)
+    {
+        float time = Main.GlobalTimeWrappedHourly;
+        Vector2 center = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+        Vector2 extent = (center - new Vector2(65f)) / Main.GameViewMatrix.Zoom;
+        Vector2 offset = origin - center;
+        float ratio = Math.Max(MathF.Abs(offset.X) / Math.Max(1f, extent.X),
+            MathF.Abs(offset.Y) / Math.Max(1f, extent.Y));
+        // Keep a direction cue on screen even if the player kites away before recall.
+        if (ratio > 1f)
+        {
+            Vector2 hint = center + offset / ratio;
+            Vector2 axis = offset.SafeNormalize(Vector2.UnitX);
+            float pulse = 0.75f + 0.25f * MathF.Sin(time * 9f);
+            for (int i = -1; i <= 1; i += 2)
+                MinaTheWitchBoss.Stroke(sb, hint - axis.RotatedBy(i * 0.56f) * 18f, hint,
+                    3f, new Color(255, 216, 228, 0) * pulse);
+            EffectDrawing.DrawSharpCrossFlare(hint - axis * 26f, time, 0.15f, 41f, 5f,
+                Blood, Ruby, Color.White, pulse);
+        }
+        if (recall < 0) return;
+        float t = Unit(recall / (float)Gather);
+        float alpha = 0.42f + 0.58f * Unit(recall / 18f);
+        bool inside = InsideRefuge(Main.LocalPlayer.Center);
+        Color rim = inside ? new Color(255, 224, 162) : new Color(255, 56, 92);
+        EffectDrawing.DrawExactHazardRing(sb, _fracture, RefugeRadius, 5.5f, time * 0.85f,
+            alpha, t > 0.80f, Blood, rim, Color.White);
+        float countdown = RefugeRadius + 326f * (1f - t);
+        EffectDrawing.DrawExactHazardRing(sb, _fracture, countdown, 2.6f, -time,
+            alpha * (0.34f + 0.55f * t), false, Blood, Color.White, Ruby);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector2 dir = (time * 0.32f + i * MathHelper.PiOver4).ToRotationVector2();
+            Vector2 tip = origin + dir * (RefugeRadius + 10f + 11f * (1f - (time * 1.6f % 1f)));
+            for (int side = -1; side <= 1; side += 2)
+                MinaTheWitchBoss.Stroke(sb, tip, tip + dir.RotatedBy(side * 0.56f) * 14f,
+                    2.1f, new Color(255, 244, 237, 0) * alpha);
+        }
     }
 
     private void DrawConstellation(SpriteBatch sb)
@@ -182,11 +261,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
             if (recall > 0)
             {
                 Vector2 a = n.Parent < 0 ? origin : points[n.Parent];
-                float reach = Unit((recall - n.LinkStart) / Math.Max(1f, n.LinkEnd - n.LinkStart));
+                float reach = Unit((recall - n.LinkStart) / Math.Max(0.001f, n.LinkEnd - n.LinkStart));
                 DrawFilament(sb, a, points[i], reach, n.Phase, 1f - t * t);
             }
         }
         DrawRupture(sb, origin, age, collected / (float)StarCount);
+        DrawRefuge(sb, origin, recall);
         Texture2D bloom = EffectDrawing.SoftBloomCircle;
         for (int i = 0; i < StarCount; i++)
         {
@@ -194,6 +274,14 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float t = Pull(n, recall);
             if (t >= 1f) continue;
             Vector2 p = points[i];
+            float since = recall - MathF.Ceiling(n.LinkEnd);
+            float hit = since >= 0f ? MathF.Pow(1f - Unit(since / 19f), 2f) : 0f;
+            if (hit > 0f)
+            {
+                Ring(sb, p, 18f + since * 5.2f, 1f, 0f, Color.White, hit * 0.84f);
+                sb.Draw(bloom, p, null, EffectDrawing.Emission(Color.White, hit * 1.36f), 0f,
+                    bloom.Size() * 0.5f, (44f + hit * 68f) / bloom.Width, SpriteEffects.None, 0f);
+            }
             float pulse = 0.5f + 0.5f * MathF.Sin(age * (0.085f + i % 4 * 0.019f) + n.Phase);
             if (t > 0f)
             {
@@ -201,10 +289,10 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 MinaTheWitchBoss.Stroke(sb, prev, p, 3f, new Color(255, 94, 117, 0) * t);
                 MinaTheWitchBoss.Stroke(sb, prev, p, 1.2f, new Color(255, 235, 244, 0) * t);
             }
-            sb.Draw(bloom, p, null, EffectDrawing.Emission(Ruby, 0.32f + 0.19f * pulse), 0f,
-                bloom.Size() * 0.5f, (23f + pulse * 16f) / bloom.Width, SpriteEffects.None, 0f);
-            EffectDrawing.DrawSharpCrossFlare(p, n.Phase * 0.07f, 0.15f, 22f + pulse * 32f,
-                3.2f + pulse * 2.7f, Blood, Ruby, Color.White, 0.65f + pulse * 0.35f, 0.69f);
+            sb.Draw(bloom, p, null, EffectDrawing.Emission(Ruby, 0.32f + 0.19f * pulse + hit), 0f,
+                bloom.Size() * 0.5f, (23f + pulse * 16f + hit * 142f) / bloom.Width, SpriteEffects.None, 0f);
+            EffectDrawing.DrawSharpCrossFlare(p, n.Phase * 0.07f, 0.15f, 22f + pulse * 32f + hit * 100f,
+                3.2f + pulse * 2.7f + 9f * hit, Blood, Ruby, Color.White, 0.65f + pulse * 0.35f + 0.35f * hit, 0.69f);
         }
     }
 }

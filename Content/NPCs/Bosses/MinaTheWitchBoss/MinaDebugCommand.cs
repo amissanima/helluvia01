@@ -10,13 +10,13 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|clear> [orbs]
+/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|clear> [orbs]";
+    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|clear> [orbs]";
     public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, or through-pierce VFX.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
@@ -75,11 +75,11 @@ public sealed class MinaDebugCommand : ModCommand
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
         }
 
-        if (key is "ruby" or "stars")
+        if (key is "ruby" or "stars" or "gather")
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
-            boss.DebugRuby(key == "stars");
-            caller.Reply(key == "stars" ? "Mina -> ruby fracture" : "Mina -> 15 ruby shots", Color.Crimson);
+            boss.DebugRuby(key, caller.Player);
+            caller.Reply(key == "gather" ? "Mina -> constellation and safe circle" : key == "stars" ? "Mina -> ruby fracture" : "Mina -> 15 ruby shots", Color.Crimson);
             return;
         }
 
@@ -150,13 +150,13 @@ public sealed class MinaDebugCommand : ModCommand
 
 public sealed partial class MinaTheWitchBoss
 {
-    internal void DebugRuby(bool shatter)
+    internal void DebugRuby(string key, Player player)
     {
         foreach (Projectile p in Main.ActiveProjectiles)
         {
             if (p.ModProjectile is not MinaAmuletWardOrbProjectile ward ||
                 (int)p.ai[0] != NPC.whoAmI || p.ai[1] != 0f) continue;
-            ward.DebugStart(shatter);
+            ward.DebugStart(key, player);
             break;
         }
     }

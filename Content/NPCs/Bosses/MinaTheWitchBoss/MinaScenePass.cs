@@ -97,6 +97,8 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (!Main.dedServ)
             ScreenPostProcessSystem.UnregisterScenePass(this);
 
+        _irisDisc?.Dispose();
+        _irisDisc = null;
         _eclipseFade = 0f;
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
@@ -167,12 +169,43 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             backgroundColor = Color.Lerp(backgroundColor, new Color(8, 2, 16), _eclipseFade);
     }
 
+    private Texture2D? _irisDisc;
+    private Texture2D IrisDisc()
+    {
+        if (_irisDisc != null && !_irisDisc.IsDisposed) return _irisDisc;
+        const int side = 512;
+        var pixels = new Color[side * side];
+        for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+        {
+            float radius = new Vector2(x - 255.5f, y - 255.5f).Length() / 256f;
+            float edge = Math.Clamp((1f - radius) * 30f, 0f, 1f);
+            pixels[x + y * side] = Color.Black * MathHelper.SmoothStep(0f, 1f, edge);
+        }
+        _irisDisc = new Texture2D(Main.instance.GraphicsDevice, side, side);
+        _irisDisc.SetData(pixels);
+        return _irisDisc;
+    }
+
     private static bool BlackSky => TryGetActiveBoss(out var boss) && boss.StarsOpen;
 
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
         if (BlackSky)
         {
+            if (TryGetActiveBoss(out var mina) && mina.RubyWard is { Iris: > 0f } ward)
+            {
+                float t = ward.Iris;
+                if (t >= 1f) return;
+                Vector2 p = Vector2.Transform(ward.Core - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
+                Vector2 size = new(Main.screenWidth, Main.screenHeight);
+                float far = new Vector2(Math.Max(Math.Abs(p.X), Math.Abs(size.X - p.X)),
+                    Math.Max(Math.Abs(p.Y), Math.Abs(size.Y - p.Y))).Length();
+                float radius = far * 1.06f * (1f - MathHelper.SmoothStep(0f, 1f, t));
+                var disc = IrisDisc();
+                sb.Draw(disc, p, null, Color.White, 0f, disc.Size() * 0.5f, radius * 2f / disc.Width, SpriteEffects.None, 0f);
+                return;
+            }
             sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(-Main.screenWidth, -Main.screenHeight,
                 3 * Main.screenWidth, 3 * Main.screenHeight), Color.Black);
             return;
