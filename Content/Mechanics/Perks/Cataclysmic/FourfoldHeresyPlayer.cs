@@ -24,6 +24,7 @@ namespace helluvia01.Content.Mechanics.Perks
     public sealed class FourfoldHeresyPlayer : ModPlayer
     {
         private readonly int[] _archetypeTimers = new int[5];
+        private readonly StatModifier[] _originalClassDamage = new StatModifier[5];
         private float _cachedLowestClassBonus;
         private int _cachedTotalArmorPen;
 
@@ -106,7 +107,12 @@ namespace helluvia01.Content.Mechanics.Perks
             occult += pooledAdditive + harmonyAdditive + breadthAdditive;
             occult.Flat += melee.Flat + ranged.Flat + magic.Flat + summon.Flat;
 
-            // Обнуляем отдельные классовые бонусы, оставляя только общий OccultDamage
+            _originalClassDamage[(int)WeaponArchetype.Melee] = melee;
+            _originalClassDamage[(int)WeaponArchetype.Ranged] = ranged;
+            _originalClassDamage[(int)WeaponArchetype.Magic] = magic;
+            _originalClassDamage[(int)WeaponArchetype.Summon] = summon;
+
+            // Strip individual class bonuses; the item hook can restore part without touching the pool.
             melee = StatModifier.Default;
             ranged = StatModifier.Default;
             magic = StatModifier.Default;
@@ -118,6 +124,8 @@ namespace helluvia01.Content.Mechanics.Perks
 
             Player.GetArmorPenetration<OccultDamageClass>() += _cachedTotalArmorPen;
         }
+
+        internal StatModifier OriginalClassDamage(WeaponArchetype archetype) => _originalClassDamage[(int)archetype];
 
         public void RegisterArchetypeHit(WeaponArchetype archetype)
         {
@@ -211,6 +219,23 @@ namespace helluvia01.Content.Mechanics.Perks
         public override void HoldItem(Item item, Player player)
         {
             SyncItemDamageType(item, player);
+        }
+
+        public override void ModifyWeaponDamage(Item item, Player player, ref StatModifier damage)
+        {
+            if (OriginalArchetype == WeaponArchetype.None || item.DamageType is not OccultDamageClass
+                || !player.TryGetModPlayer(out FourfoldHeresyPlayer fp) || !fp.HasPerk)
+                return;
+
+            float retained = 1f - PerkStatPipeline.ResolveDownside(player, nameof(FourfoldHeresyPerk), "ClassStatLoss", 1f);
+            if (retained <= 0f)
+                return;
+
+            StatModifier original = fp.OriginalClassDamage(OriginalArchetype);
+            damage += Math.Max(0f, original.Additive - 1f) * retained;
+            damage *= 1f + Math.Max(0f, original.Multiplicative - 1f) * retained;
+            damage.Flat += Math.Max(0f, original.Flat) * retained;
+            damage.Base += Math.Max(0f, original.Base) * retained;
         }
 
         private void SyncItemDamageType(Item item, Player player)

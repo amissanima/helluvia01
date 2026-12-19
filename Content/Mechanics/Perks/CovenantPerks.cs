@@ -31,8 +31,6 @@ public sealed class InkBleedCovenantPerk : PerkDefinition
     // Параметры мировой чернильной лужи
     private const float BasePoolRadiusWorld = 185f;      // Базовый радиус лужи в мире (~11.5 блоков)
     private const float ExtraRadiusPerRank = 45f;        // +45 px (~2.8 блока) к радиусу за ранг
-    private const int PoolDurationTicks = 420;           // Длительность существования лужи (7 секунд)
-    private const int RespawnDelayTicks = 90;            // Пауза после высыхания перед новой каплей (1.5 сек)
 
     // Баффы ИГРОКА внутри зоны чернил
     public const float PlayerAttackSpeedBonus = 0.20f;   // +20% скорости атаки
@@ -43,8 +41,6 @@ public sealed class InkBleedCovenantPerk : PerkDefinition
     public const float EnemyDamageBonus = 0.15f;         // +15% урона врагов (без скорости атаки, чтобы не ломать боссов)
     public const float NonBossRegenPercentPerSec = 0.03f;// 3% макс. HP/сек регенерации обычным мобам (не боссам)
     // ==============================================
-
-    private int _respawnTimer;
 
     public override string DisplayName => "Sumi-e Ink Bleed";
     public override PerkRarity Rarity => PerkRarity.Profane;
@@ -70,7 +66,7 @@ public sealed class InkBleedCovenantPerk : PerkDefinition
         if (player.GetModPlayer<PerkPlayer>().GetStacks(nameof(InkBleedCovenantPerk)) <= 0)
             return false;
 
-        return CovenantVisualSystem.IsInsideInkPool(player.MountedCenter);
+        return InkPoolState.FindOwner(player.MountedCenter) != null;
     }
 
     public override void PreviewVisual(Player player, int nextRank)
@@ -91,86 +87,54 @@ public sealed class InkBleedCovenantPerk : PerkDefinition
 
     public override void UpdatePassive(Player player, int stacks)
     {
-        if (!CovenantVisualSystem.IsInsideInkPool(player.MountedCenter))
+        if (InkPoolState.FindOwner(player.MountedCenter) == null)
             return;
 
-        player.GetAttackSpeed(DamageClass.Generic) += PlayerAttackSpeedBonus;
-        player.GetDamage(DamageClass.Generic) += PlayerDamageBonus;
-        player.lifeRegen += PlayerLifeRegenPerSec * 2; // В Terraria 2 единицы lifeRegen = 1 HP/сек
+        player.GetAttackSpeed(DamageClass.Generic) += PerkStatPipeline.Resolve(player, Name, "AttackSpeed", PlayerAttackSpeedBonus);
+        player.GetDamage(DamageClass.Generic) += PerkStatPipeline.Resolve(player, Name, "Damage", PlayerDamageBonus);
+        player.lifeRegen += (int)MathF.Round(PerkStatPipeline.Resolve(player, Name, "LifeRegenPerSecond", PlayerLifeRegenPerSec) * 2f); // В Terraria 2 единицы lifeRegen = 1 HP/сек
     }
 
     public override void PostUpdate(Player player, int stacks)
     {
+        InkPoolState.TrySpawn(player, BasePoolRadiusWorld + ExtraRadiusPerRank * (stacks - 1));
         if (Main.dedServ || Main.myPlayer != player.whoAmI)
             return;
 
-        if (CovenantVisualSystem.HasActiveInkPool)
-        {
-            _respawnTimer = RespawnDelayTicks;
-
-            if (CovenantVisualSystem.TryGetActiveInkPool(out Vector2 poolCenter, out float poolRadius))
-            {
-                // 1. Падающие вниз капли туши с нижней кромки лужи
-                if (Main.rand.NextBool(3))
-                {
-                    float bottomAngle = Main.rand.NextFloat(MathHelper.Pi * 0.16f, MathHelper.Pi * 0.84f);
-                    float edgeDist = poolRadius * Main.rand.NextFloat(0.72f, 0.96f);
-                    Vector2 dripPos = poolCenter + bottomAngle.ToRotationVector2() * edgeDist;
-                    Vector2 dripVel = new(Main.rand.NextFloat(-0.22f, 0.22f), Main.rand.NextFloat(1.6f, 3.6f));
-
-                    ParticleSystem.Spawn(
-                        Main.rand.NextBool(3) ? ParticlePresets.CrimsonNeedle : ParticlePresets.AbyssAsh,
-                        dripPos,
-                        dripVel,
-                        scaleMult: Main.rand.NextFloat(0.65f, 0.95f),
-                        lifetimeOverride: Main.rand.Next(22, 36)
-                    );
-                }
-
-                // 2. Брызги туши из-под ног игрока при движении внутри лужи
-                if (player.velocity.LengthSquared() > 2.5f && Main.rand.NextBool(3) &&
-                    Vector2.DistanceSquared(player.MountedCenter, poolCenter) <= poolRadius * poolRadius)
-                {
-                    Vector2 splashVel = new(
-                        -player.velocity.X * 0.25f + Main.rand.NextFloat(-1.8f, 1.8f),
-                        Main.rand.NextFloat(-3.2f, -1.2f)
-                    );
-                    ParticleSystem.Spawn(ParticlePresets.CrimsonStar, player.Bottom, splashVel, scaleMult: 0.65f, lifetimeOverride: 16);
-                }
-            }
-
+        if (!InkPoolState.TryGetArea(out Vector2 poolCenter, out float poolRadius))
             return;
+
+        // 1. Падающие вниз капли туши с нижней кромки лужи
+        if (Main.rand.NextBool(3))
+        {
+            float bottomAngle = Main.rand.NextFloat(MathHelper.Pi * 0.16f, MathHelper.Pi * 0.84f);
+            float edgeDist = poolRadius * Main.rand.NextFloat(0.72f, 0.96f);
+            Vector2 dripPos = poolCenter + bottomAngle.ToRotationVector2() * edgeDist;
+            Vector2 dripVel = new(Main.rand.NextFloat(-0.22f, 0.22f), Main.rand.NextFloat(1.6f, 3.6f));
+
+            ParticleSystem.Spawn(
+                Main.rand.NextBool(3) ? ParticlePresets.CrimsonNeedle : ParticlePresets.AbyssAsh,
+                dripPos,
+                dripVel,
+                scaleMult: Main.rand.NextFloat(0.65f, 0.95f),
+                lifetimeOverride: Main.rand.Next(22, 36)
+            );
         }
 
-        if (_respawnTimer > 0)
+        // 2. Брызги туши из-под ног игрока при движении внутри лужи
+        if (player.velocity.LengthSquared() > 2.5f && Main.rand.NextBool(3) &&
+            Vector2.DistanceSquared(player.MountedCenter, poolCenter) <= poolRadius * poolRadius)
         {
-            _respawnTimer--;
-            return;
+            Vector2 splashVel = new(
+                -player.velocity.X * 0.25f + Main.rand.NextFloat(-1.8f, 1.8f),
+                Main.rand.NextFloat(-3.2f, -1.2f)
+            );
+            ParticleSystem.Spawn(ParticlePresets.CrimsonStar, player.Bottom, splashVel, scaleMult: 0.65f, lifetimeOverride: 16);
         }
-
-        // Выбираем случайную точку строго в зоне видимости экрана игрока с отступом от краёв
-        float zoom = Math.Max(0.5f, Main.GameViewMatrix.Zoom.X);
-        float halfVisW = (Main.screenWidth * 0.5f) / zoom;
-        float halfVisH = (Main.screenHeight * 0.5f) / zoom;
-
-        float marginX = Math.Min(160f, halfVisW * 0.35f);
-        float marginY = Math.Min(140f, halfVisH * 0.35f);
-
-        Vector2 spawnWorldPos = player.MountedCenter + new Vector2(
-            Main.rand.NextFloat(-halfVisW + marginX, halfVisW - marginX),
-            Main.rand.NextFloat(-halfVisH + marginY, halfVisH - marginY)
-        );
-
-        CovenantVisualSystem.SpawnWorldInkPool(
-            worldPos: spawnWorldPos,
-            maxRadiusWorld: BasePoolRadiusWorld + ExtraRadiusPerRank * (stacks - 1),
-            durationTicks: PoolDurationTicks
-        );
-        _respawnTimer = RespawnDelayTicks;
     }
     public override void CollectPlayerOverheadIcons(Player player, PerkPlayer perkPlayer, int stacks, List<OverheadIconEntry> entries)
         {
-            if (!CovenantVisualSystem.IsInsideInkPool(player.MountedCenter) || !ModContent.HasAsset(TexInkPool))
+            if (InkPoolState.FindOwner(player.MountedCenter) == null || !ModContent.HasAsset(TexInkPool))
                 return;
 
             entries.Add(new OverheadIconEntry(
@@ -182,7 +146,7 @@ public sealed class InkBleedCovenantPerk : PerkDefinition
 
         public override void CollectNpcOverheadIcons(NPC npc, Player localPlayer, PerkPlayer perkPlayer, int stacks, List<OverheadIconEntry> entries)
         {
-            if (!CovenantVisualSystem.IsInsideInkPool(npc.Center) || !ModContent.HasAsset(TexInkPool))
+            if (InkPoolState.FindOwner(npc.Center) == null || !ModContent.HasAsset(TexInkPool))
                 return;
 
             entries.Add(new OverheadIconEntry(ModContent.Request<Texture2D>(TexInkPool).Value));
@@ -353,10 +317,10 @@ public sealed class AshenTunnelVisionPerk : PerkDefinition
         player.GetDamage(DamageClass.Melee) += MeleeDamagePerRank * stacks;
         player.GetCritChance(DamageClass.Melee) += CritChancePerRank * stacks;
 
-        float moveMult = Math.Max(0.45f, 1f - MoveSpeedLossPerRank * stacks);
+        float moveMult = Math.Max(0.45f, 1f - PerkStatPipeline.ResolveDownside(player, Name, "MoveSpeedLoss", MoveSpeedLossPerRank * stacks));
         player.moveSpeed *= moveMult;
         player.maxRunSpeed *= moveMult;
-        player.statDefense *= Math.Max(0.50f, 1f - DefenseLossPerRank * stacks);
+        player.statDefense *= Math.Max(0.50f, 1f - PerkStatPipeline.ResolveDownside(player, Name, "DefenseLoss", DefenseLossPerRank * stacks));
     }
 
     public override void PostUpdate(Player player, int stacks)
@@ -364,10 +328,14 @@ public sealed class AshenTunnelVisionPerk : PerkDefinition
         if (Main.dedServ || Main.myPlayer != player.whoAmI)
             return;
 
+        float intensity = PerkStatPipeline.ResolveDownside(player, Name, "VeilIntensity", BaseVeilIntensity + ExtraIntensityPerRank * stacks);
+        if (intensity <= 0f)
+            return;
+
         float aimAngle = (Main.MouseWorld - player.MountedCenter).ToRotation();
         CovenantVisualSystem.RequestAshenVeil(
             aimAngle: aimAngle,
-            intensity: BaseVeilIntensity + ExtraIntensityPerRank * stacks,
+            intensity: intensity,
             plumeSizeScale: BasePlumeScale + ExtraPlumeScalePerRank * (stacks - 1),
             ribbonCount: BaseRibbonCount + ExtraRibbonsPerRank * (stacks - 1),
             swirlSpeed: AshSwirlSpeed
@@ -1012,12 +980,19 @@ public sealed class EclipseMartyrPerk : PerkDefinition
 
     public override void UpdatePassive(Player player, int stacks)
     {
-        int cap = Math.Max(100, (int)(player.statLifeMax2 * MaxLifeCapRatio));
+        player.GetCritChance(DamageClass.Generic) += SanctuaryCritChanceBonus;
+    }
+
+    public override void PostUpdateEquips(Player player, int stacks)
+    {
+        float loss = PerkStatPipeline.ResolveDownside(player, Name, "MaxLifeLoss", 1f - MaxLifeCapRatio);
+        if (loss <= 0f)
+            return;
+
+        int cap = Math.Min(player.statLifeMax2, Math.Max(100, (int)(player.statLifeMax2 * (1f - loss))));
         player.statLifeMax2 = cap;
         if (player.statLife > cap)
             player.statLife = cap;
-
-        player.GetCritChance(DamageClass.Generic) += SanctuaryCritChanceBonus;
     }
 
     public override void PostUpdate(Player player, int stacks)

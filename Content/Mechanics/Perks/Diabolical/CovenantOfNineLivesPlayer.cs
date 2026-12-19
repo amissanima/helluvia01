@@ -79,8 +79,14 @@ namespace helluvia01.Content.Mechanics.Perks
                 : Math.Clamp(_lives, 1, CovenantOfNineLivesPerk.MaxLives);
 
             float dmgBonus = CovenantOfNineLivesPerk.DamageBonusByLives[statTier];
+            if (dmgBonus < 0f)
+                dmgBonus = -PerkStatPipeline.ResolveDownside(Player, nameof(CovenantOfNineLivesPerk), "DamageDecay", -dmgBonus);
             float critBonus = CovenantOfNineLivesPerk.CritBonusByLives[statTier];
+            if (critBonus < 0f)
+                critBonus = -PerkStatPipeline.ResolveDownside(Player, nameof(CovenantOfNineLivesPerk), "CritDecay", -critBonus);
             float spdBonus = CovenantOfNineLivesPerk.SpeedBonusByLives[statTier];
+            if (spdBonus < 0f)
+                spdBonus = -PerkStatPipeline.ResolveDownside(Player, nameof(CovenantOfNineLivesPerk), "SpeedDecay", -spdBonus);
 
             Player.GetDamage(DamageClass.Generic) += dmgBonus;
             Player.GetCritChance(DamageClass.Generic) += critBonus;

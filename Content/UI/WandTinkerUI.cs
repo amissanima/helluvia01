@@ -11,6 +11,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.UI;
 using helluvia01.Content.Mechanics.TinkerWands.Data;
+using helluvia01.Content.Mechanics.Perks.WandSynergy;
 using helluvia01.Content.Mechanics.TinkerWands.Items;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.UI
@@ -238,7 +239,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.UI
             }
             ResizeEditor();
             base.Update(gameTime);
-            _preview.Update(ActiveWand.Engine, ActiveWand.LastCast, (float)gameTime.ElapsedGameTime.TotalSeconds);
+            _preview.Update(ActiveWand.Engine, ActiveWand.LastCast, (float)gameTime.ElapsedGameTime.TotalSeconds,
+                WandPacts.Resolve(Main.LocalPlayer), Players.WandGearPlayer.Resolve(Main.LocalPlayer));
             if (_panel.IsMouseHovering)
                 Main.LocalPlayer.mouseInterface = true;
         }

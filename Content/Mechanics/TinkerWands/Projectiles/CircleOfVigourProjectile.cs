@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using helluvia01.Content.Mechanics.TinkerWands.Players;
 using helluvia01.Content.Particles;
@@ -16,7 +17,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         private bool _healedLocalPlayer;
 
         public override void SetDefaults()
-        {
+                {
+            Projectile.DamageType = ModContent.GetInstance<WandDamage>();
             Projectile.width = 156;
             Projectile.height = 156;
             Projectile.friendly = false;

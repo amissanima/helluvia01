@@ -126,7 +126,7 @@ namespace helluvia01.Content.Mechanics.Perks
             // _guardGraceTicks защищает от двойного тика в тот же кадр, когда сработал Martyr's Ward.
             if (_cooldownTicks > 0 && _guardGraceTicks <= 0)
             {
-                modifiers.FinalDamage *= TriadOfPerditionPerk.CooldownVulnerabilityMultiplier;
+                modifiers.FinalDamage *= 1f + PerkStatPipeline.ResolveDownside(Player, nameof(TriadOfPerditionPerk), "CooldownVulnerability", TriadOfPerditionPerk.CooldownVulnerabilityMultiplier - 1f);
                 return;
             }
 
@@ -311,9 +311,10 @@ namespace helluvia01.Content.Mechanics.Perks
             _flashPulse = 1f;
 
             // Жертва 9% текущего HP при активации каждого кольца (не смертельна, оставляет минимум 1 HP)
-            if (Player.statLife > 1 && TriadOfPerditionPerk.BloodCostOnRingActivationRatio > 0f)
+            float cost = PerkStatPipeline.ResolveDownside(Player, nameof(TriadOfPerditionPerk), "RingBloodPrice", TriadOfPerditionPerk.BloodCostOnRingActivationRatio);
+            if (Player.whoAmI == Main.myPlayer && Player.statLife > 1 && cost > 0f)
             {
-                int bloodPrice = Math.Max(1, (int)MathF.Round(Player.statLife * TriadOfPerditionPerk.BloodCostOnRingActivationRatio));
+                int bloodPrice = Math.Max(1, (int)MathF.Round(Player.statLife * cost));
                 int actualLoss = Math.Min(Player.statLife - 1, bloodPrice);
                 if (actualLoss > 0)
                 {

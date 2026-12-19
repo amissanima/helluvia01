@@ -267,7 +267,14 @@ namespace helluvia01.Content.Mechanics.Perks
             }
 
             // 3. Периодический PixelSort (раз в 2с на 20 тиков) и ЧБ + CameraShake (раз в 2-5с) поверх всего
-            _glitchController.Update(player.MountedCenter, tier.Glitch);
+            float vision = PerkStatPipeline.ResolveDownside(player, nameof(CovenantOfNineLivesPerk), "Vision", 1f);
+            _glitchController.Update(player.MountedCenter, tier.Glitch with
+            {
+                PixelSortPeakIntensity = tier.Glitch.PixelSortPeakIntensity * vision,
+                BwIntensity = tier.Glitch.BwIntensity * vision,
+                BwFlashBoost = tier.Glitch.BwFlashBoost * vision,
+                CameraShakeStrength = tier.Glitch.CameraShakeStrength * vision
+            });
 
             // 4. Постоянный фоновый пакет постобработки текущего уровня жизней
             float severity = Math.Clamp((lost - 1) / 7f, 0f, 1f);
@@ -279,26 +286,26 @@ namespace helluvia01.Content.Mechanics.Perks
                 PlayerWorldCenter = player.MountedCenter,
                 VelocityUv = velocityUv,
 
-                GlowDarksIntensity = tier.GlowDarksIntensity,
+                GlowDarksIntensity = tier.GlowDarksIntensity * vision,
                 GlowDarksThreshold = MathHelper.Lerp(0.22f, 0.42f, heavyCurve),
                 GlowDarksRadius = MathHelper.Lerp(3.0f, 8.5f, heavyCurve),
                 GlowDarksTint = new Color(18, 3, 6),
 
-                EdgeRaysIntensity = tier.EdgeRaysIntensity,
+                EdgeRaysIntensity = tier.EdgeRaysIntensity * vision,
                 EdgeRaysThreshold = MathHelper.Lerp(0.18f, 0.09f, heavyCurve),
                 EdgeRaysLength = MathHelper.Lerp(0.015f, 0.055f, heavyCurve),
                 EdgeRaysColor = lives == 1 ? new Color(235, 28, 56) : new Color(185, 16, 42),
 
-                ReverseFisheyeStrength = tier.ReverseFisheye + heartFisheyeKick,
-                MotionBlurStrength = tier.MotionBlur * (0.25f + 0.75f * speedFactor),
+                ReverseFisheyeStrength = (tier.ReverseFisheye + heartFisheyeKick) * vision,
+                MotionBlurStrength = tier.MotionBlur * (0.25f + 0.75f * speedFactor) * vision,
                 RadialBlurStrength = lost <= 2 ? 0f : MathHelper.Lerp(0.01f, 0.045f, heavyCurve) * speedFactor,
 
-                FogDensity = tier.FogDensity,
+                FogDensity = tier.FogDensity * vision,
                 FogTurbulence = MathHelper.Lerp(0.55f, 1.25f, heavyCurve),
                 FogClearRadius = tier.FogClearRadius,
                 HeartWaveRadius = heartWaveRadius,
                 HeartWaveWidth = 0.18f,
-                HeartWaveGlow = heartWaveGlow,
+                HeartWaveGlow = heartWaveGlow * vision,
                 FogDarkColor = new Color(3, 1, 3),
                 FogScatterColor = new Color(135, 14, 34)
             };

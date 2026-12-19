@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
+using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using helluvia01.Content.Mechanics.TinkerWands.Systems;
 using helluvia01.Content.Particles;
@@ -18,7 +19,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         private int _bhAge;
 
         public override void SetDefaults()
-        {
+                {
+            Projectile.DamageType = ModContent.GetInstance<WandDamage>();
             Projectile.width = 56;
             Projectile.height = 56;
             Projectile.friendly = false;

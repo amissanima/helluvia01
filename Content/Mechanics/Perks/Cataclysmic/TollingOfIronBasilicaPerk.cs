@@ -51,7 +51,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0 || !player.TryGetModPlayer(out IronBasilicaPlayer ibp) || ibp.TremorRatio <= 0.01f)
                 return ScreenDistortionProfile.None;
 
-            float t = ibp.TremorRatio;
+            float t = PerkStatPipeline.ResolveDownside(player, nameof(TollingOfIronBasilicaPerk), "Vision", ibp.TremorRatio);
             return new ScreenDistortionProfile(
                 WorldWarp: 0.30f * t,
                 FocusWarp: 0.24f * t,
@@ -85,7 +85,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0 || !player.TryGetModPlayer(out IronBasilicaPlayer ibp) || ibp.ActiveProfile is not { } cfg)
                 return 1f;
 
-            return cfg.UseTimeMultiplier;
+            return 1f + PerkStatPipeline.ResolveDownside(player, nameof(TollingOfIronBasilicaPerk), "UseTime", cfg.UseTimeMultiplier - 1f);
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)
@@ -144,7 +144,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public void TryTriggerBasilicaToll(Vector2 impactPos, int hitDamage, DamageClass? damageClass, IronBasilicaProfile cfg)
         {
-            if (_tollCooldown > 0 || hitDamage <= 0)
+            if (Player.whoAmI != Main.myPlayer || _tollCooldown > 0 || hitDamage <= 0)
                 return;
 
             _tollCooldown = cfg.TollCooldownTicks;
@@ -174,6 +174,8 @@ namespace helluvia01.Content.Mechanics.Perks
 
                 NPC.HitInfo waveHit = npc.CalculateHitInfo(waveDamage, dir, crit: false, knockBack: 7.5f, damageType: effectiveClass);
                 npc.StrikeNPC(waveHit);
+                if (Main.netMode == NetmodeID.MultiplayerClient)
+                    NetMessage.SendStrikeNPC(npc, waveHit);
 
                 if (!npc.boss && npc.knockBackResist > 0f)
                 {
@@ -203,14 +205,13 @@ namespace helluvia01.Content.Mechanics.Perks
                     Main.instance.CameraModifiers.Add(new PunchCameraModifier(
                         impactPos,
                         Main.rand.NextVector2CircularEdge(1f, 1f),
-                        strength: 7.5f,
+                        strength: 7.5f * PerkStatPipeline.ResolveDownside(Player, nameof(TollingOfIronBasilicaPerk), "Vision", 1f),
                         vibrationCyclesPerSecond: 18f,
                         frames: 16,
                         distanceFalloff: 900f,
                         uniqueIdentity: "IronBasilicaToll"
                     ));
 
-                    ScreenPostProcessSystem.RequestFocusWarp(impactPos, strength: 0.52f, powerScale: 0.16f, maxRadius: 0.42f, chroma: 0.25f);
                 }
 
                 for (int i = 0; i < 22; i++)

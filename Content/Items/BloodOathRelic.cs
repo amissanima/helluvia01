@@ -118,7 +118,7 @@ public sealed class BloodOathRelic : ModItem, ICustomTooltipItem
 
         foreach (PerkDefinition perk in PerkRegistry.All)
         {
-            if (perkPlayer.GetStacks(perk.Name) < perk.MaxStacks)
+            if (perk.IsUnlocked(player) && perkPlayer.GetStacks(perk.Name) < perk.MaxStacks)
                 return true;
         }
 

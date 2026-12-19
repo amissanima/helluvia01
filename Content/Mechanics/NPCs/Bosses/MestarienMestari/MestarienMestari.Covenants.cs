@@ -41,7 +41,7 @@ public sealed partial class MestarienMestari
         PerkPlayer perkPlayer = player.GetModPlayer<PerkPlayer>();
         for (int i = 0; i < names.Length; i++)
         {
-            if (perkPlayer.GetStacks(names[i]) > 0 || perkPlayer.HasHereticCovenant(names[i]))
+            if (perkPlayer.GetEffectiveStacks(names[i]) > 0 || perkPlayer.HasHereticCovenant(names[i]))
                 return true;
         }
 

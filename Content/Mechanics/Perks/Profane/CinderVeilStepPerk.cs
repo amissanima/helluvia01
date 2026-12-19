@@ -38,7 +38,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override IReadOnlyList<string> TollLines => new[]
         {
-            "Dashes and cinder bursts blanket the arena in dense Ink & Ash Smoke Clouds for 5s, obscuring terrain and boss telegraphs",
+            "Dashes blanket the arena in dense ash for about 5s. Brimstone bursts still shed a local soot plume with the seal equipped.",
             $"-{(int)(DefensePenaltyRank1 * 100)}% / -{(int)(DefensePenaltyRank2 * 100)}% defense while shrouded in your own ash"
         };
 

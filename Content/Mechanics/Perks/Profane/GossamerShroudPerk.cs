@@ -61,8 +61,8 @@ namespace helluvia01.Content.Mechanics.Perks
             player.accRunSpeed *= speedFactor;
             player.wingTimeMax = (int)(player.wingTimeMax * MathF.Pow(WingTimeMultiplier, stacks));
 
-            player.statDefense *= MathF.Pow(DefenseMultiplier, stacks);
-            player.endurance -= EndurancePenalty * stacks;
+            player.statDefense *= MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(GossamerShroudPerk), "Defense", 1f - DefenseMultiplier), stacks);
+            player.endurance -= PerkStatPipeline.ResolveDownside(player, nameof(GossamerShroudPerk), "Endurance", EndurancePenalty * stacks);
 
             // Лёгкий призрачный след при быстром движении
             if (!Main.dedServ && player.velocity.LengthSquared() > 28f && Main.rand.NextBool(3))

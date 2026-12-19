@@ -432,6 +432,10 @@ namespace helluvia01.Content.Mechanics.Perks
 
         private void CheckHostileProjectilesHittingTwin()
         {
+            float transfer = PerkStatPipeline.ResolveDownside(Player, nameof(SchismOfTheJudasTwinPerk), "TwinDamageTransfer", SchismOfTheJudasTwinPerk.TwinDamageTransferRatio);
+            if (transfer <= 0f)
+                return;
+
             Rectangle twinRect = new(
                 (int)(_twinWorldPos.X - SchismOfTheJudasTwinPerk.TwinHitboxHalfWidthPx),
                 (int)(_twinWorldPos.Y - SchismOfTheJudasTwinPerk.TwinHitboxHalfHeightPx),
@@ -448,7 +452,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 if (proj.Colliding(proj.Hitbox, twinRect) != true)
                     continue;
 
-                int transferredDamage = Math.Max(1, (int)MathF.Round(proj.damage * 2f * SchismOfTheJudasTwinPerk.TwinDamageTransferRatio));
+                int transferredDamage = Math.Max(1, (int)MathF.Round(proj.damage * 2f * transfer));
                 int hitDir = proj.velocity.X >= 0f ? 1 : -1;
 
                 _twinHitCooldown = SchismOfTheJudasTwinPerk.TwinHitCooldownTicks;

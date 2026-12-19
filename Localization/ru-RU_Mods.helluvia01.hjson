@@ -182,6 +182,61 @@ Items: {
 		// DisplayName: Wand Of Swiftness Chassis
 		// Tooltip: ""
 	}
+
+	AetherRectifier: {
+		// DisplayName: Aether Rectifier
+		/* Tooltip:
+			'''
+			Damaging wand casts spend 12 Terraria mana for 22% more damage, including triggered payloads
+			No mana is spent by utility casts or when you have less than 12 mana
+			Uses no wand mana and cannot trigger automatic mana potions
+			''' */
+	}
+
+	FusekeepersLoupe: {
+		// DisplayName: Fusekeeper's Loupe
+		/* Tooltip:
+			'''
+			Increases wand critical strike chance by 5 percentage points
+			Triggered payloads gain an additional 15 percentage points
+			''' */
+	}
+
+	IndexwrightBoots: {
+		// DisplayName: Indexwright Boots
+		// Tooltip: 4% increased wand damage
+	}
+
+	IndexwrightCoat: {
+		// DisplayName: Indexwright Coat
+		// Tooltip: 6% increased wand damage
+	}
+
+	IndexwrightVisor: {
+		// DisplayName: Indexwright Visor
+		// Tooltip: 5% increased wand damage
+		// SetBonus: Ordered wands with at least two spells finish a reload cycle 25% sooner, unless the cast wraps the deck
+	}
+
+	RelayweaverMantle: {
+		// DisplayName: Relayweaver Mantle
+		// Tooltip: 8% increased wand damage
+	}
+
+	RelayweaverMask: {
+		// DisplayName: Relayweaver Mask
+		// Tooltip: 6% increased wand damage
+		/* SetBonus:
+			'''
+			Triggered payloads deal 25% more damage
+			Casts that launch at least two damaging shots at the muzzle deal 12% more muzzle-shot damage
+			''' */
+	}
+
+	RelayweaverTreads: {
+		// DisplayName: Relayweaver Treads
+		// Tooltip: 5% increased wand damage
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -508,6 +563,15 @@ Projectiles: {
 	// LuminousDrillProjectile.DisplayName: Luminous Drill Projectile
 	// BlackApertureRift.DisplayName: Black Aperture Rift
 	// BlackApertureLance.DisplayName: Black Aperture Lance
+	// MinaBolt.DisplayName: Mina Bolt
+	// MinaAmuletWardOrbProjectile.DisplayName: Mina Amulet Ward Orb Projectile
+	// MinaArcaneSparkProjectile.DisplayName: Mina Arcane Spark Projectile
+	// MinaAxiomPrismNodeProjectile.DisplayName: Mina Axiom Prism Node Projectile
+	// MinaBlackHoleProjectile.DisplayName: Mina Black Hole Projectile
+	// MinaHazardRingProjectile.DisplayName: Mina Hazard Ring Projectile
+	// MinaMeditationBeamProjectile.DisplayName: Mina Meditation Beam Projectile
+	// MinaOmegaSawProjectile.DisplayName: Mina Omega Saw Projectile
+	// MinaTransientVfxProjectile.DisplayName: Mina Transient Vfx Projectile
 }
 
 MonsterAffixes: {
@@ -571,7 +635,10 @@ Buffs: {
 	}
 }
 
-// DamageClasses.OccultDamageClass.DisplayName: occult damage
+DamageClasses: {
+	// OccultDamageClass.DisplayName: occult damage
+	// WandDamage.DisplayName: wand damage
+}
 
 Witness: {
 	RealityStatus: Реальность · патронов: {0}

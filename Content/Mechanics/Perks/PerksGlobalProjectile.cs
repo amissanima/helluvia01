@@ -1,108 +1,88 @@
 #nullable enable
 using System;
+using System.IO;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using Terraria.ModLoader.IO;
 
 namespace helluvia01.Content.Mechanics.Perks;
 
 public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
 {
     public override bool InstancePerEntity => true;
-    private bool _scaledApplied;
-    private float _friendlyScaleMult = 1f;
+    private float _appliedScale = 1f;
     private float _lastKnownScale = 1f;
+    private int _baseWidth;
+    private int _baseHeight;
 
     public override void OnSpawn(Projectile projectile, IEntitySource source)
     {
-        if (_scaledApplied)
+        Player? owner = GetProfileOwner(projectile);
+        if (owner?.GetModPlayer<PerkPlayer>().ActiveDiabolicalProfile is not { } cfg)
             return;
-
-        DiabolicalChaosProfile? cfg = GetActiveWorldDiabolicalProfile(projectile);
-        if (cfg == null)
-            return;
-
-        _scaledApplied = true;
 
         if (projectile.friendly && !projectile.hostile)
         {
-            // Оружие в руках игрока (взмахи мечей, копья, хлысты, йо-йо) уже масштабируется через PlayerWeaponScaleMultiplier
-            if (IsHeldWeaponProjectile(projectile))
-                return;
-
-            if (Math.Abs(cfg.PlayerProjectileScaleMultiplier - 1f) > 0.01f)
-            {
-                _friendlyScaleMult = cfg.PlayerProjectileScaleMultiplier;
-                ApplyScaleAndHitbox(projectile, _friendlyScaleMult);
-                _lastKnownScale = projectile.scale;
-            }
+            if (!IsHeldWeaponProjectile(projectile))
+                SetScale(projectile, ResolveFriendlyScale(owner, cfg));
             return;
         }
 
-        if (projectile.hostile)
+        if (!projectile.hostile)
+            return;
+
+        bool isArea = projectile.width >= 36 || projectile.height >= 36 || projectile.velocity.LengthSquared() < 1.5f;
+        float baseScale = isArea ? cfg.HostileAreaScaleMultiplier : cfg.HostileRegularProjectileScaleMultiplier;
+        SetScale(projectile, 1f + PerkStatPipeline.ResolveDownside(owner, nameof(LucifashsEndlessCarnagePerk),
+            isArea ? "HostileAreaSizeDelta" : "HostileProjectileSizeDelta", baseScale - 1f));
+
+        bool isClone = source is EntitySource_Misc { Context: "DiabolicalExtraProj" };
+        if (Main.netMode != NetmodeID.MultiplayerClient && cfg.ExtraHostileProjectile && !isClone &&
+            projectile.velocity.LengthSquared() >= 2.25f)
         {
-            bool isAreaAttack = projectile.width >= 36 || projectile.height >= 36 || projectile.velocity.LengthSquared() < 1.5f;
-            float scaleMult = isAreaAttack ? cfg.HostileAreaScaleMultiplier : cfg.HostileRegularProjectileScaleMultiplier;
+            float chance = PerkStatPipeline.ResolveDownside(owner, nameof(LucifashsEndlessCarnagePerk), "ExtraHostileProjectileChance", 1f);
+            if (chance <= 0f || (chance < 1f && Main.rand.NextFloat() >= chance))
+                return;
 
-            if (Math.Abs(scaleMult - 1f) > 0.01f)
-                ApplyScaleAndHitbox(projectile, scaleMult);
-
-            bool isCloneSource = source is EntitySource_Misc { Context: "DiabolicalExtraProj" };
-            if (cfg.ExtraHostileProjectile && !isCloneSource && projectile.velocity.LengthSquared() >= 2.25f)
-            {
-                float sign = Main.rand.NextBool() ? 1f : -1f;
-                Vector2 rotatedVel = projectile.velocity.RotatedBy(cfg.ExtraProjectileSpreadRadians * sign);
-                var cloneSource = new EntitySource_Misc("DiabolicalExtraProj");
-
-                int idx = Projectile.NewProjectile(
-                    cloneSource,
-                    projectile.Center,
-                    rotatedVel,
-                    projectile.type,
-                    projectile.damage,
-                    projectile.knockBack,
-                    projectile.owner,
-                    projectile.ai[0],
-                    projectile.ai[1],
-                    projectile.ai[2]
-                );
-
-                if (idx >= 0 && idx < Main.maxProjectiles)
-                {
-                    var cloneGlobal = Main.projectile[idx].GetGlobalProjectile<DiabolicalChaosGlobalProjectile>();
-                    cloneGlobal._scaledApplied = true;
-                    if (Math.Abs(scaleMult - 1f) > 0.01f)
-                        ApplyScaleAndHitbox(Main.projectile[idx], scaleMult);
-                }
-            }
+            float sign = Main.rand.NextBool() ? 1f : -1f;
+            Vector2 velocity = projectile.velocity.RotatedBy(cfg.ExtraProjectileSpreadRadians * sign);
+            // NewProjectile dispatches OnSpawn for the clone; the context prevents recursion, not normal scaling.
+            Projectile.NewProjectile(new EntitySource_Misc("DiabolicalExtraProj"), projectile.Center, velocity,
+                projectile.type, projectile.damage, projectile.knockBack, projectile.owner,
+                projectile.ai[0], projectile.ai[1], projectile.ai[2]);
         }
     }
 
     public override void PostAI(Projectile projectile)
     {
-        if (_friendlyScaleMult <= 1.01f || !projectile.friendly || projectile.hostile)
+        if (_appliedScale <= 1.01f || !projectile.friendly || projectile.hostile)
             return;
 
-        // Если ModProjectile.AI() жёстко перезаписал Projectile.scale обратно в 1.0f, возвращаем множитель
         if (Math.Abs(projectile.scale - 1f) < 0.01f && _lastKnownScale > 1.2f)
-            projectile.scale *= _friendlyScaleMult;
-
+            projectile.scale *= _appliedScale;
         _lastKnownScale = projectile.scale;
     }
 
-    public override void ModifyDamageHitbox(Projectile projectile, ref Rectangle hitbox)
+    public override void SendExtraAI(Projectile projectile, BitWriter bitWriter, BinaryWriter writer)
     {
-        if (_friendlyScaleMult <= 1.01f || !projectile.friendly || projectile.hostile)
-            return;
+        bool scaled = _appliedScale != 1f;
+        bitWriter.WriteBit(scaled);
+        if (scaled)
+            writer.Write(_appliedScale);
+    }
 
-        int targetW = Math.Max(hitbox.Width, (int)MathF.Round(hitbox.Width * _friendlyScaleMult));
-        int targetH = Math.Max(hitbox.Height, (int)MathF.Round(hitbox.Height * _friendlyScaleMult));
-        if (targetW > hitbox.Width || targetH > hitbox.Height)
+    public override void ReceiveExtraAI(Projectile projectile, BitReader bitReader, BinaryReader reader)
+    {
+        float scale = bitReader.ReadBit() ? reader.ReadSingle() : 1f;
+        if (float.IsFinite(scale) && scale is >= 0.1f and <= 8f)
         {
-            Point c = hitbox.Center;
-            hitbox = new Rectangle(c.X - targetW / 2, c.Y - targetH / 2, targetW, targetH);
+            // SyncProjectile has already assigned the sender's resized top-left position.
+            Vector2 networkPosition = projectile.position;
+            SetScale(projectile, scale);
+            projectile.position = networkPosition;
         }
     }
 
@@ -138,45 +118,53 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
         return false;
     }
 
-    private static void ApplyScaleAndHitbox(Projectile proj, float mult)
+    private void SetScale(Projectile projectile, float multiplier)
     {
-        Vector2 oldCenter = proj.Center;
-        proj.scale *= mult;
-        int newW = Math.Max(4, (int)MathF.Round(proj.width * mult));
-        int newH = Math.Max(4, (int)MathF.Round(proj.height * mult));
-        proj.Resize(newW, newH);
-        proj.Center = oldCenter;
-    }
+        multiplier = Math.Clamp(multiplier, 0.1f, 8f);
+        if (_appliedScale == multiplier)
+            return;
 
-    private static DiabolicalChaosProfile? GetActiveWorldDiabolicalProfile(Projectile proj)
-    {
-        if (proj.friendly && proj.owner >= 0 && proj.owner < Main.maxPlayers && Main.player[proj.owner].active)
+        if (_baseWidth == 0)
         {
-            if (Main.player[proj.owner].TryGetModPlayer(out PerkPlayer ownerPp))
-                return ownerPp.ActiveDiabolicalProfile;
-            return null;
+            _baseWidth = projectile.width;
+            _baseHeight = projectile.height;
         }
 
-        float bestDistSq = float.MaxValue;
-        DiabolicalChaosProfile? best = null;
-        for (int i = 0; i < Main.maxPlayers; i++)
+        Vector2 center = projectile.Center;
+        projectile.scale *= multiplier / _appliedScale;
+        int width = multiplier == 1f ? _baseWidth : Math.Max(4, (int)MathF.Round(_baseWidth * multiplier));
+        int height = multiplier == 1f ? _baseHeight : Math.Max(4, (int)MathF.Round(_baseHeight * multiplier));
+        // The default hit rectangle already uses the resized entity dimensions. Do not scale it again.
+        projectile.Resize(width, height);
+        projectile.Center = center;
+        _appliedScale = multiplier;
+        _lastKnownScale = projectile.scale;
+    }
+
+    private static Player? GetProfileOwner(Projectile projectile)
+    {
+        if (projectile.friendly && !projectile.hostile)
+            return (uint)projectile.owner < Main.maxPlayers && Main.player[projectile.owner].active ? Main.player[projectile.owner] : null;
+
+        Player? closest = null;
+        float bestDistance = float.MaxValue;
+        foreach (Player player in Main.ActivePlayers)
         {
-            Player p = Main.player[i];
-            if (!p.active || p.dead)
+            if (player.dead || player.GetModPlayer<PerkPlayer>().ActiveDiabolicalProfile == null)
                 continue;
 
-            if (p.TryGetModPlayer(out PerkPlayer cp) && cp.ActiveDiabolicalProfile is { } cfg)
+            float distance = Vector2.DistanceSquared(player.Center, projectile.Center);
+            if (distance < bestDistance)
             {
-                float d = Vector2.DistanceSquared(p.Center, proj.Center);
-                if (d < bestDistSq)
-                {
-                    bestDistSq = d;
-                    best = cfg;
-                }
+                bestDistance = distance;
+                closest = player;
             }
         }
-        return best;
+        return closest;
     }
+
+    private static float ResolveFriendlyScale(Player owner, DiabolicalChaosProfile cfg) =>
+        Math.Clamp(1f + PerkStatPipeline.Resolve(owner, nameof(LucifashsEndlessCarnagePerk), "FriendlyProjectileSizeDelta", cfg.PlayerProjectileScaleMultiplier - 1f), 0.1f, 8f);
 
     /// <summary>
     /// Возвращает множитель размера дружественного снаряда от активного Diabolical-пакта игрока (1f если не активен).
@@ -190,7 +178,7 @@ public sealed class DiabolicalChaosGlobalProjectile : GlobalProjectile
             && Main.player[proj.owner].TryGetModPlayer(out PerkPlayer ownerPp)
             && ownerPp.ActiveDiabolicalProfile is { } cfg)
         {
-            return Math.Max(0.1f, cfg.PlayerProjectileScaleMultiplier);
+            return ResolveFriendlyScale(Main.player[proj.owner], cfg);
         }
 
         return 1f;

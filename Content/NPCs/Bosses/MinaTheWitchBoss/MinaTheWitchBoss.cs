@@ -1,0 +1,792 @@
+#nullable enable
+using System;
+using System.IO;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
+using Terraria;
+using Terraria.GameContent;
+using Terraria.GameContent.Bestiary;
+using Terraria.ID;
+using Terraria.ModLoader;
+using helluvia01.Content.Graphics;
+using helluvia01.Content.Mechanics.Orbs;
+using helluvia01.Content.Particles;
+
+namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
+
+/// <summary>
+/// Каркас босса-ведьмочки MinaTheWitchBoss по архитектуре MestarienMestari.
+/// Класс назван MinaTheWitchBoss (а не MinaTheWitch), чтобы избежать конфликта ModType.Name
+/// с городским NPC helluvia01.Content.NPCs.Town.MinaTheWitch.
+/// </summary>
+[AutoloadBossHead]
+public sealed partial class MinaTheWitchBoss : ModNPC
+{
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Bosses/MinaTheWitchBoss";
+    public override string BossHeadTexture => "helluvia01/Content/Assets/NPCs/Bosses/MinaTheWitchBoss_Head_Boss";
+
+    public enum BossPhaseState : byte
+    {
+        IntroRitual = 0,
+        Phase1_HexWaltz = 1,
+        Phase2Transition_MeditationHell = 2,
+        Phase2_UnboundArcana = 3,
+        Phase25_AxiomSchism = 4,            // 6+ Axiom Orbs на 35% HP
+        Desperate_SampoCollapse = 5,        // 15% HP финальная буря
+        Desperate_TrueAxiomApotheosis = 6,  // 11+ Axiom Orbs истинный финал
+        DeathSupernova = 7
+    }
+
+    // 16 кадров 4x4 сетки:
+    // Row 0 (0..3):   Flying / Hover
+    // Row 1 (4..7):   Sharp high-speed dash
+    // Row 2 (8..11):  Flying palm-strike dash attack
+    // Row 3 (12..15): Power-up / Meditation pose
+    public enum MinaAnimState : byte
+    {
+        Hover = 0,
+        SnapDash = 1,
+        PalmStrike = 2,
+        Meditation = 3
+    }
+
+    private readonly record struct MinaAnimClip(int[] Frames, int TicksPerFrame, bool Loop = false, bool HoldLast = false);
+
+    private static readonly MinaAnimClip HoverClip = new([0, 1, 2, 3], TicksPerFrame: 7, Loop: true);
+    private static readonly MinaAnimClip SnapDashClip = new([4, 5, 6, 7], TicksPerFrame: 4, Loop: false, HoldLast: true);
+    private static readonly MinaAnimClip PalmStrikeClip = new([8, 9, 10, 11], TicksPerFrame: 5, Loop: false, HoldLast: true);
+    private static readonly MinaAnimClip MeditationClip = new([12, 13, 14, 15], TicksPerFrame: 8, Loop: false, HoldLast: true);
+
+    private static readonly MinaBalanceProfile Balance = MinaBalanceProfile.Default;
+    private static readonly MinaVisualProfile Visuals = MinaVisualProfile.Default;
+
+    private readonly EffectDrawing.AfterimageBuffer _afterimages = new(capacity: 12);
+
+    private MinaOrbScaleProfile _orbProfile = MinaOrbScaleProfile.FromOrbCount(0);
+    private MinaCovenantState _covenantState = new();
+    private MinaCueGate _cueGate;
+
+    private BossPhaseState _state = BossPhaseState.IntroRitual;
+    private MinaAnimState _animState = MinaAnimState.Hover;
+    private int _animStep;
+    private int _animCounter;
+    private int _currentFrameIndex;
+
+    private int _stateTimer;
+    private int _attackCycleIndex;
+    private int _wardRebuildTimer;
+    private float _sanctumRotation;
+    private float _amuletPower;
+    private float _palmAuraIntensity;
+    private Vector2 _meditationAnchor;
+
+    private bool _initialized;
+    private bool _phase2Triggered;
+    private bool _phase25Triggered;
+    private bool _desperateTriggered;
+    private bool _apotheosisTriggered;
+    private bool _readyToDie;
+
+    private const int DeathSupernovaDuration = 56;
+
+    private Asset<Texture2D>? _glowTexture;
+    private bool _glowChecked;
+
+    private SpriteEffects CurrentSpriteEffects =>
+        NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+
+    public MinaOrbScaleProfile OrbProfile => _orbProfile;
+    public BossPhaseState CurrentState => _state;
+
+    public bool IsVioletEclipseSkyActive =>
+        _state is BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase2_UnboundArcana
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis;
+
+    public bool IsSceneColoredPassActive =>
+        _state is BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+        || _miniMeditationActive;
+
+    private bool IsInvulnerablePhase =>
+        _state is BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.DeathSupernova;
+
+    private bool IsInMeditationVisual =>
+        _state is BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+        || _miniMeditationActive;
+
+    public bool TryGetCameraFocusLock(out Vector2 center)
+    {
+        if (_state is BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            && _meditationAnchor != Vector2.Zero)
+        {
+            center = _meditationAnchor;
+            return true;
+        }
+        center = Vector2.Zero;
+        return false;
+    }
+
+    public bool TryGetDesiredZoom(out float zoom, out float rate)
+    {
+        zoom = 1f;
+        rate = 0.14f;
+        if (_state is BossPhaseState.Phase2Transition_MeditationHell or BossPhaseState.Phase25_AxiomSchism)
+        {
+            zoom = 0.86f;
+            rate = 0.10f;
+            return true;
+        }
+        if (_state is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis)
+        {
+            zoom = 0.80f;
+            rate = 0.12f;
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryGetSubliminalAxiomText(out string text)
+    {
+        text = string.Empty;
+        if (_state != BossPhaseState.Desperate_TrueAxiomApotheosis)
+            return false;
+
+        if (_stateTimer >= 60 && _stateTimer < 70) { text = "THE AMULET REMEMBERS"; return true; }
+        if (_stateTimer >= 190 && _stateTimer < 200) { text = "XI AXIOMS AWAKE"; return true; }
+        if (_stateTimer >= 330 && _stateTimer < 342) { text = "SEEK THE UNCOUNTED"; return true; }
+        return false;
+    }
+
+    public override void SetStaticDefaults()
+    {
+        // Для 4x4 сетки держим 1, т.к. прямоугольник кадра считаем вручную в GetCurrentFrameRect(texture).
+        // Если перейдёшь на вертикальный спрайтшит 1x16 — поменяй Visuals.UseGrid4x4 = false и задай 16.
+        Main.npcFrameCount[Type] = Visuals.UseGrid4x4 ? 1 : Visuals.GridColumns * Visuals.GridRows;
+        NPCID.Sets.MustAlwaysDraw[Type] = true;
+        NPCID.Sets.MPAllowedEnemies[Type] = true;
+        NPCID.Sets.BossBestiaryPriority.Add(Type);
+
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Confused] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Poisoned] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.OnFire] = true;
+        NPCID.Sets.SpecificDebuffImmunity[Type][BuffID.Frostburn] = true;
+    }
+
+    public override void SetDefaults()
+    {
+        NPC.width = 58;
+        NPC.height = 84;
+        NPC.damage = Balance.BaseContactDamage;
+        NPC.defense = Balance.BaseDefense;
+        NPC.lifeMax = Balance.BaseMaxLife;
+        NPC.HitSound = SoundID.NPCHit54;
+        NPC.DeathSound = SoundID.NPCDeath52;
+        NPC.knockBackResist = 0f;
+        NPC.noGravity = true;
+        NPC.noTileCollide = true;
+        NPC.lavaImmune = true;
+        NPC.boss = true;
+        NPC.aiStyle = -1;
+        NPC.value = Item.buyPrice(gold: 28);
+        Music = MusicID.Boss5;
+    }
+
+    public override void SetBestiary(BestiaryDatabase database, BestiaryEntry bestiaryEntry)
+    {
+        bestiaryEntry.Info.AddRange(new IBestiaryInfoElement[]
+        {
+            BestiaryDatabaseNPCsPopulator.CommonTags.SpawnConditions.Times.NightTime,
+            new FlavorTextBestiaryInfoElement(
+                "A violet-robed seeker who discarded every wand after realizing the ruby around her neck was an unfinished Axiom. She moves like a blinked thought and strikes hard enough to fracture the screen."
+            )
+        });
+    }
+
+    public override void SendExtraAI(BinaryWriter writer)
+    {
+        writer.Write((byte)_orbProfile.OrbCount);
+        writer.Write((byte)_state);
+        writer.Write((byte)_animState);
+        writer.Write(_stateTimer);
+        writer.Write(_attackCycleIndex);
+        writer.Write(_sanctumRotation);
+        writer.WriteVector2(_meditationAnchor);
+        writer.Write(_phase2Triggered);
+        writer.Write(_phase25Triggered);
+        writer.Write(_desperateTriggered);
+        writer.Write(_apotheosisTriggered);
+        writer.Write(_readyToDie);
+        WriteAttackSync(writer);
+    }
+
+    public override void ReceiveExtraAI(BinaryReader reader)
+    {
+        int orbs = reader.ReadByte();
+        if (_orbProfile.OrbCount != orbs)
+            _orbProfile = MinaOrbScaleProfile.FromOrbCount(orbs);
+
+        _state = (BossPhaseState)reader.ReadByte();
+        _animState = (MinaAnimState)reader.ReadByte();
+        _stateTimer = reader.ReadInt32();
+        _attackCycleIndex = reader.ReadInt32();
+        _sanctumRotation = reader.ReadSingle();
+        _meditationAnchor = reader.ReadVector2();
+        _phase2Triggered = reader.ReadBoolean();
+        _phase25Triggered = reader.ReadBoolean();
+        _desperateTriggered = reader.ReadBoolean();
+        _apotheosisTriggered = reader.ReadBoolean();
+        _readyToDie = reader.ReadBoolean();
+        ReadAttackSync(reader);
+    }
+
+    public override void AI()
+    {
+        NPC.TargetClosest(faceTarget: false);
+        Player target = Main.player[NPC.target];
+
+        if (!_initialized)
+        {
+            InitializeEncounter(target);
+            _initialized = true;
+        }
+
+        if (_state != BossPhaseState.DeathSupernova && (!target.active || target.dead))
+        {
+            NPC.TargetClosest(faceTarget: false);
+            target = Main.player[NPC.target];
+            if (!target.active || target.dead)
+            {
+                NPC.velocity.Y -= 0.5f;
+                NPC.EncourageDespawn(20);
+                return;
+            }
+        }
+
+        // Не разворачиваем спрайт во время активного рывка ладонью (держит направление удара)
+        if (!IsMotionLockedToVelocity)
+            NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
+
+        _sanctumRotation += IsInMeditationVisual ? 0.026f : 0.015f;
+        _palmAuraIntensity = MathHelper.Lerp(_palmAuraIntensity, _isPalmStrikeActive ? 1f : 0f, _isPalmStrikeActive ? 0.35f : 0.14f);
+        float desiredAmuletPower = IsInMeditationVisual ? 1f : (_isPalmStrikeActive ? 0.85f : (_isSnapDashing ? 0.55f : 0.12f));
+        _amuletPower = MathHelper.Lerp(_amuletPower, desiredAmuletPower, 0.12f);
+
+        // Запись шлейфов AfterimageBuffer с реальным кадром 4x4 (очень сочно на рывках и ударах ладонью!)
+        if (!Main.dedServ && _state != BossPhaseState.DeathSupernova)
+        {
+            Texture2D tex = TextureAssets.Npc[Type].Value;
+            Rectangle frameRect = GetFrameRect(tex, _currentFrameIndex);
+            float scale = GetDrawScale(frameRect);
+            float interval = (_isSnapDashing || _isPalmStrikeActive) ? 0.014f : 0.055f;
+            _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(scale), CurrentSpriteEffects, frameRect, minIntervalSeconds: interval);
+        }
+
+        // Пересоздание защитных сфер амулета в обычных боевых фазах
+        if (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana)
+        {
+            if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
+            {
+                if (++_wardRebuildTimer >= _orbProfile.WardRebuildTicks)
+                {
+                    _wardRebuildTimer = 0;
+                    SpawnAmuletWardOrbs();
+                }
+            }
+            else
+            {
+                _wardRebuildTimer = 0;
+            }
+        }
+
+        if (IsInvulnerablePhase)
+            NPC.dontTakeDamage = true;
+
+        int floor = GetMinimumAllowedLife();
+        if (!_readyToDie && NPC.life < floor)
+            NPC.life = floor;
+
+        EvaluateHealthTransitions(target);
+
+        _stateTimer++;
+
+        switch (_state)
+        {
+            case BossPhaseState.IntroRitual:
+                RunIntroRitual(target);
+                break;
+            case BossPhaseState.Phase1_HexWaltz:
+                RunPhase1HexWaltz(target);
+                break;
+            case BossPhaseState.Phase2Transition_MeditationHell:
+                RunPhase2MeditationHell(target);
+                break;
+            case BossPhaseState.Phase2_UnboundArcana:
+                RunPhase2UnboundArcana(target);
+                break;
+            case BossPhaseState.Phase25_AxiomSchism:
+                RunPhase25AxiomSchism(target);
+                break;
+            case BossPhaseState.Desperate_SampoCollapse:
+                RunDesperateSampoCollapse(target);
+                break;
+            case BossPhaseState.Desperate_TrueAxiomApotheosis:
+                RunDesperateTrueAxiomApotheosis(target);
+                break;
+            case BossPhaseState.DeathSupernova:
+                RunDeathSupernova();
+                break;
+        }
+
+        // Плавное затухание угла наклона вне рывков
+        if (!_isSnapDashing && !_isPalmStrikeActive)
+            NPC.rotation = MathHelper.Lerp(NPC.rotation, MathHelper.Clamp(NPC.velocity.X * 0.012f, -0.18f, 0.18f), 0.16f);
+
+        Vector3 light = IsInMeditationVisual
+            ? new Vector3(1.15f, 0.25f, 1.35f)
+            : new Vector3(0.75f, 0.18f, 0.95f);
+        Lighting.AddLight(NPC.Center, light);
+    }
+
+    private void InitializeEncounter(Player target)
+    {
+        int maxOrbs = 0;
+        for (int i = 0; i < Main.maxPlayers; i++)
+        {
+            Player p = Main.player[i];
+            if (p.active && !p.dead)
+                maxOrbs = Math.Max(maxOrbs, p.GetModPlayer<AxiomOrbPlayer>().OrbCount);
+        }
+
+        _orbProfile = MinaOrbScaleProfile.FromOrbCount(maxOrbs);
+        _covenantState = EvaluatePlayerCovenants(target);
+
+        NPC.lifeMax = (int)(Balance.BaseMaxLife * _orbProfile.HealthMultiplier);
+        NPC.life = NPC.lifeMax;
+        NPC.dontTakeDamage = true;
+
+        _afterimages.Clear();
+        _cueGate.ResetAll();
+        _meditationAnchor = target.Center + new Vector2(0f, -250f);
+        _state = BossPhaseState.IntroRitual;
+        _stateTimer = 0;
+        SetAnimState(MinaAnimState.Meditation, forceRestart: true);
+        NPC.netUpdate = true;
+    }
+
+    private int GetMinimumAllowedLife()
+    {
+        if (!_phase2Triggered)
+            return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio));
+        if (_orbProfile.UnlocksAxiomSchism && !_phase25Triggered)
+            return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase25HealthRatio));
+        if (!_desperateTriggered)
+            return Math.Max(2, (int)MathF.Ceiling(NPC.lifeMax * Balance.DesperateHealthRatio));
+        if (!_readyToDie)
+            return 1;
+        return 0;
+    }
+
+    private void EvaluateHealthTransitions(Player target)
+    {
+        if (_state is BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.DeathSupernova)
+            return;
+
+        if (!_phase2Triggered && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio))
+        {
+            _phase2Triggered = true;
+            _meditationAnchor = target.Center + new Vector2(0f, -40f);
+            TransitionTo(BossPhaseState.Phase2Transition_MeditationHell);
+            BroadcastLine("Hold still. Let the red stone open its eyes.", Visuals.Palette.AmuletRuby);
+            return;
+        }
+
+        if (_phase2Triggered && _orbProfile.UnlocksAxiomSchism && !_phase25Triggered
+            && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase25HealthRatio))
+        {
+            _phase25Triggered = true;
+            _meditationAnchor = target.Center;
+            TransitionTo(BossPhaseState.Phase25_AxiomSchism);
+            BroadcastLine("Six axioms carried in flesh... Let's bend the rules a little.", Visuals.Palette.AmuletGold);
+            return;
+        }
+
+        if (_phase2Triggered && !_desperateTriggered
+            && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.DesperateHealthRatio))
+        {
+            _desperateTriggered = true;
+            _meditationAnchor = target.Center;
+            TransitionTo(BossPhaseState.Desperate_SampoCollapse);
+            BroadcastLine("No wands. No mercy. Only the last Axiom!", Visuals.Palette.AmuletGold);
+        }
+    }
+
+    private void TransitionTo(BossPhaseState next)
+    {
+        ClearTransientAttackProjectiles(includeWards: next is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis or BossPhaseState.DeathSupernova);
+        _state = next;
+        _stateTimer = 0;
+        _attackCycleIndex = 0;
+        ResetAttackTransientState();
+        NPC.dontTakeDamage = IsInvulnerablePhase;
+        _cueGate.ResetAll();
+
+        MinaAnimState defaultAnim = next is BossPhaseState.IntroRitual
+            or BossPhaseState.Phase2Transition_MeditationHell
+            or BossPhaseState.Phase25_AxiomSchism
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            ? MinaAnimState.Meditation
+            : MinaAnimState.Hover;
+        SetAnimState(defaultAnim, forceRestart: true);
+        NPC.netUpdate = true;
+    }
+
+    private void ClearTransientAttackProjectiles(bool includeWards)
+    {
+        string? ns = typeof(MinaTheWitchBoss).Namespace;
+        int wardType = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (!p.active || p.ModProjectile is null || p.ModProjectile.GetType().Namespace != ns)
+                continue;
+            if (!includeWards && p.type == wardType)
+                continue;
+            p.Kill();
+        }
+    }
+
+    public void SetAnimState(MinaAnimState state, bool forceRestart = false)
+    {
+        if (!forceRestart && _animState == state)
+            return;
+        _animState = state;
+        _animStep = 0;
+        _animCounter = 0;
+    }
+
+    public void SetAnimFrameDirect(MinaAnimState state, int localFrame0To3)
+    {
+        _animState = state;
+        _animStep = Math.Clamp(localFrame0To3, 0, 3);
+        _animCounter = 0;
+        _currentFrameIndex = (int)state * 4 + _animStep;
+    }
+
+    private static MinaAnimClip GetClip(MinaAnimState state) => state switch
+    {
+        MinaAnimState.SnapDash => SnapDashClip,
+        MinaAnimState.PalmStrike => PalmStrikeClip,
+        MinaAnimState.Meditation => MeditationClip,
+        _ => HoverClip
+    };
+
+    public override void FindFrame(int frameHeight)
+    {
+        MinaAnimClip clip = GetClip(_animState);
+        if (++_animCounter >= clip.TicksPerFrame)
+        {
+            _animCounter = 0;
+            if (_animStep + 1 < clip.Frames.Length)
+                _animStep++;
+            else if (clip.Loop)
+                _animStep = 0;
+            else if (!clip.HoldLast)
+                SetAnimState(MinaAnimState.Hover);
+        }
+
+        _currentFrameIndex = clip.Frames[Math.Clamp(_animStep, 0, clip.Frames.Length - 1)];
+
+        if (!Visuals.UseGrid4x4 && frameHeight > 0)
+            NPC.frame.Y = _currentFrameIndex * frameHeight;
+    }
+
+    private Rectangle GetFrameRect(Texture2D texture, int frameIndex)
+    {
+        int clamped = Math.Clamp(frameIndex, 0, Visuals.GridColumns * Visuals.GridRows - 1);
+        if (!Visuals.UseGrid4x4)
+        {
+            int fh = texture.Height / (Visuals.GridColumns * Visuals.GridRows);
+            return new Rectangle(0, clamped * fh, texture.Width, fh);
+        }
+
+        int fw = texture.Width / Visuals.GridColumns;
+        int fHeight = texture.Height / Visuals.GridRows;
+        int col = clamped % Visuals.GridColumns;
+        int row = clamped / Visuals.GridColumns;
+        return new Rectangle(col * fw, row * fHeight, fw, fHeight);
+    }
+
+    private float GetDrawScale(Rectangle frameRect)
+    {
+        if (Visuals.AutoFitTargetHeight && frameRect.Height > 0)
+            return Visuals.TargetWorldHeightPx / frameRect.Height;
+        return Visuals.FixedDrawScale;
+    }
+
+    public override void ModifyIncomingHit(ref NPC.HitModifiers modifiers)
+    {
+        if (IsInvulnerablePhase)
+        {
+            modifiers.FinalDamage *= 0f;
+            modifiers.DisableCrit();
+            return;
+        }
+
+        if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
+            modifiers.FinalDamage *= Balance.WardDamageMultiplier;
+
+        // Анти-DPS-скип (как у MestarienMestari под Calamity / Infernum / Fargo's)
+        int minLife = GetMinimumAllowedLife();
+        int maxSingleHit = Math.Max(1, (int)(NPC.lifeMax * 0.05f));
+
+        modifiers.ModifyHitInfo += (ref NPC.HitInfo hit) =>
+        {
+            if (hit.Damage > maxSingleHit)
+                hit.Damage = maxSingleHit;
+
+            int allowed = Math.Max(0, NPC.life - minLife);
+            if (allowed <= 0)
+            {
+                hit.Damage = 0;
+                hit.Crit = false;
+            }
+            else if (hit.Damage > allowed)
+            {
+                hit.Damage = allowed;
+            }
+        };
+    }
+
+    public override bool CheckDead()
+    {
+        if (!_phase2Triggered || !_desperateTriggered)
+        {
+            NPC.life = Math.Max(2, GetMinimumAllowedLife());
+            NPC.netUpdate = true;
+            return false;
+        }
+
+        if (!_readyToDie)
+        {
+            NPC.life = 1;
+            NPC.dontTakeDamage = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+    {
+        // Финальная детонация сверхновой
+        if (_state == BossPhaseState.DeathSupernova)
+        {
+            float power = _orbProfile.UnlocksSampoApotheosis ? 1.50f : 1.18f;
+            EffectDrawing.DrawSupernovaDetonationVisuals(spriteBatch, NPC.Center, _stateTimer, DeathSupernovaDuration, 380f, power);
+            EffectDrawing.DrawSupernovaCrispStar(spriteBatch, NPC.Center, _stateTimer, power);
+            return false;
+        }
+
+        Texture2D tex = TextureAssets.Npc[Type].Value;
+        if (!_glowChecked)
+        {
+            _glowChecked = true;
+            string glowPath = $"{Texture}_Glow";
+            if (ModContent.HasAsset(glowPath))
+                _glowTexture = ModContent.Request<Texture2D>(glowPath, AssetRequestMode.ImmediateLoad);
+        }
+
+        Rectangle frameRect = GetFrameRect(tex, _currentFrameIndex);
+        Vector2 origin = frameRect.Size() * 0.5f;
+        float scale = GetDrawScale(frameRect);
+        Vector2 drawCenter = NPC.Center - screenPos;
+        float time = Main.GlobalTimeWrappedHourly;
+
+        float introAlpha = _state == BossPhaseState.IntroRitual
+            ? MathHelper.Clamp((_stateTimer - 28f) / 60f, 0f, 1f)
+            : 1f;
+
+        bool meditating = IsInMeditationVisual;
+        bool desperate = _state is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis;
+
+        // 1. Разлом бездны на спавне
+        if (_state == BossPhaseState.IntroRitual && _stateTimer < 115)
+        {
+            float open = MathF.Sin(Math.Clamp(_stateTimer / 115f, 0f, 1f) * MathHelper.Pi);
+            EffectDrawing.DrawDimensionalTear(
+                worldCenter: NPC.Center,
+                rotation: MathHelper.PiOver2,
+                lengthPx: 380f,
+                widthPx: 145f,
+                openProgress: open,
+                seed: 5.17f,
+                abyssColor: Visuals.Palette.ObsidianVoid,
+                nebulaColor: Visuals.Palette.DeepViolet,
+                rimColor: Visuals.Palette.ArcaneViolet,
+                intensity: 1.35f
+            );
+        }
+
+        // 2. Эволюционирующая фоновая печать + эхо Axiom Orbs
+        EffectDrawing.DrawMinaSanctumBackdrop(
+            spriteBatch, NPC.Center, _sanctumRotation,
+            _orbProfile.OrbCount, introAlpha,
+            isMeditating: meditating, isDesperate: desperate,
+            palette: Visuals.Palette
+        );
+
+        // 3. Полноразмерный АД в позе медитации (3D-гироскоп, UniverseCollapse, сферические молнии, руны AXIOM)
+        if (meditating && _state != BossPhaseState.IntroRitual)
+        {
+            int medAge = _miniMeditationActive ? _miniMeditationTimer : _stateTimer;
+            EffectDrawing.DrawMinaMeditationHellCircle(
+                spriteBatch, NPC.Center, medAge, 1f,
+                _orbProfile.OrbCount, isDesperate: desperate,
+                palette: Visuals.Palette
+            );
+        }
+
+        // 4. Вихрь втягивания собранных Сфер Аксиом в амулет во время интро
+        if (_state == BossPhaseState.IntroRitual && _orbProfile.OrbCount > 0 && _stateTimer >= 55 && _stateTimer <= 135)
+        {
+            float t = (_stateTimer - 55f) / 80f;
+            Vector2 amuletWorld = GetLocalAnchorWorld(Visuals.AmuletNormalized, frameRect, scale);
+            EffectDrawing.DrawVortexSuctionArms(
+                spriteBatch, amuletWorld - screenPos, time * 2.2f,
+                armCount: Math.Clamp(_orbProfile.OrbCount, 3, 12),
+                outerRadiusPx: MathHelper.Lerp(210f, 12f, t * t),
+                innerRadiusPx: 4f,
+                darkColor: Visuals.Palette.ObsidianVoid,
+                glowColor: Visuals.Palette.AmuletGold,
+                coreColor: Visuals.Palette.AmuletRuby,
+                opacity: MathF.Sin(t * MathHelper.Pi)
+            );
+        }
+
+        // 5. Каскад фантомов AfterimageBuffer (на рывках и ударах ладонью!)
+        if (introAlpha >= 0.99f)
+        {
+            Color trailPrimary = _isPalmStrikeActive ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet;
+            Color trailCore = _isPalmStrikeActive ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore;
+            _afterimages.Draw(
+                spriteBatch, tex, origin,
+                darkColor: Visuals.Palette.ObsidianVoid,
+                primaryColor: trailPrimary,
+                coreColor: trailCore,
+                maxAgeSeconds: (_isPalmStrikeActive || _isSnapDashing) ? 0.34f : 0.22f,
+                opacity: (_isPalmStrikeActive || _isSnapDashing) ? 0.88f : 0.45f,
+                chromaSpreadPx: _isPalmStrikeActive ? 6.5f : 3.2f
+            );
+        }
+
+        // 6. Телеграф коридора для рывка с атакой ладонью
+        if (_palmTelegraphTicks > 0)
+            DrawPalmStrikeTelegraph(spriteBatch, screenPos);
+
+        // 7. Основной спрайт с шейдерным растворением ErosionDissolve
+        float dissolve = _state == BossPhaseState.IntroRitual
+            ? Math.Clamp(1f - introAlpha, 0f, 1f)
+            : (_isSnapDashing ? 0.14f : 0f);
+        EffectDrawing.DrawErosionDissolve(
+            texture: tex,
+            screenPos: drawCenter,
+            sourceRect: frameRect,
+            baseTint: drawColor * introAlpha,
+            rotation: NPC.rotation,
+            origin: origin,
+            scale: new Vector2(scale),
+            dissolveProgress: dissolve,
+            edgeColor: Visuals.Palette.ArcaneViolet,
+            coreColor: Visuals.Palette.AmuletGold,
+            noiseScale: 42f,
+            effects: CurrentSpriteEffects
+        );
+
+        // 8. Опциональная glow-маска, если позже добавишь MinaTheWitchBoss_Glow.png
+        if (_glowTexture is { IsLoaded: true })
+        {
+            float pulse = 0.85f + 0.15f * MathF.Sin(time * 8f);
+            spriteBatch.Draw(_glowTexture.Value, drawCenter, frameRect,
+                EffectDrawing.Emission(Visuals.Palette.HotCore, pulse * introAlpha),
+                NPC.rotation, origin, scale, CurrentSpriteEffects, 0f);
+        }
+
+        // 9. Живое свечение глаз из тени под шляпой и знаменитого золотого амулета с красным камнем
+        Vector2 eyeL = GetLocalAnchorWorld(Visuals.EyeLeftNormalized, frameRect, scale) - screenPos;
+        Vector2 eyeR = GetLocalAnchorWorld(Visuals.EyeRightNormalized, frameRect, scale) - screenPos;
+        Vector2 amulet = GetLocalAnchorWorld(Visuals.AmuletNormalized, frameRect, scale) - screenPos;
+        EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, Visuals.Palette);
+
+        // 10. Ударная аура на вытянутой ладони в полёте
+        if (_palmAuraIntensity > 0.04f)
+        {
+            Vector2 palmWorld = GetLocalAnchorWorld(Visuals.StrikePalmNormalized, frameRect, scale);
+            EffectDrawing.DrawMinaPalmStrikeAura(spriteBatch, palmWorld, _palmDashAngle, _palmAuraIntensity, Visuals.Palette);
+        }
+
+        return false;
+    }
+
+    private Vector2 GetLocalAnchorWorld(Vector2 normalizedInFrame, Rectangle frameRect, float scale)
+    {
+        Vector2 local = new(
+            (normalizedInFrame.X - 0.5f) * frameRect.Width * scale,
+            (normalizedInFrame.Y - 0.5f) * frameRect.Height * scale
+        );
+        // Базовый спрайт смотрит влево; при FlipHorizontally зеркалим X
+        if (NPC.spriteDirection == 1)
+            local.X = -local.X;
+        return NPC.Center + local.RotatedBy(NPC.rotation);
+    }
+
+    private int CountOwnedProjectiles(int projType)
+    {
+        int count = 0;
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (p.active && p.type == projType && (int)p.ai[0] == NPC.whoAmI)
+                count++;
+        }
+        return count;
+    }
+
+    private int ScaledTicks(int baseTicks) => Math.Max(16, (int)(baseTicks * _orbProfile.CooldownMultiplier));
+
+    private int GetScaledProjectileDamage(float mult)
+    {
+        int raw = (int)(Balance.BaseProjectileDamage * mult * (1f + _orbProfile.OrbCount * 0.025f));
+        return Math.Max(20, raw / 2);
+    }
+
+    public override void BossLoot(ref string name, ref int potionType)
+    {
+        potionType = ItemID.GreaterHealingPotion;
+    }
+
+    public override void ModifyNPCLoot(NPCLoot npcLoot)
+    {
+        // База под кастомный лут (гримуары, сфера амулета, реликвии и т.д.)
+    }
+}

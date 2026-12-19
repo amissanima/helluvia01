@@ -9,7 +9,9 @@ using Terraria.ID;
 using Terraria.GameInput;
 using Terraria.IO;
 using Terraria.ModLoader;
+using helluvia01.Content.Mechanics.TinkerWands;
 using helluvia01.Content.Mechanics.TinkerWands.Items;
+using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using helluvia01.Content.Mechanics.TinkerWands.Projectiles;
 
 namespace WandPeerProbe;
@@ -21,7 +23,8 @@ public sealed class Probe : ModSystem
     internal static string Root, Role;
     internal static bool Ready, Press;
     internal static string Scenario;
-    static bool fired, capture, captured;
+    static bool fired, capture, captured, gearArmed;
+    internal static bool GearActive => Scenario == "gear" && gearArmed && Role == "owner";
     internal static void RequestFrame() => capture=true;
     internal static NoitaWandBase Equip(string wandName, params string[] deck) {
         var p=Main.LocalPlayer;
@@ -35,6 +38,10 @@ public sealed class Probe : ModSystem
     static void Frame(GameTime _) {
         if (Scenario=="stress" && Ready) Stress.Draw();
         if (Scenario=="preview" && Ready && Role=="owner") Preview.Draw();
+        if (Root!=null && ArmorMotion.Selected && Role=="owner") {
+            ArmorMotion.KeepPrivateClientUpdating();
+            if (Ready) ArmorMotion.Draw();
+        }
         if (!capture || captured || Main.dedServ) return;
         captured=true;
         var (w,h)=SaveFrame("cast-frame.png");
@@ -101,9 +108,29 @@ public sealed class Probe : ModSystem
         }
         if (Scenario=="stress") { if (Role=="owner" && !Main.dedServ) Stress.Update(); return; }
         if (Scenario=="preview") { if (Role=="owner" && !Main.dedServ) Preview.Update(); return; }
+        if (ArmorMotion.Selected) { if (Role=="owner" && !Main.dedServ) ArmorMotion.Update(); return; }
         if (Role=="owner" && !fired && File.Exists(Path.Combine(Root,"fire"))) {
             var wand=Equip("ApprenticeTinkerWand",Scenario=="drill" ? new[]{"LuminousDrill"} : new[]{"SparkBoltTrigger","SparkBolt"});
-            fired=true; Press=true; Record("armed",new { wand=wand.FullName });
+            fired=true;
+            if (Scenario == "gear") {
+                var p = Main.LocalPlayer;
+                string[] items = { "RelayweaverMask", "RelayweaverMantle", "RelayweaverTreads", "AetherRectifier", "FusekeepersLoupe" };
+                for (int i = 0; i < items.Length; i++)
+                    p.armor[i] = new Item(ModContent.Find<ModItem>("helluvia01/" + items[i]).Type);
+                gearArmed = true;
+            } else Press=true;
+            Record("armed",new { wand=wand.FullName });
+        }
+        if (GearActive && Press) {
+            // Run Terraria's full item-use path even when the observer window owns OS focus.
+            Press = false;
+            var p = Main.LocalPlayer;
+            p.controlUseItem = p.releaseUseItem = true;
+            var aim = p.Center + new Vector2(32, -180) - Main.screenPosition;
+            Main.mouseX = (int)aim.X; Main.mouseY = (int)aim.Y;
+            Record("input", new { useItem = p.controlUseItem });
+            p.ItemCheck();
+            p.controlUseItem = false;
         }
         foreach (Projectile p in Main.ActiveProjectiles) {
             if (p.ModProjectile is not NoitaSpellProjectileBase projectile) continue;
@@ -112,11 +139,32 @@ public sealed class Probe : ModSystem
             if (!seen.Add($"{p.owner}/{p.identity}/{spell}")) continue;
             capture=true;
             if (Scenario=="drill" && projectile.Name=="LuminousDrillProjectile") DrillGeometry.Observe(p,projectile);
-            Record("projectile",new { owner=p.owner, identity=p.identity, type=projectile.Name, spell, damage=p.damage, payload=shot?.TriggerPayload?.Select(s=>s.SpellId.ToString()).ToArray() });
+            Record("projectile",new { owner=p.owner, identity=p.identity, type=projectile.Name, spell, damage=p.damage, payload=shot?.TriggerPayload?.Select(s=>s.SpellId.ToString()).ToArray(), crit=shot?.CritChanceBonus, payloadDamage=shot?.TriggerPayload.Select(s=>s.Damage).ToArray(), payloadCrit=shot?.TriggerPayload.Select(s=>s.CritChanceBonus).ToArray(), isWand=p.DamageType == ModContent.GetInstance<WandDamage>(), mana=GearActive ? (int?)Main.LocalPlayer.statMana : null });
         }
     }
 }
 public sealed class CastControls : ModPlayer {
+    bool sampled;
+    public override void PostUpdateEquips() {
+        if (Player != Main.LocalPlayer || !Probe.GearActive) return;
+        var dc = ModContent.GetInstance<WandDamage>();
+        Player.GetDamage(DamageClass.Generic) += .20f;
+        Player.GetDamage(DamageClass.Magic) += .50f;
+        Player.GetCritChance(DamageClass.Generic) += 10;
+        Player.GetCritChance(DamageClass.Magic) += 10;
+        Player.manaCost = .1f;
+        Player.manaRegenDelay = 3600;
+        if (sampled) return;
+        var wand = (NoitaWandBase)Player.HeldItem.ModItem;
+        var baseline = wand.Engine.PreviewCast();
+        if (baseline.Shots.Count == 0) throw new InvalidDataException("No baseline trigger shot");
+        var root = baseline.Shots[0];
+        var child = root.TriggerPayload.Single();
+        Player.statMana = 20;
+        Probe.Record("gearStats", new { damage = Player.GetTotalDamage(dc).ApplyTo(100), crit = (int)Player.GetTotalCritChance(dc), genericCrit = Player.GetCritChance(DamageClass.Generic), magicCrit = Player.GetCritChance(DamageClass.Magic), root = root.Damage, child = child.Damage, rootCrit = root.CritChanceBonus, childCrit = child.CritChanceBonus, setBonus = Player.setBonus, itemClass = Player.HeldItem.DamageType == dc, countsAsMagic = Player.HeldItem.CountsAsClass(DamageClass.Magic), mana = Player.statMana });
+        sampled = true;
+        Probe.Press = true;
+    }
     public override void SetControls() {
         if (Player != Main.LocalPlayer) return;
         if (Probe.Scenario=="stress" && Probe.Ready) {

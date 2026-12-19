@@ -9037,6 +9037,8 @@ public sealed class GrandMasterTrackingEyeBeamProjectile : ModProjectile
     private const float BeamWidth = 78f;       // Жирный мощный луч
     private const float BeamHitboxWidth = 34f; // Честный, но плотный хитбокс под новую толщину
 
+    private MestariCueGate _cinematicAudio;
+
     private int Elapsed => TotalLife - Projectile.timeLeft;
     private float OrbRatio => Math.Clamp(Projectile.ai[1] / 12f, 0f, 1f);
     private int BossIndex => (int)Projectile.ai[2];
@@ -9121,8 +9123,8 @@ public sealed class GrandMasterTrackingEyeBeamProjectile : ModProjectile
             }
         }
 
-        if (e == AimTrackTicks && !Main.dedServ)
-            SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.25f, Volume = 0.95f }, Projectile.Center);
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.LaserLock, e, AimTrackTicks, Projectile.Center, grace: 2);
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.LaserDischarge, e, FireStartElapsed, Projectile.Center, grace: 2);
 
         // 2. Момент выстрела: тяжелейшая отдача назад + волна + вспышка
         if (e == FireStartElapsed)
@@ -9162,10 +9164,6 @@ public sealed class GrandMasterTrackingEyeBeamProjectile : ModProjectile
 
             if (!Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.38f, Volume = 1.25f }, Projectile.Center);
-                SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.30f, Volume = 1.15f }, Projectile.Center);
-                SoundEngine.PlaySound(SoundID.Roar with { Pitch = 0.15f, Volume = 0.70f }, Projectile.Center);
-
                 ScreenPostProcessSystem.TriggerFisheye(Projectile.Center, strength: -0.46f, radius: 1.18f, decay: 0.09f);
                 ScreenPostProcessSystem.TriggerNuclearBw(Projectile.Center, strength: 0.88f, contrast: 5.8f, flashBoost: 0.34f, decay: 0.18f);
                 ScreenPostProcessSystem.TriggerPixelSort(Projectile.Center, strength: 0.92f, angle: Projectile.rotation, threshold: 0.14f, streakLength: 0.22f, decay: 0.16f);

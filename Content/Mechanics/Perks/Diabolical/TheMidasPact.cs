@@ -80,7 +80,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
             long wealth = GetTotalWealthCopper(player);
             float speedMult = ComputeMoveSpeedMultiplier(wealth, stacks);
-            player.moveSpeed *= speedMult;
+            player.moveSpeed *= speedMult < 1f ? Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(player, nameof(TheMidasPact), "WealthMoveSpeedLoss", 1f - speedMult)) : speedMult;
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)
@@ -90,7 +90,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
             long wealth = GetTotalWealthCopper(player);
             float dmgMult = ComputeWealthDamageMultiplier(wealth, stacks);
-            damage *= dmgMult;
+            damage *= dmgMult < 1f ? Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(player, nameof(TheMidasPact), "WealthDamageLoss", 1f - dmgMult)) : dmgMult;
         }
 
         public override void ModifyIncomingDamage(Player player, ref Player.HurtModifiers modifiers, int stacks)
@@ -102,7 +102,7 @@ namespace helluvia01.Content.Mechanics.Perks
             float rankScale = GetRankScale(stacks);
 
             float enemyDmgMult = ComputeEnemyDamageMultiplier(hpRatio, rankScale);
-            modifiers.FinalDamage *= enemyDmgMult;
+            modifiers.FinalDamage *= enemyDmgMult > 1f ? 1f + PerkStatPipeline.ResolveDownside(player, nameof(TheMidasPact), "IncomingDamage", enemyDmgMult - 1f) : enemyDmgMult;
 
             long wealthBefore = GetTotalWealthCopper(player);
             if (wealthBefore > 0L)
@@ -149,10 +149,11 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0)
                 return true;
 
+            float burnFraction = Math.Clamp(PerkStatPipeline.ResolveDownside(player, nameof(TheMidasPact), "DeathBurn", DeathBurnFraction), 0f, 1f);
             long currentWealth = GetTotalWealthCopper(player);
-            if (currentWealth > 0L)
+            if (currentWealth > 0L && burnFraction > 0f)
             {
-                long burnAmount = Math.Max(1L, (long)(currentWealth * DeathBurnFraction));
+                long burnAmount = Math.Max(1L, (long)(currentWealth * (double)burnFraction));
                 BurnWealthPermanently(player, burnAmount);
 
                 if (!Main.dedServ)

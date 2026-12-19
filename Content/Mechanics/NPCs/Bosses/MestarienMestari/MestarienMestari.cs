@@ -409,6 +409,8 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
 
         _state = (BossPhaseState)reader.ReadByte();
         _stateTimer = reader.ReadInt32();
+        // Encounter initialization resets the local timer, including for late joiners.
+        _canHearSyncedIntro = _state == BossPhaseState.IntroRitual && _stateTimer <= 6;
         _attackCycleIndex = reader.ReadInt32();
         _orbitalAngle = reader.ReadSingle();
         _orbitalDirection = reader.ReadSingle();
@@ -1150,6 +1152,7 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
 
     private void RunPhase2TransitionRings(Player target)
     {
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Rings, _stateTimer, 1, NPC.Center);
         EnforceOuterTransitionBoundary();
         _stance = AnimationStance.HexConclavePose;
         NPC.dontTakeDamage = true;
@@ -1299,6 +1302,9 @@ private void StepAnimation(BossAnimState baseState, int frameHeight)
         _stance = AnimationStance.HexConclavePose;
         NPC.Center = Vector2.Lerp(NPC.Center, target.Center + new Vector2(0f, -310f), 0.12f);
         NPC.velocity = Vector2.Zero;
+
+        if (Main.netMode != NetmodeID.MultiplayerClient || _canHearSyncedIntro)
+            MestariAudio.Play(ref _cinematicAudio, MestariCue.Intro, _stateTimer, 1, NPC.Center);
 
         float progress = _stateTimer / (float)Balance.IntroDurationTicks;
 
@@ -2039,6 +2045,7 @@ private void FirePolymorphOrb(Player target)
         // =========================================================================
         // ФАЗА 2 (340..994): Вертикальный коридор + плотная сетка глаз (10 сек)
         // =========================================================================
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Corridor, _stateTimer, CorridorStart, target.Center);
         if (_stateTimer == CorridorStart)
         {
             _eyesCorridorCenterX = target.Center.X;
@@ -2054,7 +2061,6 @@ private void FirePolymorphOrb(Player target)
                 ScreenPostProcessSystem.TriggerNuclearBw(target.Center, strength: 1.0f, contrast: 6.4f, flashBoost: 0.25f, decay: 0.10f);
                 ScreenPostProcessSystem.TriggerPixelSort(target.Center, strength: 1.0f, angle: -0.35f, threshold: 0.12f, streakLength: 0.24f, decay: 0.10f);
                 ScreenPostProcessSystem.RequestSoftScreenFlash(Color.White, peakAlpha: 0.55f, fadeInTicks: 2, fadeOutTicks: 24, worldCenter: target.Center);
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.45f, Volume = 1.15f }, target.Center);
             }
 
             if (Main.netMode != NetmodeID.MultiplayerClient)
@@ -2376,13 +2382,12 @@ private void SpawnLatticeVerdictWave(Player target, int beatIndex, Vector2? clam
             nuclearBwTicks: _stateTimer == 16 ? 8 : 0
         );
 
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Supernova, _stateTimer, 16, NPC.Center);
         if (_stateTimer == 16)
         {
             EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 42, 12f, 24f, Visuals.MoltenGold, Visuals.BlindingCore, lengthScale: 1.35f);
             EffectDrawing.SpawnHoleCollapseLasers(NPC.Center, 16, 220f, 520f);
             PulseCamera(NPC.Center, Vector2.UnitY, 20f, 14f, 32);
-            if (!Main.dedServ)
-                SoundEngine.PlaySound(SoundID.Item14, NPC.Center);
         }
 
         if (_stateTimer >= DeathSupernovaDuration)

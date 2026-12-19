@@ -1,0 +1,4 @@
+displayName = Disposable Codex and Seal Live Probe
+author = helluvia01 tests
+version = 0.1
+modReferences = helluvia01

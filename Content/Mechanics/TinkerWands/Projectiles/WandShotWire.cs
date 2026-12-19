@@ -10,10 +10,12 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles;
 internal static class WandShotWire
 {
     internal const int Nodes = 48, Depth = 7, FrameBytes = 2048, MaxDamage = 1000000;
+    private const int PactShift = 19;
+    private const int KnownFlags = 0x7ffff | ((int)WandPactMark.All << PactShift);
     internal static float Finite(float value, float min, float max) => float.IsFinite(value) ? Math.Clamp(value, min, max) : min;
 
     // Snapshot at the muzzle. Every descendant uses its already scaled damage thereafter.
-    internal static CompiledShot Snapshot(CompiledShot s, Func<int, float> damage, ref int remaining, int depth = 0)
+    internal static CompiledShot Snapshot(CompiledShot s, Func<int, float> damage, ref int remaining, int depth = 0, int crit = 0)
     {
         if (s == null || remaining <= 0 || depth >= Depth || SpellRegistry.Get(s.SpellId)?.GetProjectileType == null) return null;
         remaining--;
@@ -21,7 +23,7 @@ internal static class WandShotWire
         if (s.TriggerPayload != null)
             for (int i = 0; i < Math.Min(Nodes, s.TriggerPayload.Count) && remaining > 0; i++)
             {
-                var child = Snapshot(s.TriggerPayload[i], damage, ref remaining, depth + 1);
+                var child = Snapshot(s.TriggerPayload[i], damage, ref remaining, depth + 1, crit);
                 if (child != null) children.Add(child);
             }
         return s with
@@ -33,13 +35,14 @@ internal static class WandShotWire
             BurstCount = Math.Clamp(s.BurstCount, 1, 16),
             DamageFieldStacks = Math.Clamp(s.DamageFieldStacks, 0, 8),
             VisualOverloadTier = Math.Clamp(s.VisualOverloadTier, 0, 8),
-            CritChanceBonus = Math.Clamp(s.CritChanceBonus, 0, 1300),
+            CritChanceBonus = Math.Clamp(s.CritChanceBonus + crit, 0, 1300),
             CritOnWetBonus = Math.Clamp(s.CritOnWetBonus, 0, 1300),
+            PactMarks = s.PactMarks & WandPactMark.All,
             TriggerPayload = children
         };
     }
 
-    internal static void Write(BinaryWriter w, CompiledShot s, ref int remaining, int depth = 0)
+    internal static void Write(BinaryWriter w, CompiledShot s, ref int remaining, int depth = 0, int crit = 0)
     {
         if (--remaining < 0 || depth >= Depth || s.TriggerPayload.Count > Nodes) throw new InvalidDataException();
         w.Write((byte)s.SpellId); w.Write(s.Damage); w.Write(s.Speed); w.Write((ushort)s.LifetimeTicks); w.Write(s.SpreadDegrees);
@@ -65,6 +68,8 @@ internal static class WandShotWire
         if (s.IsMatterEater) flags |= 1 << 16;
         if (s.AppliesWet) flags |= 1 << 17;
         if (s.IsBloodToPower) flags |= 1 << 18;
+        // Visual attribution fits in previously unused flag bits; the resolved numbers are already on the wire.
+        flags |= (int)(s.PactMarks & WandPactMark.All) << PactShift;
         w.Write(flags); w.Write((byte)s.TriggerPayload.Count);
         foreach (var child in s.TriggerPayload) Write(w, child, ref remaining, depth + 1);
     }
@@ -76,7 +81,7 @@ internal static class WandShotWire
         int burst = r.ReadByte(), crit = r.ReadUInt16(), wetCrit = r.ReadUInt16(), field = r.ReadByte(), tier = r.ReadByte(), flags = r.ReadInt32(), count = r.ReadByte();
         if (SpellRegistry.Get(id)?.GetProjectileType == null || damage is < 0 or > MaxDamage || !float.IsFinite(speed) || speed is < 0 or > 96 ||
             !float.IsFinite(spread) || spread is < 0 or > 180 || life is < 1 or > 3600 || burst is < 1 or > 16 || crit > 1300 || wetCrit > 1300 ||
-            field > 8 || tier > 8 || (flags & ~0x7ffff) != 0 || count > remaining) throw new InvalidDataException();
+            field > 8 || tier > 8 || (flags & ~KnownFlags) != 0 || count > remaining) throw new InvalidDataException();
         var children = new List<CompiledShot>(count);
         for (int i = 0; i < count; i++) children.Add(Read(r, ref remaining, depth + 1));
         return new CompiledShot
@@ -111,6 +116,7 @@ internal static class WandShotWire
             IsMatterEater = (flags & (1 << 16)) != 0,
             AppliesWet = (flags & (1 << 17)) != 0,
             IsBloodToPower = (flags & (1 << 18)) != 0,
+            PactMarks = (WandPactMark)(flags >> PactShift),
         };
     }
 }

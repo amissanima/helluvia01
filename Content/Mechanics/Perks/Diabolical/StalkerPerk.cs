@@ -70,7 +70,7 @@ public sealed class StalkerPerk : PerkDefinition
     public override IReadOnlyList<string> TollLines =>
     [
         "At 0 Tally Marks, you take 16% increased damage.",
-        "Receiving a 5th Tally Mark executes you immediately, bypassing damage reduction."
+        "The fifth Tally Mark still executes you with the seal equipped."
     ];
 
     public override int MaxStacks => 1;

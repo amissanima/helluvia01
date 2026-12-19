@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Content/UI/CodexInteraction.cs" Condition="Exists('../../../Content/UI/CodexInteraction.cs')" />
+    <Compile Include="../../../Content/UI/CodexLayout.cs" Condition="Exists('../../../Content/UI/CodexLayout.cs')" />
+  </ItemGroup>
+</Project>

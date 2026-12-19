@@ -99,8 +99,8 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override IReadOnlyList<string> TollLines => new[]
         {
-            "Boss bullet patterns become denser with visually indistinguishable phantom projectiles",
-            "Taking a real hit consumes all protective stacks and triggers intense spatial distortion"
+            "Visually indistinguishable phantoms still spawn with the seal; they also fuel your wards",
+            "A real hit consumes protective stacks and distorts vision; the seal can let you keep some stacks"
         };
 
         public override string FlavorQuote => "\"Receive the false nail willingly, and the true spear shall shatter its master.\"";

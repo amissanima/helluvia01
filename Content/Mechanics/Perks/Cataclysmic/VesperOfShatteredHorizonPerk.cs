@@ -50,7 +50,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0 || !player.TryGetModPlayer(out ShatteredHorizonPlayer shp) || shp.ClaustrophobiaRatio <= 0.01f)
                 return ScreenDistortionProfile.None;
 
-            float c = shp.ClaustrophobiaRatio;
+            float c = PerkStatPipeline.ResolveDownside(player, nameof(VesperOfShatteredHorizonPerk), "Vision", shp.ClaustrophobiaRatio);
             return new ScreenDistortionProfile(
                 Desaturate: 0.26f * c,
                 BlindspotIntensity: 0.56f * c,
@@ -147,7 +147,7 @@ namespace helluvia01.Content.Mechanics.Perks
             float dist = Vector2.Distance(Player.Center, target.Center);
             if (dist <= cfg.DeadzoneRadiusPx)
             {
-                modifiers.FinalDamage *= cfg.DeadzoneDamagePenaltyMult;
+                modifiers.FinalDamage *= Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(Player, nameof(VesperOfShatteredHorizonPerk), "DeadzoneDamage", 1f - cfg.DeadzoneDamagePenaltyMult));
                 return;
             }
 
@@ -165,7 +165,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 return;
 
             if (EnemiesInsideDeadzone > 0)
-                modifiers.FinalDamage *= cfg.DeadzoneIncomingDamageMult;
+                modifiers.FinalDamage *= 1f + PerkStatPipeline.ResolveDownside(Player, nameof(VesperOfShatteredHorizonPerk), "DeadzoneIncomingDamage", cfg.DeadzoneIncomingDamageMult - 1f);
         }
     }
 

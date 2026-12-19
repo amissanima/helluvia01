@@ -14,4 +14,8 @@
 	  <Compile Remove="testing\**" />
 	</ItemGroup>
 
+	<ItemGroup Condition="'$(ProjectileHookTests)' == 'true'">
+	  <InternalsVisibleTo Include="ProjectileTests" />
+	</ItemGroup>
+
 </Project>

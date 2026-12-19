@@ -36,7 +36,12 @@ class ProjectileTests
     {
         typeof(Terraria.Program).GetField("SavePath", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).SetValue(null, Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath());
         Terraria.Main.dedServ = true;
+        // A headless hook probe does not run tML mod autoload. Register the real wand damage class.
+        var ci = typeof(ModContent).Assembly.GetType("Terraria.ModLoader.ContentInstance");
+        var register = ci.GetMethod("Register", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        register.Invoke(null, new object[] { new helluvia01.Content.Mechanics.TinkerWands.WandDamage() });
         var original = Make<BasicNoitaProjectile>();
+        Check(original.Projectile.DamageType is helluvia01.Content.Mechanics.TinkerWands.WandDamage, "wand projectile has the wrong damage class");
         original.Initialize(new CompiledShot { SpellId = SpellId.SparkBoltTrigger, Speed = 14, Damage = 19, LifetimeTicks = 27, IsPiercing = true, IsPhasing = true, FriendlyFire = true, TriggerPayload = new() { new() { SpellId = SpellId.Chainsaw, LifetimeTicks = 2, Damage = 7 } } });
         var bytes = Send(original); var peer = Make<BasicNoitaProjectile>(); Receive(peer, bytes);
         Check(peer.Shot?.TriggerPayload.Count == 1 && peer.Shot.TriggerPayload[0].Damage == 7, "trigger payload lost on peer");
@@ -180,8 +185,7 @@ class ProjectileTests
         // Install only the ModPlayer used by the real Player.Heal hook in this disposable process.
         Terraria.Main.netMode = Terraria.ID.NetmodeID.SinglePlayer;
         var tp = new helluvia01.Content.Mechanics.TinkerWands.Players.TinkerWandPlayer();
-        var ci = typeof(ModContent).Assembly.GetType("Terraria.ModLoader.ContentInstance");
-        ci.GetMethod("Register", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { tp });
+        register.Invoke(null, new object[] { tp });
         typeof(Player).GetField("modPlayers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).SetValue(local, new ModPlayer[] { tp });
         for (int i = 0; i < Terraria.Main.combatText.Length; i++) Terraria.Main.combatText[i] = new CombatText { active = true }; // No renderer in the hook probe.
         local.statLife = 20; local.statLifeMax2 = 200;

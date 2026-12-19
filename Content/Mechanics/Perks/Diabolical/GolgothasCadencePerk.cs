@@ -37,7 +37,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override IReadOnlyList<string> TollLines => new[]
         {
-            "Cannot attack while a Skill-Check is open; higher attack speed accelerates the needle",
+            "You cannot attack during a Skill-Check, even with the seal; attack speed accelerates the needle",
             "Crescendo increases damage taken by +5% per stack (up to +40%) and narrows your vision",
             "Missing disarms for 2s (resets stacks); taking damage during a check disarms for 6s"
         };

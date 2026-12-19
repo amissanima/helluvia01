@@ -30,6 +30,14 @@ namespace helluvia01.Content.Mechanics.Perks
         protected virtual float MaxManaMultPerStack => 0f;
         protected virtual float ManaCostBonusPerStack => 0f;
 
+        private float ResolveSigned(Player player, string stat, float perRank, int stacks, bool positiveIsToll = false)
+        {
+            float delta = perRank * stacks;
+            return (positiveIsToll ? delta > 0f : delta < 0f)
+                ? PerkStatPipeline.ResolveDownside(player, Name, stat, delta)
+                : PerkStatPipeline.Resolve(player, Name, stat, delta);
+        }
+
         public override void PreviewVisual(Player player, int nextRank)
         {
             if (Main.dedServ || Main.myPlayer != player.whoAmI || Main.GameUpdateCount % 45 != 0)
@@ -51,37 +59,43 @@ namespace helluvia01.Content.Mechanics.Perks
                 return;
 
             if (AttackSpeedBonusPerStack != 0f)
-                player.GetAttackSpeed(DamageClass.Generic) += AttackSpeedBonusPerStack * stacks;
+                player.GetAttackSpeed(DamageClass.Generic) += ResolveSigned(player, "AttackSpeed", AttackSpeedBonusPerStack, stacks);
 
             if (CritChanceBonusPerStack != 0f)
-                player.GetCritChance(DamageClass.Generic) += CritChanceBonusPerStack * stacks;
+                player.GetCritChance(DamageClass.Generic) += ResolveSigned(player, "CritChance", CritChanceBonusPerStack, stacks);
 
             if (ArmorPenBonusPerStack != 0)
-                player.GetArmorPenetration(DamageClass.Generic) += ArmorPenBonusPerStack * stacks;
+                player.GetArmorPenetration(DamageClass.Generic) += ResolveSigned(player, "ArmorPenetration", ArmorPenBonusPerStack, stacks);
 
             if (MoveSpeedBonusPerStack != 0f)
-                player.moveSpeed += MoveSpeedBonusPerStack * stacks;
+                player.moveSpeed += ResolveSigned(player, "MoveSpeed", MoveSpeedBonusPerStack, stacks);
 
             if (DamageReductionPerStack != 0f)
-                player.endurance += DamageReductionPerStack * stacks;
+                player.endurance += ResolveSigned(player, "DamageReduction", DamageReductionPerStack, stacks);
 
             if (DefenseMultPerStack != 0f)
-                player.statDefense *= Math.Max(0.1f, 1f + DefenseMultPerStack * stacks);
+                player.statDefense *= Math.Max(0.1f, 1f + ResolveSigned(player, "Defense", DefenseMultPerStack, stacks));
 
             if (MaxLifeMultPerStack != 0f)
             {
-                float mult = Math.Max(0.2f, 1f + MaxLifeMultPerStack * stacks);
-                player.statLifeMax2 = Math.Max(20, (int)MathF.Round(player.statLifeMax2 * mult));
+                float delta = ResolveSigned(player, "MaxLife", MaxLifeMultPerStack, stacks);
+                if (delta != 0f)
+                    player.statLifeMax2 = Math.Max(20, (int)MathF.Round(player.statLifeMax2 * Math.Max(0.2f, 1f + delta)));
             }
 
             if (MaxManaMultPerStack != 0f)
             {
-                float mult = Math.Max(0.2f, 1f + MaxManaMultPerStack * stacks);
-                player.statManaMax2 = Math.Max(0, (int)MathF.Round(player.statManaMax2 * mult));
+                float delta = ResolveSigned(player, "MaxMana", MaxManaMultPerStack, stacks);
+                if (delta != 0f)
+                    player.statManaMax2 = Math.Max(0, (int)MathF.Round(player.statManaMax2 * Math.Max(0.2f, 1f + delta)));
             }
 
             if (ManaCostBonusPerStack != 0f)
-                player.manaCost = Math.Max(0.1f, player.manaCost + ManaCostBonusPerStack * stacks);
+            {
+                float delta = ResolveSigned(player, "ManaCost", ManaCostBonusPerStack, stacks, positiveIsToll: true);
+                if (delta != 0f)
+                    player.manaCost = Math.Max(0.1f, player.manaCost + delta);
+            }
         }
 
         public override void UpdatePassive(Player player, int stacks)
@@ -89,7 +103,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks > 0 && LifeRegenPercentMaxHpPerStack != 0f && player.statLifeMax2 > 0)
             {
                 // В Terraria 2 единицы lifeRegen = +1 HP/сек
-                float hpPerSec = player.statLifeMax2 * LifeRegenPercentMaxHpPerStack * stacks;
+                float hpPerSec = player.statLifeMax2 * ResolveSigned(player, "LifeRegenRatio", LifeRegenPercentMaxHpPerStack, stacks);
                 player.lifeRegen += (int)MathF.Round(hpPerSec * 2f);
             }
         }
@@ -97,13 +111,13 @@ namespace helluvia01.Content.Mechanics.Perks
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)
         {
             if (stacks > 0 && DamageBonusPerStack != 0f)
-                damage += DamageBonusPerStack * stacks;
+                damage += ResolveSigned(player, "Damage", DamageBonusPerStack, stacks);
         }
 
         public override void ModifyIncomingDamage(Player player, ref Player.HurtModifiers modifiers, int stacks)
         {
             if (stacks > 0 && IncomingDamageTakenPerStack != 0f)
-                modifiers.FinalDamage *= Math.Max(0.1f, 1f + IncomingDamageTakenPerStack * stacks);
+                modifiers.FinalDamage *= Math.Max(0.1f, 1f + ResolveSigned(player, "DamageTaken", IncomingDamageTakenPerStack, stacks, positiveIsToll: true));
         }
     }
 

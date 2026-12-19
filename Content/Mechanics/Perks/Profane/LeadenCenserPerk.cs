@@ -60,7 +60,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public override float ModifyUseTimeMultiplier(Player player, Item item, int stacks)
         {
             // Увеличиваем длительность использования обратно пропорционально множителю скорости
-            float speedMult = MathF.Pow(AttackSpeedMultiplier, stacks);
+            float speedMult = MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(LeadenCenserPerk), "AttackSpeed", 1f - AttackSpeedMultiplier), stacks);
             return 1f / Math.Max(0.35f, speedMult);
         }
 

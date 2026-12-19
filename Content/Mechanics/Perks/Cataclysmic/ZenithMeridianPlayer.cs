@@ -381,14 +381,18 @@ public sealed class ZenithMeridianPlayer : ModPlayer
             playerHb.Right >= horizLeftX &&
             playerHb.Left <= horizRightX;
 
-        if (playerInVert || playerInHoriz)
+        if (Player.whoAmI == Main.myPlayer && (playerInVert || playerInHoriz))
             ApplySelfBurnTick(profile);
     }
 
     private void ApplySelfBurnTick(ZenithMeridianProfile profile)
     {
         float ticksPerSecond = 60f / Math.Max(1, profile.HitIntervalTicks);
-        int burnDamage = Math.Max(1, (int)MathF.Round((Player.statLifeMax2 * profile.PlayerSelfBurnMaxHpPerSecond) / ticksPerSecond));
+        float burnRate = PerkStatPipeline.ResolveDownside(Player, nameof(ZenithMeridianPerk), "BeamBurn", profile.PlayerSelfBurnMaxHpPerSecond);
+        if (burnRate <= 0f)
+            return;
+
+        int burnDamage = Math.Max(1, (int)MathF.Round(Player.statLifeMax2 * burnRate / ticksPerSecond));
 
         if (Player.whoAmI == Main.myPlayer && !Main.dedServ)
         {
@@ -427,6 +431,8 @@ public sealed class ZenithMeridianPlayer : ModPlayer
         if (Player.statLife > burnDamage)
         {
             Player.statLife -= burnDamage;
+            if (Main.netMode == NetmodeID.MultiplayerClient)
+                NetMessage.SendData(MessageID.PlayerLifeMana, number: Player.whoAmI);
         }
         else
         {

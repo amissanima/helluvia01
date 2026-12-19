@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using Terraria;
 using Terraria.ModLoader;
@@ -48,8 +49,8 @@ public sealed class TemperedGalePerk : PerkDefinition
         if (player.wingTimeMax > 0)
             player.wingTimeMax = (int)(player.wingTimeMax * (1f + profile.FlightTimePerStack * stacks));
 
-        player.endurance -= profile.DamageReductionPenaltyPerStack * stacks;
-        player.statDefense -= profile.DefensePenaltyPerStack * stacks;
+        player.endurance -= PerkStatPipeline.ResolveDownside(player, nameof(TemperedGalePerk), "Endurance", profile.DamageReductionPenaltyPerStack * stacks);
+        player.statDefense -= (int)MathF.Round(PerkStatPipeline.ResolveDownside(player, nameof(TemperedGalePerk), "Defense", profile.DefensePenaltyPerStack * stacks));
     }
 }
 

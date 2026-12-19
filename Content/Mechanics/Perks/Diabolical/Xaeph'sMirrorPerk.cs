@@ -33,7 +33,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override IReadOnlyList<string> TollLines => new[]
         {
-            "Symmetrical Calamity: Every hostile projectile is also mirrored across your position, doubling bullet-hell pressure from opposite angles",
+            "Symmetrical Calamity: some hostile projectiles mirror across your position. The seal weakens these reflections but does not change their frequency.",
             "Phantom hits fracture your vision with stacking spatial warps and chromatic distortion"
         };
 
@@ -69,7 +69,11 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0)
                 return;
 
-            player.GetModPlayer<PerkPlayer>().ActiveMirrorProfile = Profile;
+            player.GetModPlayer<PerkPlayer>().ActiveMirrorProfile = Profile with
+            {
+                HostileMirrorDamageMult = PerkStatPipeline.ResolveDownside(player, nameof(XaephsMirrorPerk), "HostileReflectionDamage", Profile.HostileMirrorDamageMult),
+                WarpStrengthPerHit = PerkStatPipeline.ResolveDownside(player, nameof(XaephsMirrorPerk), "Vision", Profile.WarpStrengthPerHit)
+            };
         }
     }
 }

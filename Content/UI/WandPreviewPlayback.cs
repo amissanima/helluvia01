@@ -11,6 +11,8 @@ internal sealed class WandPreviewPlayback
     private const float ManaSampleInterval = 0.14f;
     private WandCastEngine _engine;
     private WandStats _stats;
+    private WandPactStats _pacts;
+    private WandGearStats _gear;
     private CastResult _lastCast;
     private float _sampleMana, _untilManaSample;
 
@@ -21,19 +23,24 @@ internal sealed class WandPreviewPlayback
     public float Time { get; private set; }
 
     public void Update(WandCastEngine engine, CastResult lastCast, float elapsed)
+        => Update(engine, lastCast, elapsed, default);
+
+    public void Update(WandCastEngine engine, CastResult lastCast, float elapsed, WandPactStats pacts, WandGearStats gear = default)
     {
         _untilManaSample -= elapsed;
         bool wandChanged = !ReferenceEquals(_engine, engine);
         // Wand edits and net loads replace the effective stats record; a cast advances LastCast.
-        bool deckChanged = !ReferenceEquals(_stats, engine.Stats) || !ReferenceEquals(_lastCast, lastCast);
+        bool deckChanged = !ReferenceEquals(_stats, engine.Stats) || !ReferenceEquals(_lastCast, lastCast) || _pacts != pacts || _gear != gear;
         if (wandChanged || deckChanged || (_untilManaSample <= 0f && engine.CurrentMana != _sampleMana))
         {
             _engine = engine;
             _stats = engine.Stats;
+            _pacts = pacts;
+            _gear = gear;
             _lastCast = lastCast;
             _sampleMana = engine.CurrentMana;
             _untilManaSample = ManaSampleInterval;
-            Snapshot = engine.PreviewCast();
+            Snapshot = engine.PreviewCast(pacts, gear);
             var next = WandPreviewTimeline.Build(Snapshot);
             ManaLimited = Snapshot.Trace.Contains("!Mana(", StringComparison.Ordinal);
             Status = next.Roots > 0 ? WandPreviewStatus.Ready : ManaLimited ? WandPreviewStatus.Mana : WandPreviewStatus.Empty;

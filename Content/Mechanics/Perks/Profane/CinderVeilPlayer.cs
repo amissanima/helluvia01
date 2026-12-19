@@ -84,7 +84,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 float defPenalty = stacks >= 2
                     ? CinderVeilStepPerk.DefensePenaltyRank2
                     : CinderVeilStepPerk.DefensePenaltyRank1;
-                Player.statDefense *= (1f - defPenalty);
+                Player.statDefense *= Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(Player, nameof(CinderVeilStepPerk), "Defense", defPenalty));
             }
 
             _wasDashing = dashingNow;
@@ -142,12 +142,16 @@ namespace helluvia01.Content.Mechanics.Perks
                 );
             }
 
+            float smokeToll = Math.Clamp(PerkStatPipeline.ResolveDownside(Player, nameof(CinderVeilStepPerk), "AshSmoke", 1f), 0f, 1f);
+            if (smokeToll <= 0f)
+                return;
+
             ParticleSystemStyle heavyAshSmoke = ParticlePresets.AbyssAsh with
             {
                 Lifetime = 260 + stacks * 40,
                 Drag = 0.96f,
-                MainOpacity = 0.92f,
-                CoreOpacity = 0.85f
+                MainOpacity = 0.92f * smokeToll,
+                CoreOpacity = 0.85f * smokeToll
             };
 
             int cloudCount = stacks >= 2 ? 4 : 2;

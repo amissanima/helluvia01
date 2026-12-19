@@ -445,6 +445,9 @@ public static partial class EffectDrawing
             Foreshorten: 1f, FlashIntensity: 0f, FlashScaleMult: 1f,
             RingThickness: 1.5f, PentagramThickness: 2f
         );
+
+        internal static OccultSealProfile CodexIcon => PerkIcon with { PentagramThickness = 2.6f };
+        internal static OccultSealProfile CardWatermark => PerkIcon with { RingThickness = 0f, PentagramThickness = 3.2f };
     }
 
     /// <summary>
@@ -2958,7 +2961,9 @@ public static void DrawDemonicHexSeal(
     Color accentColor,
     bool blackOuterRing = true,
     bool includePentagram = false,
-    Matrix? transformMatrix = null)
+    Matrix? transformMatrix = null,
+    RasterizerState? rasterizer = null,
+    SamplerState? resumeSampler = null)
     {
         const string ringPath = "helluvia01/Content/Assets/Effects/DemonicSealOuterRing";
         const string starPath = "helluvia01/Content/Assets/Effects/DemonicSealPentagram";
@@ -2986,6 +2991,7 @@ public static void DrawDemonicHexSeal(
         float sigilAlpha = (0.10f * sigilWave) * intensity;
         float sigilScale = (radiusPx * 1.72f) / (sigilsTex?.Width ?? 512f);
         Matrix activeMatrix = transformMatrix ?? Main.UIScaleMatrix;
+        RasterizerState activeRasterizer = rasterizer ?? RasterizerState.CullNone;
 
         Effect? shader = GetDemonicSealShader();
         if (shader != null)
@@ -3000,7 +3006,7 @@ public static void DrawDemonicHexSeal(
                 BlendState.AlphaBlend,
                 SamplerState.LinearClamp,
                 DepthStencilState.None,
-                RasterizerState.CullNone,
+                activeRasterizer,
                 shader,
                 activeMatrix
             );
@@ -3045,9 +3051,9 @@ public static void DrawDemonicHexSeal(
             sb.Begin(
                 SpriteSortMode.Deferred,
                 BlendState.AlphaBlend,
-                transformMatrix.HasValue ? Main.DefaultSamplerState : SamplerState.PointClamp,
+                resumeSampler ?? (transformMatrix.HasValue ? Main.DefaultSamplerState : SamplerState.PointClamp),
                 DepthStencilState.None,
-                RasterizerState.CullNone,
+                activeRasterizer,
                 null,
                 activeMatrix
             );
@@ -3734,6 +3740,26 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             opacity: 0.85f, darkColor: dark, crimsonColor: primary, coreColor: highlight, profile: OccultSealProfile.PerkIcon);
     }
 
+    internal static void DrawCodexIconPentagram(SpriteBatch sb, Rectangle plate, Color primary, Color dark, Color highlight, bool emphasized)
+    {
+        // Set the seal low in the plate so its arms show beyond the icon drawn above it.
+        Vector2 center = new(plate.Center.X, plate.Center.Y + 3f);
+        float radius = Math.Min(plate.Width, plate.Height) * 0.42f;
+        DrawOccultPentagramSeal(sb, center, radius, aimRotation: 0f,
+            spinRotation: MathHelper.PiOver2 + Main.GlobalTimeWrappedHourly * 0.28f,
+            opacity: emphasized ? 0.97f : 0.68f, darkColor: dark, crimsonColor: primary, coreColor: highlight,
+            profile: OccultSealProfile.CodexIcon, compactRing: true);
+    }
+
+    internal static void DrawCardWatermarkPentagram(SpriteBatch sb, Vector2 center, float ringRadius, float rotation,
+        Color primary, Color dark, Color highlight, float opacity)
+    {
+        float wave = MathF.Sin(Main.GlobalTimeWrappedHourly * 3.6f);
+        DrawOccultPentagramSeal(sb, center, ringRadius * 0.89f * (1f + 0.032f * wave), aimRotation: 0f,
+            spinRotation: MathHelper.PiOver2 - rotation * 0.42f, opacity: opacity * (0.88f + 0.12f * wave),
+            darkColor: dark, crimsonColor: primary, coreColor: highlight, profile: OccultSealProfile.CardWatermark);
+    }
+
     /// <summary>
     /// Рисует перспективный сатанинский круг с вписанной перевёрнутой пентаграммой
     /// в точке вылета снаряда (сжатый вдоль оси выстрела для 3D-эффекта портала).
@@ -3749,7 +3775,8 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         Color crimsonColor,
         Color coreColor,
         float flashProgress = 0f,
-        OccultSealProfile? profile = null)
+        OccultSealProfile? profile = null,
+        bool compactRing = false)
     {
         if (Main.dedServ || opacity <= 0.01f || radiusPx <= 2f)
             return;
@@ -3769,17 +3796,20 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
         Vector2 origin = diamond.Size() * 0.5f;
 
         // Фоновая тень разрыва пространства, чтобы печать читалась на светлом фоне
-        sb.Draw(
-            bloom, screenCenter, null,
-            Surface(darkColor, 0.72f * opacity),
-            aimRotation, bloom.Size() * 0.5f,
-            new Vector2((radiusPx * 2.1f * foreshorten) / bloom.Width, (radiusPx * 2.1f) / bloom.Height),
-            SpriteEffects.None, 0f
-        );
+        if (p.RingThickness > 0f)
+            sb.Draw(bloom, screenCenter, null, Surface(darkColor, 0.72f * opacity), aimRotation, bloom.Size() * 0.5f,
+                new Vector2((radiusPx * 2.1f * foreshorten) / bloom.Width, (radiusPx * 2.1f) / bloom.Height), SpriteEffects.None, 0f);
 
+        // Small UI plates need one ring sprite, not 96 separate outline quads.
+        if (compactRing)
+        {
+            Texture2D ring = SoftShockwaveRing;
+            sb.Draw(ring, screenCenter, null, Emission(crimsonColor, 0.52f * opacity), 0f,
+                ring.Size() * 0.5f, radiusPx * 2.25f / ring.Width, SpriteEffects.None, 0f);
+        }
         // 1. Внешнее и внутреннее кольца печати (24 сегмента)
         const int ringSegs = 24;
-        for (int ringIdx = 0; ringIdx < 2; ringIdx++)
+        for (int ringIdx = 0; !compactRing && p.RingThickness > 0f && ringIdx < 2; ringIdx++)
         {
             float r = ringIdx == 0 ? radiusPx : radiusPx * 0.82f;
             float thick = ringIdx == 0 ? p.RingThickness : p.RingThickness * 0.62f;
@@ -3816,12 +3846,11 @@ public static Effect? EdgeDepthShader => GetShader("helluvia01/Content/Effects/E
             starVerts[v] = ProjectPoint(vAngle, radiusPx * 0.96f);
         }
 
-        int[] starOrder = { 0, 2, 4, 1, 3, 0 };
         float starThick = p.PentagramThickness;
         for (int s = 0; s < 5; s++)
         {
-            Vector2 a = starVerts[starOrder[s]];
-            Vector2 b = starVerts[starOrder[s + 1]];
+            Vector2 a = starVerts[(s * 2) % 5];
+            Vector2 b = starVerts[((s + 1) * 2) % 5];
             Vector2 seg = b - a;
             float len = seg.Length();
             if (len < 0.5f)

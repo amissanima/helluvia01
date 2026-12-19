@@ -213,7 +213,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override IReadOnlyList<string> TollLines => new[]
         {
-            "Maximum life is locked to 1 HP and invulnerability frames are reduced to a minimum; any hit shatters 1 star ray",
+            "Life stays locked to 1 HP even with the seal; hits shatter a star ray and briefly grant invulnerability",
             "Each lost life degrades your stats (turning into penalties at 5 lives and below) and progressively blinds your screen",
             "At 1–3 lives, severe tunnel vision and stat decay make survival nearly impossible (visual toll remains active during Last Breath)"
         };

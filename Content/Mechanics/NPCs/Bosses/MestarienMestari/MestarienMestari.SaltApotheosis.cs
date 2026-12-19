@@ -206,8 +206,6 @@ public sealed partial class MestarienMestari
 
         if (!Main.dedServ)
         {
-            SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.35f, Volume = 1.25f }, absorptionWorldPos);
-            SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.45f, Volume = 1.25f }, absorptionWorldPos);
             ScreenPostProcessSystem.TriggerNuclearBw(absorptionWorldPos, strength: 1.0f, contrast: 8.0f, flashBoost: 0.45f, decay: 0.08f);
             ScreenPostProcessSystem.TriggerPixelSort(absorptionWorldPos, strength: 1.0f, angle: 0f, threshold: 0.10f, streakLength: 0.34f, decay: 0.08f);
             ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 218, 84), peakAlpha: 0.92f, fadeInTicks: 2, fadeOutTicks: 34, worldCenter: absorptionWorldPos);
@@ -229,6 +227,7 @@ public sealed partial class MestarienMestari
         int t = _stateTimer;
         float overviewZoom = ComputeSaltOverviewZoom();
 
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Absorption, t, 1, _desperate.ArenaCenter);
         if (t == 1)
         {
             if (_desperate.ArenaCenter == Vector2.Zero)
@@ -332,6 +331,8 @@ public sealed partial class MestarienMestari
             _desperate.CameraZoom = SaltGameplayZoom;
         }
 
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.MazeRelease, t, SaltIntroEndTick, SaltDeathiumLabyrinthProjectile.ComputeEntranceSpawnPos(_desperate.ArenaCenter));
+
         // Заморозка игрока строго на входе, пока идёт движ с камерой
         if (t <= SaltIntroEndTick)
         {
@@ -351,7 +352,6 @@ public sealed partial class MestarienMestari
 
             if (t == SaltIntroEndTick && !Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.25f, Volume = 1.15f }, entrancePos);
                 PulseCamera(entrancePos, Vector2.UnitY, 12f, 12f, 10);
             }
 

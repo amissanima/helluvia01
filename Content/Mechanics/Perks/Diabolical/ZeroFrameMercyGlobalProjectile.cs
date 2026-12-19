@@ -17,7 +17,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void OnSpawn(Projectile projectile, IEntitySource source)
         {
-            if (_processed)
+            if (_processed || Main.netMode == NetmodeID.MultiplayerClient)
                 return;
 
             _processed = true;
@@ -34,7 +34,8 @@ namespace helluvia01.Content.Mechanics.Perks
             if (IsUltimatePhaseActive(projectile))
                 return;
 
-            if (!HasActiveMercyPlayerNear(projectile.Center))
+            float cloneDamage = ResolveNearbyCloneDamage(projectile.Center, projectile.damage);
+            if (cloneDamage <= 0f)
                 return;
 
             float speedSq = projectile.velocity.LengthSquared();
@@ -50,7 +51,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 projectile.Center,
                 rotatedVel,
                 projectile.type,
-                projectile.damage,
+                Math.Max(1, (int)MathF.Round(cloneDamage)),
                 projectile.knockBack,
                 projectile.owner,
                 projectile.ai[0],
@@ -71,9 +72,10 @@ namespace helluvia01.Content.Mechanics.Perks
             }
         }
 
-        private static bool HasActiveMercyPlayerNear(Vector2 worldPos)
+        private static float ResolveNearbyCloneDamage(Vector2 worldPos, int baseDamage)
         {
             const float maxDistSq = 2800f * 2800f;
+            float maxDamage = 0f;
             for (int i = 0; i < Main.maxPlayers; i++)
             {
                 Player p = Main.player[i];
@@ -84,10 +86,10 @@ namespace helluvia01.Content.Mechanics.Perks
                     continue;
 
                 if (p.TryGetModPlayer(out PerkPlayer pp) && pp.GetStacks(nameof(EdictOfZeroFrameMercyPerk)) > 0)
-                    return true;
+                    maxDamage = Math.Max(maxDamage, PerkStatPipeline.ResolveDownside(p, nameof(EdictOfZeroFrameMercyPerk), "ExtraProjectileDamage", baseDamage));
             }
 
-            return false;
+            return maxDamage;
         }
 
         private static bool IsBeamOrExcludedProjectile(Projectile proj)

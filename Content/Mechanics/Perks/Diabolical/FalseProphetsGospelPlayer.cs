@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.IO;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
@@ -8,6 +9,7 @@ using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using Terraria.ModLoader.IO;
 
 namespace helluvia01.Content.Mechanics.Perks
 {
@@ -165,8 +167,10 @@ namespace helluvia01.Content.Mechanics.Perks
 
             if (FalseProphetsGospelPerk.ConsumeAllStacksOnExplosion)
             {
-                _wardStacks = 0;
-                _wardTimerTicks = 0;
+                int consumed = (int)MathF.Round(PerkStatPipeline.ResolveDownside(Player, nameof(FalseProphetsGospelPerk), "WardConsumption", stacks));
+                _wardStacks = Math.Max(0, stacks - consumed);
+                if (_wardStacks == 0)
+                    _wardTimerTicks = 0;
             }
 
             // Базовый урон снаряда (до срезки нашей защитой)
@@ -204,20 +208,19 @@ namespace helluvia01.Content.Mechanics.Perks
 
             if (!Main.dedServ && Player.whoAmI == Main.myPlayer)
             {
-                ScreenPostProcessSystem.TriggerImpactFrame(
-                    Player.MountedCenter,
-                    ticks: FalseProphetsGospelPerk.ExplosionImpactFrameTicks,
-                    withDesaturate: true
-                );
+                float vision = PerkStatPipeline.ResolveDownside(Player, nameof(FalseProphetsGospelPerk), "Vision", 1f);
+                int impactTicks = (int)MathF.Round(FalseProphetsGospelPerk.ExplosionImpactFrameTicks * vision);
+                if (impactTicks > 0)
+                    ScreenPostProcessSystem.TriggerImpactFrame(Player.MountedCenter, ticks: impactTicks, withDesaturate: true);
                 ScreenPostProcessSystem.TriggerFisheye(
                     Player.MountedCenter,
-                    strength: FalseProphetsGospelPerk.ExplosionFisheyeStrength,
+                    strength: FalseProphetsGospelPerk.ExplosionFisheyeStrength * vision,
                     radius: 1.15f,
                     decay: 0.08f
                 );
                 ScreenPostProcessSystem.RequestWorldSpaceWarp(
                     Player.MountedCenter,
-                    strength: FalseProphetsGospelPerk.ExplosionWorldWarpStrength,
+                    strength: FalseProphetsGospelPerk.ExplosionWorldWarpStrength * vision,
                     powerScale: 0.28f,
                     maxRadius: 0.85f,
                     chroma: 0.45f,
@@ -226,7 +229,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 );
                 ScreenPostProcessSystem.RequestSoftScreenFlash(
                     color: new Color(245, 24, 58),
-                    peakAlpha: FalseProphetsGospelPerk.ExplosionFlashAlpha,
+                    peakAlpha: FalseProphetsGospelPerk.ExplosionFlashAlpha * vision,
                     fadeInTicks: 1,
                     fadeOutTicks: 22,
                     worldCenter: Player.MountedCenter
@@ -303,6 +306,20 @@ namespace helluvia01.Content.Mechanics.Perks
             );
 
             SpawnPhantomDuplicate(projectile, bossIdx);
+        }
+
+        public override void SendExtraAI(Projectile projectile, BitWriter bitWriter, BinaryWriter binaryWriter)
+        {
+            bitWriter.WriteBit(IsPhantom);
+            bitWriter.WriteBit(OwnerBossIndex >= 0);
+            if (OwnerBossIndex >= 0)
+                binaryWriter.Write((byte)OwnerBossIndex);
+        }
+
+        public override void ReceiveExtraAI(Projectile projectile, BitReader bitReader, BinaryReader binaryReader)
+        {
+            IsPhantom = bitReader.ReadBit();
+            OwnerBossIndex = bitReader.ReadBit() ? binaryReader.ReadByte() : -1;
         }
 
         private static void SpawnPhantomDuplicate(Projectile original, int bossIdx)

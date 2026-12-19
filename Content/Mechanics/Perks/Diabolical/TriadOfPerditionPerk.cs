@@ -130,7 +130,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0 || !player.TryGetModPlayer(out TriadOfPerditionPlayer tp))
                 return ScreenDistortionProfile.None;
 
-            float totalFill = tp.TotalFillRatio;
+            float totalFill = PerkStatPipeline.ResolveDownside(player, nameof(TriadOfPerditionPerk), "Vision", tp.TotalFillRatio);
             if (totalFill <= 0.02f)
                 return ScreenDistortionProfile.None;
 

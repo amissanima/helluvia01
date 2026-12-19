@@ -12,6 +12,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.Equipment;
 using helluvia01.Content.Items.Accessories.Wardrobe;
+using helluvia01.Content.Items.Armor.CrimsonReliquary;
 using helluvia01.Content.Particles.Accessories;
 
 namespace helluvia01.Content.Particles.Equipment;
@@ -30,7 +31,7 @@ public sealed class EquipmentMaterialSystem : ModSystem
         public bool Wide => WideColumns > 0;
         public readonly EquipmentMaterialProfile? Profile;
         public bool Logged, MappingWarned, GpuLogged, GpuFailed, FallbackLogged;
-        public bool IsMoonveil, IsHead, IsBody;
+        public bool IsMoonveil, IsHead, IsBody, ExpandCroppedHead;
         public bool ShoulderLogged;
         public string Name = string.Empty;
         public Texture2D? HaloMask, Halo, Seam;
@@ -101,8 +102,9 @@ public sealed class EquipmentMaterialSystem : ModSystem
             var wide = ModContent.Request<Texture2D>(name + "_Wide", AssetRequestMode.ImmediateLoad).Value;
             var wideMask = ModContent.Request<Texture2D>(name + "_Wide_Mask", AssetRequestMode.ImmediateLoad).Value;
             int cols = equipment.EquipTextureSuffix == "_Body" ? 9 : 5;
+            int rows = item is CrimsonReliquaryMantle ? CrimsonReliquaryMantle.RunningArmRow + 1 : 4;
             if (wide.Width == cols * GarmentVisualProfile.FrameWidth * GarmentVisualProfile.Density &&
-                wide.Height == 4 * GarmentVisualProfile.FrameHeight * GarmentVisualProfile.Density &&
+                wide.Height == rows * GarmentVisualProfile.FrameHeight * GarmentVisualProfile.Density &&
                 wideMask.Width == wide.Width && wideMask.Height == wide.Height)
             { display = wide; mask = wideMask; factor = GarmentVisualProfile.Density; wideColumns = cols; }
             else _instance?.Mod.Logger.Warn("Wardrobe V22: invalid padded garment atlas " + name);
@@ -111,6 +113,7 @@ public sealed class EquipmentMaterialSystem : ModSystem
         surface.Name = item.Name;
         surface.IsMoonveil = item is MoonveilCloak;
         surface.IsHead = equipment.EquipTextureSuffix == "_Head";
+        surface.ExpandCroppedHead = item is CrimsonReliquaryHood;
         surface.IsBody = equipment.EquipTextureSuffix == "_Body";
         if (equipment.EquipTextureSuffix == "_Legs" && ModContent.HasAsset(name + "_Seam"))
             surface.Seam = ModContent.Request<Texture2D>(name + "_Seam", AssetRequestMode.ImmediateLoad).Value;
@@ -367,7 +370,7 @@ public sealed class EquipmentMaterialSystem : ModSystem
         }
     }
 
-    private static bool TryMapGarment(ref DrawData draw, Surface surface)
+    private static bool TryMapGarment(ref DrawData draw, Surface surface, int? wholeCellOverride = null)
     {
         if (draw.useDestinationRectangle || draw.sourceRect is not Rectangle r) return false;
         const int nw = GarmentVisualProfile.NativeWidth, nh = GarmentVisualProfile.NativeHeight;
@@ -385,7 +388,10 @@ public sealed class EquipmentMaterialSystem : ModSystem
         int w = GarmentVisualProfile.FrameWidth * f, h = GarmentVisualProfile.FrameHeight * f;
         // Expand only whole pose cells. The renderer submits split rectangles for sitting and special poses;
         // expanding each piece adds the same padded pixels twice and can detach the limbs.
-        bool full = lx == 0 && ly == 0 && r.Width == nw && r.Height >= nh - 2;
+        // Vanilla's enclosed head draw can crop the last four (empty) rows.
+        // This hood opts in to retaining its overhanging silhouette in that draw.
+        bool full = lx == 0 && ly == 0 && r.Width == nw && r.Height >= nh - (surface.ExpandCroppedHead ? 4 : 2);
+        if (full && wholeCellOverride is int pose) frame = pose;
         // Never expand split pieces that happen to sit at a cell edge. Native crops retain their origin.
         int left = full ? GarmentVisualProfile.PaddingX : 0;
         int right = full ? GarmentVisualProfile.PaddingX : 0;
@@ -440,7 +446,7 @@ public sealed class EquipmentMaterialSystem : ModSystem
 
     private static bool IsFullRestSleeve(int cell) => cell is 2 or 7 or 8 or 16 or 17 or 25 or 26 or 34 or 35;
 
-    private static void AlignCompositeShoulders(ref PlayerDrawSet info)
+    private static void AlignCompositeShoulders(ref PlayerDrawSet info, bool crimsonRunning)
     {
         if (info.headOnlyRender) return;
         var cache = info.DrawDataCache;
@@ -452,7 +458,12 @@ public sealed class EquipmentMaterialSystem : ModSystem
             DrawData d = cache[i];
             if (d.texture == null || !Surfaces.TryGetValue(d.texture, out var surface) || !surface.IsBody || !surface.Wide) continue;
             int cell = BodyCell(d);
-            if (cell is 0 or 1 or 18 or 19) torsos[surface] = d;
+            if (cell is 0 or 1 or 18 or 19)
+            {
+                torsos[surface] = d;
+                if (surface.Name == nameof(CrimsonReliquaryMantle))
+                    CrimsonReliquaryCapeLayer.AlignToMantle(cache, d);
+            }
             if (d.sourceRect is Rectangle r && r == info.compFrontArmFrame && IsFullRestSleeve(cell))
                 frontSleeves[surface] = d;
         }
@@ -463,13 +474,14 @@ public sealed class EquipmentMaterialSystem : ModSystem
             if (shoulder.texture == null || !Surfaces.TryGetValue(shoulder.texture, out var surface) ||
                 !surface.IsBody || !surface.Wide || !torsos.TryGetValue(surface, out DrawData torso)) continue;
             int cell = BodyCell(shoulder);
-            if (cell is not (9 or 27)) continue;
+            bool runningMantle = crimsonRunning && surface.Name == nameof(CrimsonReliquaryMantle);
+            if (cell is not (9 or 27) && !(runningMantle && cell is 10 or 28)) continue;
             // v23 cells 9/27 have their art positioned against the torso seam.
             // Keep the original frame, lighting and dye. Copy only the torso's
             // geometric transform, preserving player direction, gravity, mount,
             // sit/stand offsets, and body rotation. The true arm is unmodified.
             bool redundant = false;
-            if (info.drawPlayer.itemAnimation == 0 && frontSleeves.TryGetValue(surface, out DrawData sleeve) &&
+            if (!runningMantle && info.drawPlayer.itemAnimation == 0 && frontSleeves.TryGetValue(surface, out DrawData sleeve) &&
                 sleeve.color.A != 0 && MathF.Abs(sleeve.rotation - torso.rotation) <= .08f &&
                 sleeve.effect == torso.effect)
             {
@@ -517,7 +529,8 @@ public sealed class EquipmentMaterialSystem : ModSystem
         _instance?.Init();
         BindLoadedSlots();
         PutHeadgearOverFrontHair(ref drawInfo);
-        AlignCompositeShoulders(ref drawInfo);
+        bool crimsonRunning = !drawInfo.headOnlyRender && CrimsonReliquaryMantle.UsesRunningArms(drawInfo.drawPlayer);
+        AlignCompositeShoulders(ref drawInfo, crimsonRunning);
         var cache = drawInfo.DrawDataCache;
         for (int i = cache.Count - 1; i >= 0; i--)
         {
@@ -538,7 +551,26 @@ public sealed class EquipmentMaterialSystem : ModSystem
             DrawData draw = original;
             if (surface.Wide)
             {
-                if (!TryMapGarment(ref draw, surface))
+                // Vanilla uses the same full leg frame for rising and falling.
+                // Select the standing albedo only for these treads on descent;
+                // leave legFrame, physics, draw transforms and split poses alone.
+                const int legWidth = GarmentVisualProfile.NativeWidth, legHeight = GarmentVisualProfile.NativeHeight;
+                if (surface.Name == nameof(CrimsonReliquaryTreads) &&
+                    drawInfo.drawPlayer.velocity.Y * drawInfo.drawPlayer.gravDir > 0f &&
+                    !draw.useDestinationRectangle && draw.sourceRect == new Rectangle(0, 5 * legHeight, legWidth, legHeight))
+                    draw.sourceRect = new Rectangle(0, 0, legWidth, legHeight);
+                // Keep the native near/far ordering and transforms. Replace only the
+                // gait cells, not a held item's composite stretch or any other pose.
+                int? runningArm = null;
+                if (crimsonRunning && surface.Name == nameof(CrimsonReliquaryMantle))
+                {
+                    int cell = BodyCell(draw);
+                    if (cell is >= 12 and <= 15 && draw.sourceRect == drawInfo.compFrontArmFrame)
+                        runningArm = CrimsonReliquaryMantle.RunningFrontArmCell;
+                    else if (cell is >= 30 and <= 33 && draw.sourceRect == drawInfo.compBackArmFrame)
+                        runningArm = CrimsonReliquaryMantle.RunningBackArmCell;
+                }
+                if (!TryMapGarment(ref draw, surface, runningArm))
                 {
                     // A special pose must never lose its original garment geometry. The native atlas is
                     // regenerated from the same corrected art, so this is a safe low-detail fallback.
@@ -555,6 +587,17 @@ public sealed class EquipmentMaterialSystem : ModSystem
                     continue;
                 }
                 cache[i] = draw;
+                if (surface.ExpandCroppedHead && surface.HaloMask is { } jewel && drawInfo.shadow == 0f && draw.color.A > 0)
+                {
+                    // Sample only the jewel pixels, in the identical padded pose and pivot.
+                    // Keep the daylight albedo and recover the red seal in darkness.
+                    DrawData light = draw;
+                    light.texture = jewel;
+                    light.color = Color.White * (MathHelper.Lerp(.86f, .07f, draw.color.R / 255f) * draw.color.A / 255f);
+                    light.shader = 0;
+                    cache.Insert(i + 1, light);
+                    if (drawInfo.projectileDrawPosition > i) drawInfo.projectileDrawPosition++;
+                }
             }
             else if (surface.Factor > 1)
             {

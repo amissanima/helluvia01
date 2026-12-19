@@ -45,7 +45,9 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void PostUpdateEquips(Player player, int stacks)
         {
-            player.statManaMax2 = Math.Max(20, (int)MathF.Round(player.statManaMax2 * MathF.Pow(MaxManaMultiplier, stacks)));
+            float manaPenalty = PerkStatPipeline.ResolveDownside(player, nameof(SeveredConduitPerk), "MaxMana", 1f - MaxManaMultiplier);
+            if (manaPenalty > 0f)
+                player.statManaMax2 = Math.Max(20, (int)MathF.Round(player.statManaMax2 * MathF.Pow(1f - manaPenalty, stacks)));
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)

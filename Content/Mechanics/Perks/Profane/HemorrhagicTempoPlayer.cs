@@ -81,9 +81,11 @@ namespace helluvia01.Content.Mechanics.Perks
 
             // Кровопотеря (останавливается на 15% MaxHP)
             int minSafeHp = Math.Max(1, (int)(Player.statLifeMax2 * HemorrhagicTempoPerk.MinDrainHpRatio));
-            if (Player.statLife > minSafeHp)
+            float drainRate = PerkStatPipeline.ResolveDownside(Player, nameof(HemorrhagicTempoPerk), "LifeDrain", HemorrhagicTempoPerk.LifeDrainPerSecond * MathHelper.Lerp(0.45f, 1.15f, t));
+            if (drainRate <= 0f)
+                _drainAccumulator = 0f;
+            if (Player.whoAmI == Main.myPlayer && drainRate > 0f && Player.statLife > minSafeHp)
             {
-                float drainRate = HemorrhagicTempoPerk.LifeDrainPerSecond * MathHelper.Lerp(0.45f, 1.15f, t);
                 _drainAccumulator += drainRate / 60f;
 
                 if (_drainAccumulator >= 1f)
@@ -91,6 +93,8 @@ namespace helluvia01.Content.Mechanics.Perks
                     int hpLoss = (int)_drainAccumulator;
                     _drainAccumulator -= hpLoss;
                     Player.statLife = Math.Max(minSafeHp, Player.statLife - hpLoss);
+                    if (Main.netMode == NetmodeID.MultiplayerClient)
+                        NetMessage.SendData(MessageID.PlayerLifeMana, number: Player.whoAmI);
                 }
             }
 
@@ -110,7 +114,13 @@ namespace helluvia01.Content.Mechanics.Perks
             }
 
             // Мягкий двойной кардио-импульс ("тук-тук") начиная с 45% Tempo
-            if (_bloodTempo >= 45f && Player.whoAmI == Main.myPlayer)
+            float visionToll = PerkStatPipeline.ResolveDownside(Player, nameof(HemorrhagicTempoPerk), "Vision", 1f);
+            if (visionToll <= 0f)
+            {
+                _heartbeatTimer = 0;
+                _secondBeatDelayTicks = 0;
+            }
+            else if (_bloodTempo >= 45f && Player.whoAmI == Main.myPlayer)
             {
                 float highT = MathHelper.Clamp((t - 0.45f) / 0.55f, 0f, 1f);
                 int beatPeriod = (int)MathHelper.Lerp(42f, 22f, highT);
@@ -121,10 +131,10 @@ namespace helluvia01.Content.Mechanics.Perks
                     if (_secondBeatDelayTicks == 0)
                     {
                         float mainPulse = MathHelper.Lerp(0.20f, 0.42f, highT);
-                        ScreenPostProcessSystem.TriggerEdgeDepth(Player.MountedCenter, strength: mainPulse, radius: 1.35f, decay: 0.16f);
+                        ScreenPostProcessSystem.TriggerEdgeDepth(Player.MountedCenter, strength: mainPulse * visionToll, radius: 1.35f, decay: 0.16f);
                         ScreenPostProcessSystem.RequestSoftScreenFlash(
                             color: new Color(210, 14, 38),
-                            peakAlpha: MathHelper.Lerp(0.04f, 0.13f, highT),
+                            peakAlpha: MathHelper.Lerp(0.04f, 0.13f, highT) * visionToll,
                             fadeInTicks: 2,
                             fadeOutTicks: 14,
                             worldCenter: Player.MountedCenter
@@ -139,7 +149,7 @@ namespace helluvia01.Content.Mechanics.Perks
                     _secondBeatDelayTicks = 7;
 
                     float prePulse = MathHelper.Lerp(0.12f, 0.25f, highT);
-                    ScreenPostProcessSystem.TriggerEdgeDepth(Player.MountedCenter, strength: prePulse, radius: 1.32f, decay: 0.20f);
+                    ScreenPostProcessSystem.TriggerEdgeDepth(Player.MountedCenter, strength: prePulse * visionToll, radius: 1.32f, decay: 0.20f);
                 }
             }
         }
@@ -238,6 +248,10 @@ namespace helluvia01.Content.Mechanics.Perks
 
         private static void DrawSymmetricCircularArterialGlow(SpriteBatch sb, Player player, float tempoRatio)
         {
+            float visionToll = PerkStatPipeline.ResolveDownside(player, nameof(HemorrhagicTempoPerk), "Vision", 1f);
+            if (visionToll <= 0f)
+                return;
+
             float intensity = MathHelper.Clamp((tempoRatio - 0.20f) / 0.80f, 0f, 1f);
             float time = Main.GlobalTimeWrappedHourly;
 
@@ -248,7 +262,7 @@ namespace helluvia01.Content.Mechanics.Perks
             float beat2 = MathF.Exp(-MathF.Pow((phase - 0.30f) / 0.085f, 2f)) * 0.65f;
             float spike = Math.Clamp(beat1 + beat2, 0f, 1.25f);
 
-            float baseAlpha = (0.16f + 0.36f * intensity) * (0.65f + 0.65f * spike);
+            float baseAlpha = (0.16f + 0.36f * intensity) * (0.65f + 0.65f * spike) * visionToll;
 
             Texture2D bloom = EffectDrawing.SoftBloomCircle;
             Vector2 origin = bloom.Size() * 0.5f;
@@ -338,7 +352,7 @@ namespace helluvia01.Content.Mechanics.Perks
             float auraDiam = MathHelper.Lerp(120f, 240f, intensity) * (0.88f + 0.30f * spike);
             sb.Draw(
                 bloom, playerUiPos, null,
-                EffectDrawing.Emission(arterialBright, (0.20f + 0.32f * spike) * intensity),
+                EffectDrawing.Emission(arterialBright, (0.20f + 0.32f * spike) * intensity * visionToll),
                 0f, origin, auraDiam / bloom.Width,
                 SpriteEffects.None, 0f
             );

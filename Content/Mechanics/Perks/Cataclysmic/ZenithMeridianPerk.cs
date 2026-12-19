@@ -80,7 +80,7 @@ public sealed class ZenithMeridianPerk : PerkDefinition
             return ScreenDistortionProfile.None;
 
         ZenithMeridianVisualProfile visual = DefaultVisualProfile;
-        float rankScale = stacks >= 2 ? 1.15f : 1.0f;
+        float rankScale = PerkStatPipeline.ResolveDownside(player, nameof(ZenithMeridianPerk), "Vision", stacks >= 2 ? 1.15f : 1f);
 
         return new ScreenDistortionProfile(
             Desaturate: visual.ActiveDesaturate * envelope * rankScale,

@@ -1,11 +1,9 @@
 #nullable enable
 using System;
-using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
-using Terraria.GameContent.ItemDropRules;
 using Terraria.ID;
 using Terraria.ModLoader;
 
@@ -48,48 +46,51 @@ public sealed class CovenantGlobalNPC : GlobalNPC
 
     public override void AI(NPC npc)
     {
-        bool inSanctuary = IsAnySanctuaryContaining(npc.Center);
-        bool inInkPool = CovenantVisualSystem.IsInsideInkPool(npc.Center);
-
-        if (!inSanctuary && !inInkPool)
+        Player? sanctuaryOwner = FindSanctuaryOwner(npc.Center);
+        Player? inkOwner = InkPoolState.FindOwner(npc.Center);
+        if (sanctuaryOwner == null && inkOwner == null)
+        {
+            _regenAccumulator = 0f;
             return;
+        }
 
         bool isBoss = IsBossEntity(npc);
 
         // 1. Регенерация ХП внутри круга затмения и/или чернильной зоны
-        if (npc.life < npc.lifeMax)
+        if (Main.netMode != NetmodeID.MultiplayerClient && npc.life < npc.lifeMax)
         {
             float ratePerSec = 0f;
-
-            if (inSanctuary)
+            if (sanctuaryOwner != null)
             {
-                ratePerSec += isBoss
-                    ? EclipseMartyrPerk.BossRegenPercentPerSec
-                    : EclipseMartyrPerk.NonBossRegenPercentPerSec;
+                float regen = isBoss ? EclipseMartyrPerk.BossRegenPercentPerSec : EclipseMartyrPerk.NonBossRegenPercentPerSec;
+                ratePerSec += PerkStatPipeline.ResolveDownside(sanctuaryOwner, nameof(EclipseMartyrPerk), "EnemyRegenRatio", regen);
             }
+            if (inkOwner != null && !isBoss)
+                ratePerSec += PerkStatPipeline.ResolveDownside(inkOwner, nameof(InkBleedCovenantPerk), "EnemyRegenRatio", InkBleedCovenantPerk.NonBossRegenPercentPerSec);
 
-            // В чернильной луже 3% HP/сек получают все враги, КРОМЕ боссов
-            if (inInkPool && !isBoss)
+            _regenAccumulator = ratePerSec > 0f ? _regenAccumulator + npc.lifeMax * ratePerSec / 60f : 0f;
+            // Batch the life sync; send once per half second per NPC while it regenerates.
+            if (_regenAccumulator >= 1f && Main.GameUpdateCount % 30 == (ulong)npc.whoAmI % 30)
             {
-                ratePerSec += InkBleedCovenantPerk.NonBossRegenPercentPerSec;
+                int heal = (int)Math.Min(npc.lifeMax - npc.life, _regenAccumulator);
+                _regenAccumulator -= heal;
+                npc.life += heal;
+                npc.netUpdate = true;
             }
-
-            if (ratePerSec > 0f)
-            {
-                _regenAccumulator += (npc.lifeMax * ratePerSec) / 60f;
-                if (_regenAccumulator >= 1f)
-                {
-                    int heal = (int)_regenAccumulator;
-                    _regenAccumulator -= heal;
-                    npc.life = Math.Min(npc.lifeMax, npc.life + heal);
-                }
-            }
+        }
+        else
+        {
+            _regenAccumulator = 0f;
         }
 
         // 2. Щит 25% от макс. ХП для всех врагов, кроме боссов (КД 12 сек)
-        if (inSanctuary && !isBoss && _sanctuaryShieldHp <= 0 && _sanctuaryShieldCooldown <= 0)
+        if (sanctuaryOwner != null && !isBoss && _sanctuaryShieldHp <= 0 && _sanctuaryShieldCooldown <= 0)
         {
-            _sanctuaryShieldHp = Math.Max(1, (int)(npc.lifeMax * EclipseMartyrPerk.SanctuaryShieldRatio));
+            float shieldRatio = PerkStatPipeline.ResolveDownside(sanctuaryOwner, nameof(EclipseMartyrPerk), "EnemyShieldRatio", EclipseMartyrPerk.SanctuaryShieldRatio);
+            if (shieldRatio <= 0f)
+                return;
+
+            _sanctuaryShieldHp = Math.Max(1, (int)(npc.lifeMax * Math.Min(1f, shieldRatio)));
             _sanctuaryShieldCooldown = EclipseMartyrPerk.SanctuaryShieldCooldownTicks;
 
             if (!Main.dedServ)
@@ -149,53 +150,53 @@ public sealed class CovenantGlobalNPC : GlobalNPC
 
     public override void ModifyHitPlayer(NPC npc, Player target, ref Player.HurtModifiers modifiers)
     {
-        if (EclipseMartyrPerk.IsInsideSanctuary(target, npc.Center))
+        // Prefer the hurt player's own sanctuary when several overlap, otherwise use the nearest owner.
+        Player? sanctuaryOwner = EclipseMartyrPerk.IsInsideSanctuary(target, npc.Center) ? target : FindSanctuaryOwner(npc.Center);
+        if (sanctuaryOwner != null)
         {
-            modifiers.SourceDamage += EclipseMartyrPerk.SanctuaryEnemyDamageBonus;
-            modifiers.ArmorPenetration += EclipseMartyrPerk.SanctuaryEnemyArmorPen;
+            modifiers.SourceDamage += PerkStatPipeline.ResolveDownside(sanctuaryOwner, nameof(EclipseMartyrPerk), "EnemyDamageBonus", EclipseMartyrPerk.SanctuaryEnemyDamageBonus);
+            modifiers.ArmorPenetration += PerkStatPipeline.ResolveDownside(sanctuaryOwner, nameof(EclipseMartyrPerk), "EnemyArmorPenetration", EclipseMartyrPerk.SanctuaryEnemyArmorPen);
         }
 
-        if (CovenantVisualSystem.IsInsideInkPool(npc.Center))
-        {
-            modifiers.SourceDamage += InkBleedCovenantPerk.EnemyDamageBonus;
-        }
+        if (InkPoolState.FindOwner(npc.Center) is { } inkOwner)
+            modifiers.SourceDamage += PerkStatPipeline.ResolveDownside(inkOwner, nameof(InkBleedCovenantPerk), "EnemyDamageBonus", InkBleedCovenantPerk.EnemyDamageBonus);
     }
 
-    public override void OnKill(NPC npc)
+    public override bool PreKill(NPC npc)
     {
-        if (Main.dedServ || npc.value <= 0f)
-            return;
+        if (Main.netMode == NetmodeID.MultiplayerClient || npc.value <= 0f)
+            return true;
 
         Player? owner = FindNearestPlayerWithMidas(npc.Center, out int stacks);
-        if (owner == null || stacks <= 0)
-            return;
+        if (owner == null)
+            return true;
 
-        float hpRatio = TheMidasPact.GetHpRatio(owner);
-        float coinMult = TheMidasPact.ComputeCoinDropMultiplier(hpRatio, TheMidasPact.GetRankScale(stacks));
-
-        // Базовые монеты Terraria уже выпадут в ModifyNPCLoot/OnKill; здесь добавляем/корректируем
-        // бонусную или штрафную дельту через физический спавн монет с лёгким золотым откликом.
-        float deltaFactor = coinMult - 1f;
-        if (Math.Abs(deltaFactor) < 0.02f)
-            return;
-
-        long baseCopper = (long)Math.Max(0f, npc.value);
-        long bonusCopper = (long)(baseCopper * deltaFactor);
-        if (bonusCopper > 0L)
-        {
-            TheMidasPact.SpawnBonusCoinsAt(npc.getRect(), npc.GetSource_Loot(), bonusCopper);
-        }
+        float delta = TheMidasPact.ComputeCoinDropMultiplier(TheMidasPact.GetHpRatio(owner), TheMidasPact.GetRankScale(stacks)) - 1f;
+        delta = delta < 0f
+            ? PerkStatPipeline.ResolveDownside(owner, nameof(TheMidasPact), "CoinDropDelta", delta)
+            : PerkStatPipeline.Resolve(owner, nameof(TheMidasPact), "CoinDropDelta", delta);
+        // Vanilla performs the one authoritative drop, including the normal luck/coin rules.
+        npc.value *= Math.Max(0f, 1f + delta);
+        return true;
     }
 
-    private static bool IsAnySanctuaryContaining(Vector2 worldPos)
+    private static Player? FindSanctuaryOwner(Vector2 worldPos)
     {
-        for (int i = 0; i < Main.maxPlayers; i++)
+        Player? owner = null;
+        float closest = float.PositiveInfinity;
+        foreach (Player player in Main.ActivePlayers)
         {
-            Player p = Main.player[i];
-            if (p.active && !p.dead && EclipseMartyrPerk.IsInsideSanctuary(p, worldPos))
-                return true;
+            if (player.dead || !EclipseMartyrPerk.IsInsideSanctuary(player, worldPos))
+                continue;
+
+            float distance = Vector2.DistanceSquared(player.MountedCenter, worldPos);
+            if (distance < closest)
+            {
+                closest = distance;
+                owner = player;
+            }
         }
-        return false;
+        return owner;
     }
 
     public override void EditSpawnRate(Player player, ref int spawnRate, ref int maxSpawns)
@@ -210,7 +211,11 @@ public sealed class CovenantGlobalNPC : GlobalNPC
                 float hpRatio = TheMidasPact.GetHpRatio(player);
                 float midasMult = TheMidasPact.ComputeEnemySpawnMultiplier(hpRatio, TheMidasPact.GetRankScale(midasStacks));
 
-                if (midasMult <= 0.001f || hpRatio <= TheMidasPact.SpawnStopHpRatio)
+                float delta = midasMult - 1f;
+                midasMult = 1f + (delta > 0f
+                    ? PerkStatPipeline.ResolveDownside(player, nameof(TheMidasPact), "EnemySpawnRateDelta", delta)
+                    : PerkStatPipeline.Resolve(player, nameof(TheMidasPact), "EnemySpawnRateDelta", delta));
+                if (midasMult <= 0.001f)
                 {
                     spawnRate = int.MaxValue;
                     maxSpawns = 0;
@@ -229,7 +234,7 @@ public sealed class CovenantGlobalNPC : GlobalNPC
         if (cfg.DisableSpawnBoostDuringBoss && AnyBossAlive())
             return;
 
-        float mult = Math.Max(1f, cfg.SpawnRateMultiplier);
+        float mult = 1f + PerkStatPipeline.ResolveDownside(player, nameof(LucifashsEndlessCarnagePerk), "EnemySpawnRateDelta", Math.Max(0f, cfg.SpawnRateMultiplier - 1f));
         spawnRate = Math.Max(1, (int)(spawnRate / mult));
         maxSpawns = Math.Min(cfg.MaxSpawnsCap, (int)(maxSpawns * mult));
     }

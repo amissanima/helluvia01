@@ -12,6 +12,7 @@ using helluvia01.Content.Mechanics.TinkerWands.Data;
 using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using helluvia01.Content.Mechanics.TinkerWands.Players;
 using helluvia01.Content.Mechanics.TinkerWands.Projectiles;
+using helluvia01.Content.Mechanics.Perks.WandSynergy;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.Items
 {
@@ -93,7 +94,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             Item.useStyle = ItemUseStyleID.Shoot;
             Item.noMelee = true;
             Item.autoReuse = true;
-            Item.DamageType = DamageClass.Magic;
+            Item.DamageType = ModContent.GetInstance<WandDamage>();
             Item.rare = ItemRarityID.Purple;
             Item.shoot = ModContent.ProjectileType<BasicNoitaProjectile>();
             Item.shootSpeed = 12f;
@@ -190,7 +191,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             if (player.altFunctionUse == 2)
                 return false;
 
-            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result))
+            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result, WandPacts.Resolve(player), Players.WandGearPlayer.Resolve(player)))
                 return false;
 
             Vector2 aimDir = Vector2.Normalize(Main.MouseWorld - player.Center);
@@ -198,6 +199,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 aimDir = Vector2.UnitX * player.direction;
 
             Vector2 muzzlePos = player.Center + aimDir * 24f;
+            Players.WandGearPlayer.PayConversion(player, result.TerrariaManaCost);
             NoitaSpellProjectileBase.SpawnCompiledShots(source, player, muzzlePos, aimDir, result.Shots);
 
             if (PrintDebugTrace && player.whoAmI == Main.myPlayer)

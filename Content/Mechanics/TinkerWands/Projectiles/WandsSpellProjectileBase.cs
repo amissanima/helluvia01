@@ -88,7 +88,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             var parent = (uint)parentIndex < Main.maxProjectiles ? Main.projectile[parentIndex]?.ModProjectile as NoitaSpellProjectileBase : null;
             _initialForwardDir = Projectile.velocity.SafeNormalize(parent?.InitialAim ?? Vector2.UnitX);
             Configure(shot);
-            if (!shot.IsLarpaCopy) OnShotInitialized(shot);
+            if (!shot.IsLarpaCopy)
+            {
+                TinkerWandVisualSystem.SpawnPactSigils(Projectile, shot.PactMarks, _initialForwardDir);
+                OnShotInitialized(shot);
+            }
             Projectile.netUpdate = true;
             if (IsOwner && Main.netMode == NetmodeID.MultiplayerClient)
                 NetMessage.SendData(MessageID.SyncProjectile, number: Projectile.whoAmI);
@@ -166,6 +170,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                 _initialForwardDir = aim.ToRotationVector2(); _orbitIdentity = parent; _larpaAngle = angle; _aiTicks = age;
                 Configure(shot); // Only local projectile fields. Never spawn, heal, teleport, charge or mine on receipt.
                 Projectile.timeLeft = life;
+                if (!IsOwner && age <= 4 && !shot.IsLarpaCopy)
+                    TinkerWandVisualSystem.SpawnPactSigils(Projectile, shot.PactMarks, _initialForwardDir);
             }
             catch (EndOfStreamException) { }
             catch (InvalidDataException) { }
@@ -374,7 +380,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
                             if (Shot.AppliesWet)
                                 npc.AddBuff(BuffID.Wet, 300);
 
-                            npc.SimpleStrikeNPC(auraDmg, Math.Sign(npc.Center.X - Projectile.Center.X), crit: false, knockBack: 0.5f, damageType: DamageClass.Magic);
+                            npc.SimpleStrikeNPC(auraDmg, Math.Sign(npc.Center.X - Projectile.Center.X), crit: false, knockBack: 0.5f, damageType: ModContent.GetInstance<WandDamage>());
                         }
                     }
                 }
@@ -500,7 +506,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             {
                 if (npc.CanBeChasedBy(this) && Vector2.DistanceSquared(Projectile.Center, npc.Center) <= radiusSq)
                 {
-                    npc.SimpleStrikeNPC(aoeDmg, Math.Sign(npc.Center.X - Projectile.Center.X), crit: false, knockBack: 3f, damageType: DamageClass.Magic);
+                    npc.SimpleStrikeNPC(aoeDmg, Math.Sign(npc.Center.X - Projectile.Center.X), crit: false, knockBack: 3f, damageType: ModContent.GetInstance<WandDamage>());
                 }
             }
         }
@@ -580,14 +586,16 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
         {
             if (owner == null || owner.whoAmI != Main.myPlayer || Main.netMode == NetmodeID.Server || shots == null) return;
             var family = new CastFamily(source is EntitySource_ItemUse itemUse ? itemUse.Item : owner.HeldItem);
-            var magic = owner.GetTotalDamage(DamageClass.Magic);
+            var wandClass = ModContent.GetInstance<WandDamage>();
+            var wandDamage = owner.GetTotalDamage(wandClass);
+            float crit = owner.GetTotalCritChance(wandClass) + (source is EntitySource_ItemUse use ? use.Item.crit : 0);
             float crossMod = TinkerWandCrossMod.GetSpellDamageMultiplier();
-            Func<int, float> scale = d => magic.ApplyTo(d) * crossMod;
+            Func<int, float> scale = d => wandDamage.ApplyTo(d) * crossMod;
             int remaining = WandShotWire.Nodes;
             var snapshot = new List<CompiledShot>();
             for (int i = 0; i < Math.Min(shots.Count, WandShotWire.Nodes) && remaining > 0; i++)
             {
-                var shot = WandShotWire.Snapshot(shots[i], scale, ref remaining);
+                var shot = WandShotWire.Snapshot(shots[i], scale, ref remaining, crit: (int)crit);
                 if (shot != null) snapshot.Add(shot);
             }
             SpawnSnapshot(source, owner, origin, baseDirection, snapshot, family);

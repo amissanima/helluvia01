@@ -5,6 +5,7 @@ using Terraria.ModLoader;
 using Terraria;
 using helluvia01.Content.Items;
 using helluvia01.Content.Mechanics;
+using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Mechanics.Tower.Runtime;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
@@ -17,11 +18,14 @@ namespace helluvia01
         Shot = 2,
         Deadeye = 3,
         Witness = 4,
-        Tower = 5
+        Tower = 5,
+        PactSeal = 6
     }
 
     public class helluvia01 : Mod
     {
+        public override void Unload() => PerkStatPipeline.ClearProviders();
+
         public override ReLogic.Content.Sources.IContentSource CreateDefaultContentSource()
         {
             var source = base.CreateDefaultContentSource();
@@ -65,6 +69,10 @@ namespace helluvia01
 
                 case ModPacketType.Tower:
                     TowerNetHandler.Receive(reader, whoAmI);
+                    break;
+
+                case ModPacketType.PactSeal:
+                    PactSealPackets.Receive(reader, whoAmI);
                     break;
             }
         }

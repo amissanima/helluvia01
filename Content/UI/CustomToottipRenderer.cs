@@ -18,7 +18,17 @@ using helluvia01.Content.Mechanics.TinkerWands.Systems;
 namespace helluvia01.Content.UI;
 
 public static class CustomTooltipRenderer
-{
+{   
+
+    public enum CardAmbientStyle : byte
+    {
+        DiabolicalStars = 0,
+        ProfaneEmbers = 1,
+        CataclysmicEmbers = 2,
+        AngelicMotes = 3,
+        AscendantDust = 4,
+        HereticInferno = 5
+    }
     private const string PrefixTopDivider = "helluvia_TopDivider";
     private const string PrefixBottomDivider = "helluvia_BottomDivider";
     private const string PrefixAbility = "helluvia_Ability_";
@@ -383,7 +393,9 @@ public static class CustomTooltipRenderer
     {
         if (cfg.IsDiabolicalCard)
         {
-            DrawDiabolicalVoidCardPanel(rect, cfg);
+            DrawPentagramCardPanel(Main.spriteBatch, rect, (cfg.PrimaryColor, cfg.DarkColor, cfg.HighlightColor),
+                cfg.WatermarkSpinSpeed, Main.UIScaleMatrix, Main.SamplerStateForCursor,
+                Main.spriteBatch.GraphicsDevice.RasterizerState, embedded: false, background: cfg.CardBackground);
             return;
         }
         SpriteBatch sb = Main.spriteBatch;
@@ -729,7 +741,7 @@ public static class CustomTooltipRenderer
             if (isAbyssBlackText)
             {
                 // Плотная 8-сторонняя красная окантовка + аддитивный ореол
-                float rimDist = 1.65f;
+                float rimDist = 1.65f * MathF.Min(1f, effectiveScale.X);
                 Color rimGlow = EffectDrawing.Emission(rimColor, 0.85f);
                 for (int dir = 0; dir < 8; dir++)
                 {
@@ -1121,59 +1133,166 @@ public static void DrawCustomCard(Rectangle bounds, string title, TooltipProfile
 
     _activeCardInnerWidth = prevInnerW;
 }
-private static void DrawDiabolicalVoidCardPanel(Rectangle rect, TooltipProfile cfg)
+    private static readonly RasterizerState CardScissor = new() { CullMode = CullMode.None, ScissorTestEnable = true };
+
+    // Общие точки входа для кодекса и других UI — единый визуал с карточками без дублирования
+    internal static void DrawCardTitle(
+        string title,
+        int x,
+        int y,
+        float availableWidth,
+        TooltipProfile cfg,
+        float scale = 1f,
+        DynamicSpriteFont? fallbackFont = null)
     {
-        SpriteBatch sb = Main.spriteBatch;
+        TooltipProfile effectiveCfg = cfg.CustomTitleFont == null && fallbackFont != null
+            ? cfg with { CustomTitleFont = fallbackFont }
+            : cfg;
+
+        var titleLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), "ItemName", title)
+        {
+            OverrideColor = effectiveCfg.PrimaryColor
+        };
+        var drawable = new DrawableTooltipLine(titleLine, 0, x, y, effectiveCfg.PrimaryColor)
+        {
+            BaseScale = new Vector2(scale)
+        };
+
+        float prevInnerW = _activeCardInnerWidth;
+        _activeCardInnerWidth = availableWidth;
+        DrawAnimatedTitle(drawable, effectiveCfg, availableWidth);
+        _activeCardInnerWidth = prevInnerW;
+    }
+
+    internal static void DrawCardDivider(int x, int y, float width, TooltipProfile cfg, bool hasCenterDiamond)
+    {
+        var divLine = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixTopDivider, " ");
+        var drawable = new DrawableTooltipLine(divLine, 1, x, y, Color.White);
+
+        float prevInnerW = _activeCardInnerWidth;
+        _activeCardInnerWidth = width;
+        DrawDivider(drawable, cfg, hasCenterDiamond);
+        _activeCardInnerWidth = prevInnerW;
+    }
+
+    internal static void DrawCardAbilityHeader(int x, int y, float innerWidth, TooltipProfile cfg)
+    {
+        var line = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixAbility + "0", " ");
+        var drawable = new DrawableTooltipLine(line, 2, x, y, cfg.PrimaryColor);
+
+        float prevInnerW = _activeCardInnerWidth;
+        _activeCardInnerWidth = innerWidth;
+        DrawAbilityBlockDecor(drawable, cfg);
+        _activeCardInnerWidth = prevInnerW;
+    }
+
+    internal static void DrawCardQuoteDecor(int x, int y, TooltipProfile cfg)
+    {
+        var line = new TooltipLine(ModContent.GetInstance<helluvia01>(), PrefixQuote + "0", " ");
+        var drawable = new DrawableTooltipLine(line, 3, x, y, cfg.PrimaryColor);
+        DrawQuoteDecor(drawable, cfg);
+    }
+
+    internal static void DrawPentagramCardPanel(
+        SpriteBatch sb,
+        Rectangle rect,
+        (Color Primary, Color Dark, Color Highlight) colors,
+        float spinSpeed,
+        Matrix transform,
+        SamplerState resumeSampler,
+        RasterizerState resumeRasterizer,
+        bool embedded,
+        Color? background = null,
+        CardAmbientStyle ambientStyle = CardAmbientStyle.DiabolicalStars,
+        int ambientSeed = 0)
+    {
         Texture2D pixel = TextureAssets.MagicPixel.Value;
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        Texture2D diamond = EffectDrawing.SoftSharpDiamond;
         float time = Main.GlobalTimeWrappedHourly;
+        if (!embedded)
+            sb.Draw(pixel, new Rectangle(rect.X - 4, rect.Y - 4, rect.Width + 8, rect.Height + 8), Color.Black * 0.88f);
+        sb.Draw(pixel, rect, background ?? new Color(4, 1, 2, 250));
 
-        sb.Draw(pixel, new Rectangle(rect.X - 4, rect.Y - 4, rect.Width + 8, rect.Height + 8), Color.Black * 0.88f);
-        sb.Draw(pixel, rect, cfg.CardBackground ?? new Color(4, 1, 2, 250));
-
-        Rectangle prevScissor = sb.GraphicsDevice.ScissorRectangle;
-        RasterizerState prevRasterizer = sb.GraphicsDevice.RasterizerState;
-
+        GraphicsDevice device = sb.GraphicsDevice;
+        Rectangle previous = device.ScissorRectangle;
+        Vector2 first = Vector2.Transform(new Vector2(rect.Left, rect.Top), transform);
+        Vector2 last = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), transform);
+        Rectangle clip = new((int)MathF.Floor(first.X), (int)MathF.Floor(first.Y), 0, 0);
+        clip.Width = (int)MathF.Ceiling(last.X) - clip.X;
+        clip.Height = (int)MathF.Ceiling(last.Y) - clip.Y;
+        clip = Rectangle.Intersect(clip, resumeRasterizer.ScissorTestEnable ? previous : device.Viewport.Bounds);
+        if (clip.Width <= 0 || clip.Height <= 0)
+            return;
         sb.End();
-        sb.Begin(
-            SpriteSortMode.Deferred,
-            BlendState.AlphaBlend,
-            SamplerState.LinearClamp,
-            DepthStencilState.None,
-            new RasterizerState { CullMode = CullMode.None, ScissorTestEnable = true },
-            null,
-            Main.UIScaleMatrix
-        );
+        device.ScissorRectangle = clip;
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, CardScissor, null, transform);
+        try
+        {
+            DrawPentagramCardInterior(sb, rect, colors, time, spinSpeed, transform, embedded, ambientStyle, ambientSeed);
+            if (embedded)
+                DrawPentagramCardFrame(sb, rect, colors, time, embedded);
+        }
+        finally
+        {
+            sb.End();
+            device.ScissorRectangle = previous;
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, resumeSampler, DepthStencilState.None, resumeRasterizer, null, transform);
+        }
+        if (!embedded)
+            DrawPentagramCardFrame(sb, rect, colors, time, embedded);
+    }
 
-        Rectangle screenBounds = new(0, 0, Main.screenWidth, Main.screenHeight);
-        Rectangle scaledScissor = new(
-            (int)(rect.X * Main.UIScale),
-            (int)(rect.Y * Main.UIScale),
-            (int)(rect.Width * Main.UIScale),
-            (int)(rect.Height * Main.UIScale)
-        );
-        sb.GraphicsDevice.ScissorRectangle = Rectangle.Intersect(scaledScissor, screenBounds);
-
+    private static void DrawPentagramCardInterior(
+        SpriteBatch sb,
+        Rectangle rect,
+        (Color Primary, Color Dark, Color Highlight) colors,
+        float time,
+        float spinSpeed,
+        Matrix transform,
+        bool embedded,
+        CardAmbientStyle ambientStyle,
+        int ambientSeed)
+    {
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
         Vector2 center = new(rect.Center.X, rect.Center.Y);
-
-        sb.Draw(bloom, new Vector2(center.X, rect.Y + 20f), null, EffectDrawing.Emission(cfg.PrimaryColor, 0.28f),
+        sb.Draw(bloom, new Vector2(center.X, rect.Y + 20f), null, EffectDrawing.Emission(colors.Primary, embedded ? 0.22f : 0.28f),
             0f, bloom.Size() * 0.5f, new Vector2((rect.Width * 1.1f) / bloom.Width, 95f / bloom.Height), SpriteEffects.None, 0f);
-        sb.Draw(bloom, new Vector2(center.X, rect.Bottom - 16f), null, EffectDrawing.Emission(cfg.DarkColor, 0.45f),
+        sb.Draw(bloom, new Vector2(center.X, rect.Bottom - 16f), null, EffectDrawing.Emission(colors.Dark, embedded ? 0.34f : 0.45f),
             0f, bloom.Size() * 0.5f, new Vector2((rect.Width * 1.1f) / bloom.Width, 85f / bloom.Height), SpriteEffects.None, 0f);
 
         float sealRadius = Math.Min(rect.Width, rect.Height) * 0.46f;
+        if (embedded)
+            center.X = Math.Min(rect.Right - sealRadius - 7f, center.X + rect.Width * 0.18f);
+
         EffectDrawing.DrawDemonicHexSeal(
             sb,
             center,
             sealRadius,
-            time * cfg.WatermarkSpinSpeed,
-            intensity: 0.13f,
-            primaryColor: new Color(165, 12, 34),
-            accentColor: new Color(255, 36, 68),
+            time * spinSpeed,
+            intensity: embedded ? 0.28f : 0.13f,
+            primaryColor: embedded ? colors.Primary : new Color(165, 12, 34),
+            accentColor: embedded ? colors.Highlight : new Color(255, 36, 68),
             blackOuterRing: false,
-            includePentagram: true
+            transformMatrix: transform,
+            rasterizer: CardScissor,
+            resumeSampler: SamplerState.LinearClamp
         );
+
+        EffectDrawing.DrawCardWatermarkPentagram(
+            sb,
+            center,
+            sealRadius,
+            time * spinSpeed,
+            embedded ? colors.Primary : new Color(165, 12, 34),
+            colors.Dark,
+            embedded ? colors.Highlight : new Color(255, 36, 68),
+            embedded ? 0.26f : 0.20f
+        );
+
+        if (embedded)
+        {
+            DrawRarityAmbientParticles(sb, rect, colors.Primary, colors.Highlight, ambientStyle, ambientSeed, intensity: 0.90f);
+            return;
+        }
 
         for (int i = 0; i < 11; i++)
         {
@@ -1198,53 +1317,241 @@ private static void DrawDiabolicalVoidCardPanel(Rectangle rect, TooltipProfile c
                 rimColor: new Color(255, 42, 72)
             );
         }
+    }
 
-        sb.End();
-        sb.GraphicsDevice.ScissorRectangle = prevScissor;
-        sb.Begin(
-            SpriteSortMode.Deferred,
-            BlendState.AlphaBlend,
-            Main.SamplerStateForCursor,
-            DepthStencilState.None,
-            prevRasterizer,
-            null,
-            Main.UIScaleMatrix
-        );
+    internal static void DrawRarityAmbientParticles(
+        SpriteBatch sb,
+        Rectangle area,
+        Color primary,
+        Color highlight,
+        CardAmbientStyle style,
+        int seed,
+        float intensity = 1f)
+    {
+        if (area.Width < 24 || area.Height < 20 || intensity <= 0.01f)
+            return;
 
+        float time = Main.GlobalTimeWrappedHourly;
+        Texture2D bloom = EffectDrawing.SoftBloomCircle;
+        Texture2D diamond = EffectDrawing.SoftSharpDiamond;
+        Vector2 bOrigin = bloom.Size() * 0.5f;
+        Vector2 dOrigin = diamond.Size() * 0.5f;
+
+        bool compact = area.Height < 110;
+        float padX = compact ? 12f : 16f;
+        float padY = compact ? 8f : 18f;
+        float usableW = Math.Max(8f, area.Width - padX * 2f);
+        float usableH = Math.Max(8f, area.Height - padY * 2f);
+
+        switch (style)
+        {
+            case CardAmbientStyle.DiabolicalStars:
+            {
+                int starCount = compact ? 8 : 16;
+                for (int i = 0; i < starCount; i++)
+                {
+                    float speed = 1.45f + AmbientHash(seed + i * 19) * 1.55f;
+                    float offset = AmbientHash(seed + i * 43) * MathHelper.TwoPi;
+                    float phase = time * speed + offset;
+                    float wave = MathF.Sin(phase);
+                    if (wave <= 0f)
+                        continue;
+
+                    float twinkle = MathF.Pow(wave, 2.2f);
+                    if (twinkle < 0.05f)
+                        continue;
+
+                    int cycle = (int)MathF.Floor(phase / MathHelper.TwoPi);
+                    float hx = AmbientHash(seed ^ (cycle * 73 + i * 131));
+                    float hy = AmbientHash(seed ^ (cycle * 97 + i * 211));
+                    Vector2 pos = new(area.Left + padX + hx * usableW, area.Top + padY + hy * usableH);
+                    float len = (compact ? 7f : 9f) + (i % 3) * 4.5f;
+
+                    EffectDrawing.DrawBlackCrimsonStar(
+                        sb,
+                        pos,
+                        rotation: 0f,
+                        mainLengthPx: len * (0.55f + 0.45f * twinkle),
+                        crossLengthPx: len * (0.55f + 0.45f * twinkle),
+                        thicknessPx: compact ? 2.6f : 3.2f,
+                        intensity: 0.65f * twinkle * intensity,
+                        outerGlowColor: primary,
+                        rimColor: highlight
+                    );
+                }
+
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, highlight,
+                    count: compact ? 5 : 8, baseSpeed: 0.11f, sway: compact ? 4f : 7f, seed: seed + 501, intensity: intensity * 0.65f);
+                break;
+            }
+            case CardAmbientStyle.ProfaneEmbers:
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, highlight,
+                    count: compact ? 10 : 22, baseSpeed: 0.18f, sway: compact ? 5f : 9f, seed: seed + 101, intensity: intensity);
+                break;
+
+            case CardAmbientStyle.CataclysmicEmbers:
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, new Color(255, 232, 150),
+                    count: compact ? 12 : 24, baseSpeed: 0.25f, sway: compact ? 7f : 12f, seed: seed + 202, intensity: intensity);
+                break;
+
+            case CardAmbientStyle.AngelicMotes:
+            {
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, Color.White,
+                    count: compact ? 8 : 16, baseSpeed: 0.12f, sway: compact ? 5f : 8f, seed: seed + 303, intensity: intensity * 0.90f);
+
+                int starCount = compact ? 5 : 10;
+                for (int i = 0; i < starCount; i++)
+                {
+                    float phase = time * (1.2f + AmbientHash(seed + i * 29) * 1.1f) + i * 1.3f;
+                    float wave = MathF.Sin(phase);
+                    if (wave <= 0f)
+                        continue;
+
+                    float twinkle = MathF.Pow(wave, 2.4f);
+                    int cycle = (int)MathF.Floor(phase / MathHelper.TwoPi);
+                    Vector2 pos = new(
+                        area.Left + padX + AmbientHash(seed ^ (cycle * 41 + i * 89)) * usableW,
+                        area.Top + padY + AmbientHash(seed ^ (cycle * 67 + i * 113)) * usableH
+                    );
+                    float len = (compact ? 6.5f : 8.5f) + (i % 3) * 3.5f;
+
+                    EffectDrawing.DrawBlackCrimsonStar(
+                        sb, pos, 0f, len * twinkle, len * twinkle, 2.4f,
+                        0.55f * twinkle * intensity, primary, Color.White);
+                }
+                break;
+            }
+            case CardAmbientStyle.AscendantDust:
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, highlight,
+                    count: compact ? 10 : 20, baseSpeed: 0.14f, sway: compact ? 5f : 7f, seed: seed + 404, intensity: intensity);
+                break;
+
+            default: // HereticInferno
+            {
+                DrawRisingCardEmbers(sb, area, bloom, diamond, bOrigin, dOrigin, primary, highlight,
+                    count: compact ? 10 : 20, baseSpeed: 0.21f, sway: compact ? 6f : 11f, seed: seed + 606, intensity: intensity);
+
+                int starCount = compact ? 5 : 10;
+                for (int i = 0; i < starCount; i++)
+                {
+                    float phase = time * (1.6f + AmbientHash(seed + i * 23) * 1.3f) + i * 1.1f;
+                    float wave = MathF.Sin(phase);
+                    if (wave <= 0f)
+                        continue;
+
+                    float twinkle = MathF.Pow(wave, 2.3f);
+                    int cycle = (int)MathF.Floor(phase / MathHelper.TwoPi);
+                    Vector2 pos = new(
+                        area.Left + padX + AmbientHash(seed ^ (cycle * 59 + i * 107)) * usableW,
+                        area.Top + padY + AmbientHash(seed ^ (cycle * 83 + i * 149)) * usableH
+                    );
+                    float len = (compact ? 7f : 9f) + (i % 3) * 3.5f;
+
+                    EffectDrawing.DrawBlackCrimsonStar(
+                        sb, pos, 0f, len * twinkle, len * twinkle, 2.6f,
+                        0.60f * twinkle * intensity, primary, highlight);
+                }
+                break;
+            }
+        }
+    }
+
+    private static void DrawRisingCardEmbers(
+        SpriteBatch sb,
+        Rectangle area,
+        Texture2D bloom,
+        Texture2D diamond,
+        Vector2 bOrigin,
+        Vector2 dOrigin,
+        Color primary,
+        Color highlight,
+        int count,
+        float baseSpeed,
+        float sway,
+        int seed,
+        float intensity)
+    {
+        float time = Main.GlobalTimeWrappedHourly;
+        float minX = area.X + 8f;
+        float maxX = area.Right - 8f;
+        float topY = area.Y + 6f;
+        float bottomY = area.Bottom - 6f;
+        float spanW = Math.Max(4f, maxX - minX);
+
+        for (int i = 0; i < count; i++)
+        {
+            float speed = baseSpeed * (0.65f + 0.80f * AmbientHash(seed + i * 17));
+            float phase = AmbientHash(seed + i * 31);
+            float progress = (time * speed + phase) % 1f;
+            if (progress < 0f)
+                progress += 1f;
+
+            float fade = MathF.Sin(progress * MathHelper.Pi);
+            float flicker = 0.72f + 0.28f * MathF.Sin(time * (5.5f + i * 0.4f) + i);
+            float alpha = fade * flicker * intensity;
+            if (alpha < 0.04f)
+                continue;
+
+            float baseX = minX + AmbientHash(seed + i * 53) * spanW;
+            float drift = MathF.Sin(time * (1.8f + AmbientHash(seed + i * 71) * 1.4f) + i * 2.1f) * sway;
+            Vector2 pos = new(Math.Clamp(baseX + drift, minX, maxX), MathHelper.Lerp(bottomY, topY, progress));
+
+            float size = 4.2f + 3.8f * AmbientHash(seed + i * 89);
+
+            sb.Draw(bloom, pos, null, EffectDrawing.Emission(primary, 0.46f * alpha),
+                0f, bOrigin, (size * 2.8f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(diamond, pos, null, EffectDrawing.Emission(highlight, 0.88f * alpha),
+                MathHelper.PiOver2, dOrigin, new Vector2((size * 1.8f) / diamond.Width, (size * 0.85f) / diamond.Height), SpriteEffects.None, 0f);
+        }
+    }
+
+    private static float AmbientHash(int n)
+    {
+        unchecked
+        {
+            uint x = (uint)n;
+            x ^= x >> 16;
+            x *= 0x7feb352du;
+            x ^= x >> 15;
+            x *= 0x846ca68bu;
+            x ^= x >> 16;
+            return (x & 0x00FFFFFFu) / 16777216f;
+        }
+    }
+    private static void DrawPentagramCardFrame(SpriteBatch sb, Rectangle rect, (Color Primary, Color Dark, Color Highlight) colors, float time, bool embedded)
+    {
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        Texture2D diamond = EffectDrawing.SoftSharpDiamond;
         DrawRectOutline(sb, pixel, rect, Color.Black, 2);
-        DrawRectOutline(sb, pixel, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, rect.Height - 4), cfg.PrimaryColor, 1);
-        DrawRectOutline(sb, pixel, new Rectangle(rect.X + 4, rect.Y + 4, rect.Width - 8, rect.Height - 8), new Color(110, 8, 24), 1);
+        DrawRectOutline(sb, pixel, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, rect.Height - 4), colors.Primary, 1);
+        Color inner = embedded ? Color.Lerp(colors.Dark, colors.Primary, 0.40f) : new Color(110, 8, 24);
+        DrawRectOutline(sb, pixel, new Rectangle(rect.X + 4, rect.Y + 4, rect.Width - 8, rect.Height - 8), inner, 1);
 
         float runnerT = 0.5f + 0.5f * MathF.Sin(time * 2.8f);
         float runnerX = MathHelper.Lerp(rect.X + 32f, rect.Right - 32f, runnerT);
         float streakW = Math.Min(200f, rect.Width * 0.45f);
 
-        sb.Draw(diamond, new Vector2(runnerX, rect.Y + 2f), null, EffectDrawing.Emission(cfg.HighlightColor, 0.85f),
+        sb.Draw(diamond, new Vector2(runnerX, rect.Y + 2f), null, EffectDrawing.Emission(colors.Highlight, 0.85f),
             0f, diamond.Size() * 0.5f, new Vector2(streakW / diamond.Width, 6.5f / diamond.Height), SpriteEffects.None, 0f);
-        sb.Draw(diamond, new Vector2(rect.Right - (runnerX - rect.X), rect.Bottom - 2f), null, EffectDrawing.Emission(cfg.PrimaryColor, 0.75f),
+        sb.Draw(diamond, new Vector2(rect.Right - (runnerX - rect.X), rect.Bottom - 2f), null, EffectDrawing.Emission(colors.Primary, 0.75f),
             0f, diamond.Size() * 0.5f, new Vector2(streakW / diamond.Width, 6.5f / diamond.Height), SpriteEffects.None, 0f);
-
-        Vector2[] corners =
-        {
-            new(rect.Left + 1f, rect.Top + 1f),
-            new(rect.Right - 1f, rect.Top + 1f),
-            new(rect.Left + 1f, rect.Bottom - 1f),
-            new(rect.Right - 1f, rect.Bottom - 1f)
-        };
 
         float cornerPulse = 1.0f + 0.10f * MathF.Sin(time * 4.8f);
-        for (int c = 0; c < corners.Length; c++)
+        float inset = embedded ? 4f : 1f;
+        for (int c = 0; c < 4; c++)
         {
+            Vector2 corner = new((c & 1) == 0 ? rect.Left + inset : rect.Right - inset,
+                c < 2 ? rect.Top + inset : rect.Bottom - inset);
             EffectDrawing.DrawBlackCrimsonStar(
                 sb,
-                corners[c],
+                corner,
                 rotation: 0f,
-                mainLengthPx: 38f * cornerPulse,
-                crossLengthPx: 38f * cornerPulse,
-                thicknessPx: 10f,
-                intensity: 1.0f,
-                outerGlowColor: new Color(210, 14, 42),
-                rimColor: new Color(255, 65, 95)
+                mainLengthPx: (embedded ? 25f : 38f) * cornerPulse,
+                crossLengthPx: (embedded ? 25f : 38f) * cornerPulse,
+                thicknessPx: embedded ? 6f : 10f,
+                intensity: embedded ? 0.72f : 1.0f,
+                outerGlowColor: embedded ? colors.Primary : new Color(210, 14, 42),
+                rimColor: embedded ? colors.Highlight : new Color(255, 65, 95)
             );
         }
     }

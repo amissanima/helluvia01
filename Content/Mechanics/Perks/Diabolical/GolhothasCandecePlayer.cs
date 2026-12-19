@@ -77,7 +77,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 return;
 
             // +5% получаемого урона за каждый стак серии Крещендо
-            modifiers.FinalDamage *= 1f + _crescendoStreak * GolgothasCadencePerk.DamageTakenPerStreak;
+            modifiers.FinalDamage *= 1f + PerkStatPipeline.ResolveDownside(Player, nameof(GolgothasCadencePerk), "CrescendoDamageTaken", _crescendoStreak * GolgothasCadencePerk.DamageTakenPerStreak);
         }
 
         public override void OnHurt(Player.HurtInfo info)
@@ -91,7 +91,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 Wheel.Cancel();
                 BreakCadence(
                     GolgothasCadencePerk.HurtInterruptDisarmTicks,
-                    "CONCENTRATION SHATTERED! (6s)"
+                    "CONCENTRATION SHATTERED!"
                 );
             }
         }
@@ -228,14 +228,14 @@ namespace helluvia01.Content.Mechanics.Perks
 
         private void BreakCadence(int disarmTicks, string message)
         {
-            _disarmTicks = Math.Max(_disarmTicks, disarmTicks);
+            _disarmTicks = Math.Max(_disarmTicks, (int)MathF.Round(PerkStatPipeline.ResolveDownside(Player, nameof(GolgothasCadencePerk), "DisarmDuration", disarmTicks)));
             _crescendoStreak = 0;
 
             if (!Main.dedServ)
             {
                 SoundEngine.PlaySound(SoundID.Shatter with { Pitch = -0.35f, Volume = 0.95f }, Player.Center);
 
-                ScreenPostProcessSystem.TriggerFisheye(Player.MountedCenter, strength: -0.90f, radius: 1.25f, decay: 0.04f);
+                ScreenPostProcessSystem.TriggerFisheye(Player.MountedCenter, strength: -0.90f * PerkStatPipeline.ResolveDownside(Player, nameof(GolgothasCadencePerk), "Vision", 1f), radius: 1.25f, decay: 0.04f);
                 ScreenPostProcessSystem.RequestSoftScreenFlash(
                     color: new Color(90, 5, 18),
                     peakAlpha: 0.45f,

@@ -52,11 +52,12 @@ namespace helluvia01.Content.Mechanics.Perks
                 ? Math.Clamp(player.statLife / (float)player.statLifeMax2, 0f, 1f)
                 : 1f;
             float danger = 1f - hpRatio;
+            float toll = PerkStatPipeline.ResolveDownside(player, nameof(GlassCannonPerk), "Vision", 1f);
 
             return new ScreenDistortionProfile(
-                Desaturate: MathHelper.Lerp(0.10f, 0.34f, danger),
-                FocusWarp: MathHelper.Lerp(0.04f, 0.22f, danger),
-                BlindspotIntensity: MathHelper.Lerp(0.12f, 0.32f, danger)
+                Desaturate: MathHelper.Lerp(0.10f, 0.34f, danger) * toll,
+                FocusWarp: MathHelper.Lerp(0.04f, 0.22f, danger) * toll,
+                BlindspotIntensity: MathHelper.Lerp(0.12f, 0.32f, danger) * toll
             );
         }
 
@@ -83,8 +84,10 @@ namespace helluvia01.Content.Mechanics.Perks
             player.GetCritChance(DamageClass.Generic) += CritChanceBonus;
             player.GetAttackSpeed(DamageClass.Generic) += AttackSpeedBonus;
 
-            player.statLifeMax2 = Math.Max(20, (int)MathF.Round(player.statLifeMax2 * MaxLifeMultiplier));
-            player.statDefense *= DefenseMultiplier;
+            float lifeLoss = PerkStatPipeline.ResolveDownside(player, nameof(GlassCannonPerk), "MaxLife", 1f - MaxLifeMultiplier);
+            if (lifeLoss > 0f)
+                player.statLifeMax2 = Math.Clamp((int)MathF.Round(player.statLifeMax2 * (1f - lifeLoss)), Math.Min(20, player.statLifeMax2), player.statLifeMax2);
+            player.statDefense *= Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(player, nameof(GlassCannonPerk), "Defense", 1f - DefenseMultiplier));
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)
@@ -96,7 +99,7 @@ namespace helluvia01.Content.Mechanics.Perks
         public override void ModifyIncomingDamage(Player player, ref Player.HurtModifiers modifiers, int stacks)
         {
             if (stacks > 0)
-                modifiers.FinalDamage *= IncomingDamageMultiplier;
+                modifiers.FinalDamage *= 1f + PerkStatPipeline.ResolveDownside(player, nameof(GlassCannonPerk), "IncomingDamage", IncomingDamageMultiplier - 1f);
         }
 
         public override void OnHurt(Player player, Player.HurtInfo info, int stacks)
@@ -114,17 +117,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 d.noGravity = i % 3 == 0;
             }
 
-            if (Main.myPlayer == player.whoAmI)
-            {
-                ScreenPostProcessSystem.TriggerPixelSort(
-                    player.MountedCenter,
-                    strength: 0.48f,
-                    angle: Main.rand.NextFloat(-0.35f, 0.35f),
-                    threshold: 0.04f,
-                    streakLength: 0.18f,
-                    decay: 0.24f
-                );
-            }
+            LegacyPerkImpactVisuals.EmitGlassShatter(player.MountedCenter, info.HitDirection);
         }
     }
 }

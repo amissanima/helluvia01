@@ -44,10 +44,14 @@ public sealed class CovenantOfTheBloodShepherdPerk : PerkDefinition
         "Entering the blood cloud heavily slows your movement and inflicts periodic damage."
     };
 
-    public override ScreenDistortionProfile PassiveDistortion => new(
-        Desaturate: 0.08f,
-        BlindspotIntensity: 0.10f
-    );
+    public override ScreenDistortionProfile GetDistortion(Player player, int stacks)
+    {
+        if (stacks <= 0)
+            return ScreenDistortionProfile.None;
+
+        float vision = PerkStatPipeline.ResolveDownside(player, nameof(CovenantOfTheBloodShepherdPerk), "Vision", 1f);
+        return new ScreenDistortionProfile(Desaturate: 0.08f * vision, BlindspotIntensity: 0.10f * vision);
+    }
 
     public override void UpdatePassive(Player player, int stacks)
     {

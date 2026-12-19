@@ -52,11 +52,11 @@ namespace helluvia01.Content.Mechanics.Perks
             player.statDefense += FlatDefenseBonus * stacks;
             player.noKnockback = true;
 
-            float speedFactor = MathF.Pow(1f - MoveSpeedPenalty, stacks);
+            float speedFactor = MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(IroncladReliquaryPerk), "MoveSpeed", MoveSpeedPenalty), stacks);
             player.moveSpeed *= speedFactor;
             player.maxRunSpeed *= speedFactor;
             player.accRunSpeed *= speedFactor;
-            player.wingTimeMax = (int)(player.wingTimeMax * MathF.Pow(WingTimeMultiplier, stacks));
+            player.wingTimeMax = (int)(player.wingTimeMax * MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(IroncladReliquaryPerk), "WingTime", 1f - WingTimeMultiplier), stacks));
         }
 
         public override void OnHurt(Player player, Player.HurtInfo info, int stacks)

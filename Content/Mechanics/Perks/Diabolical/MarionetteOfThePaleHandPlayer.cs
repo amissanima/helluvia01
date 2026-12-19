@@ -139,7 +139,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 _wallCrushPressure = Math.Max(0f, _wallCrushPressure - MarionetteOfThePaleHandPerk.WallCrushDecayRate / 60f);
                 _stringTension = MathHelper.Lerp(_stringTension, 0f, 0.25f);
 
-                float extraDrain = Math.Max(0f, MarionetteOfThePaleHandPerk.WingDrainMultiplier - 1f);
+                float extraDrain = PerkStatPipeline.ResolveDownside(Player, nameof(MarionetteOfThePaleHandPerk), "WingDrain", MarionetteOfThePaleHandPerk.WingDrainMultiplier - 1f);
                 if (Player.wingTime > 0f)
                     Player.wingTime = Math.Max(0f, Player.wingTime - extraDrain);
 
@@ -239,7 +239,8 @@ namespace helluvia01.Content.Mechanics.Perks
                 ? MarionetteOfThePaleHandPerk.MaxWallCrushDrainPerSec * MathF.Pow(crushRatio, 1.25f)
                 : 0f;
 
-            float totalDps = Math.Max(stretchDps, crushDps);
+            float totalDps = Math.Max(PerkStatPipeline.ResolveDownside(Player, nameof(MarionetteOfThePaleHandPerk), "StretchDrain", stretchDps),
+                PerkStatPipeline.ResolveDownside(Player, nameof(MarionetteOfThePaleHandPerk), "CrushDrain", crushDps));
             _strainHpAccumulator += totalDps / 60f;
 
             if (!Main.dedServ)
@@ -282,6 +283,8 @@ namespace helluvia01.Content.Mechanics.Perks
                 if (Player.statLife > dmg)
                 {
                     Player.statLife -= dmg;
+                    if (Main.netMode == NetmodeID.MultiplayerClient)
+                        NetMessage.SendData(MessageID.PlayerLifeMana, number: Player.whoAmI);
                     if (Main.GameUpdateCount % 12 == 0 && !Main.dedServ)
                     {
                         CombatText.NewText(Player.Hitbox, new Color(245, 35, 65), dmg, dramatic: false);

@@ -42,11 +42,12 @@ namespace helluvia01.Content.Mechanics.Perks
             bool close = player.TryGetModPlayer(out CataractOfGracePlayer cp) && cp.IsInnerRangeActive;
             float pulse = 0.5f + 0.5f * MathF.Sin(Main.GlobalTimeWrappedHourly * (close ? 5.2f : 2.4f));
 
+            float vision = PerkStatPipeline.ResolveDownside(player, nameof(CataractOfGracePerk), "Vision", 1f);
             return new ScreenDistortionProfile(
-                Desaturate: close ? 0.28f : 0.16f,
-                FocusWarp: close ? (0.24f + 0.06f * pulse) : 0.12f,
-                BlindspotIntensity: close ? (0.64f + 0.06f * pulse) : 0.50f,
-                EdgeDepth: close ? 0.72f : 0.56f
+                Desaturate: (close ? 0.28f : 0.16f) * vision,
+                FocusWarp: (close ? (0.24f + 0.06f * pulse) : 0.12f) * vision,
+                BlindspotIntensity: (close ? (0.64f + 0.06f * pulse) : 0.50f) * vision,
+                EdgeDepth: (close ? 0.72f : 0.56f) * vision
             );
         }
 

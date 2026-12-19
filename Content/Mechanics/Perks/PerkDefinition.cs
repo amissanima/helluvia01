@@ -395,6 +395,27 @@ namespace helluvia01.Content.Mechanics.Perks
         public int GetStacks(string perkName) =>
             _stacks.TryGetValue(perkName, out int count) ? count : 0;
 
+        /// <summary>Active boon ranks; the Palladium Seal never changes owned ranks or suppresses boons.</summary>
+        public int GetEffectiveStacks(string perkName) => GetStacks(perkName);
+
+        internal void ApplySyncedStacks(Dictionary<string, int> snapshot)
+        {
+            foreach (var pair in _stacks)
+            {
+                if (!snapshot.ContainsKey(pair.Key))
+                    _hitCounters.Remove(pair.Key);
+            }
+            _stacks.Clear();
+            foreach (var pair in snapshot)
+                _stacks.Add(pair.Key, pair.Value);
+        }
+
+        private void NotifyStacksChanged()
+        {
+            if (Player.TryGetModPlayer(out PactSealPlayer seal))
+                seal.OnStacksChanged();
+        }
+
         public void CollectPlayerIcons(Player player, List<OverheadIconEntry> entries)
         {
             foreach (var pair in _stacks)
@@ -423,6 +444,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 return false;
 
             _stacks[perk.Name] = current + 1;
+            NotifyStacksChanged();
             return true;
         }
 
@@ -445,6 +467,7 @@ namespace helluvia01.Content.Mechanics.Perks
                 _stacks[perk.Name] = current - 1;
             }
 
+            NotifyStacksChanged();
             return true;
         }
 
@@ -491,6 +514,7 @@ namespace helluvia01.Content.Mechanics.Perks
             _activeHereticCovenants.Clear();
             _announcedHereticCovenants.Clear();
             LastChanceCooldownTicks = 0;
+            NotifyStacksChanged();
         }
 
         public override void ResetEffects()

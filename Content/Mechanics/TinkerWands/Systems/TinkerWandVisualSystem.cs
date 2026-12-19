@@ -7,6 +7,8 @@ using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.TinkerWands.Items;
+using helluvia01.Content.Mechanics.TinkerWands.Engine;
+using helluvia01.Content.Mechanics.Perks.WandSynergy;
 using helluvia01.Content.Particles;
 using Terraria.Graphics.CameraModifiers;
 using helluvia01.Content.Graphics;
@@ -21,7 +23,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             BlinkRift,
             TriggerBurst,
             ExplosionBurst,
-            BlackHoleCollapse
+            BlackHoleCollapse,
+            PactSigil
         }
 
         private struct TransientEffect
@@ -32,6 +35,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             public float Rotation;
             public float Radius;
             public Color AccentColor;
+            public byte PactIndex;
             public int Age;
             public int MaxAge;
         }
@@ -40,6 +44,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
         private static uint _lastUpdateFrame;
         private static uint _lastPostPulseFrame;
         private static uint _lastCameraPunchFrame;
+        private static readonly uint[,] _nextPactTime = new uint[Main.maxPlayers, WandPactInk.Count];
+        private static uint _pactFrame;
+        private static int _pactsThisFrame;
 
         // All local wand effects share one boss query per update, including multicast/Larpa.
         private static uint _bossFrame = uint.MaxValue;
@@ -90,7 +97,38 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
             _effects.Clear();
         }
 
-        public override void OnWorldUnload() => _effects.Clear();
+        public override void OnWorldUnload()
+        {
+            _effects.Clear();
+            Array.Clear(_nextPactTime);
+            _pactFrame = 0;
+            _pactsThisFrame = 0;
+        }
+
+        internal static void SpawnPactSigils(Projectile projectile, WandPactMark pactMarks, Vector2 launchDirection)
+        {
+            if (Main.dedServ || pactMarks == WandPactMark.None || (uint)projectile.owner >= Main.maxPlayers) return;
+            uint frame = Main.GameUpdateCount;
+            if (frame != _pactFrame) { _pactFrame = frame; _pactsThisFrame = 0; }
+
+            // Burst siblings and subsequent steering packets must not build a second effect stack.
+            for (int i = WandPactInk.Count - 1, emitted = 0; i >= 0 && emitted < 2 && _pactsThisFrame < 8; i--)
+            {
+                if (((int)pactMarks & (1 << i)) == 0 || frame < _nextPactTime[projectile.owner, i]) continue;
+                _nextPactTime[projectile.owner, i] = frame + 11;
+                _pactsThisFrame++;
+                AddEffect(new TransientEffect
+                {
+                    Kind = TransientKind.PactSigil,
+                    PosA = projectile.Center - launchDirection * emitted * 10f,
+                    Rotation = launchDirection.ToRotation(),
+                    Radius = emitted == 0 ? 20f : 12f,
+                    PactIndex = (byte)i,
+                    MaxAge = WandPactInk.Duration
+                });
+                emitted++;
+            }
+        }
 
         public static void SpawnCastPortal(Vector2 muzzleWorld, float aimAngle, Color wandAccent, float radiusPx = 36f)
         {
@@ -373,6 +411,10 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Systems
 
                 case TransientKind.BlinkRift:
                     EffectDrawing.DrawNoitaBlinkRift(sb, fx.PosA, fx.PosB, t);
+                    break;
+
+                case TransientKind.PactSigil:
+                    WandPactInk.Draw(sb, fx.PosA - Main.screenPosition, fx.Rotation, fx.Radius, fx.PactIndex, t);
                     break;
 
                 case TransientKind.TriggerBurst:

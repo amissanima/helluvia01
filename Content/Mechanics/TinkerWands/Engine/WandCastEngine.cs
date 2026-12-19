@@ -4,6 +4,42 @@ using helluvia01.Content.Mechanics.TinkerWands.Data;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 {
+    [Flags]
+    internal enum WandPactMark : byte
+    {
+        None = 0,
+        Primer = 1,
+        Terminal = 2,
+        Shuffle = 4,
+        Chorus = 8,
+        Fuse = 16,
+        Cinder = 32,
+        Wrap = 64,
+        All = Primer | Terminal | Shuffle | Chorus | Fuse | Cinder | Wrap
+    }
+
+    // Per-use value snapshot, never persisted with the item or consulted by a trigger on impact.
+    internal readonly record struct WandPactStats
+    {
+        public WandPactMark Enabled { get; init; }
+        public float PrimerDiscount { get; init; }
+        public float PrimerDelay { get; init; }
+        public float TerminalDamage { get; init; }
+        public float TerminalDelay { get; init; }
+        public float ShuffleRecharge { get; init; }
+        public float ShuffleDelay { get; init; }
+        public float ChorusSpread { get; init; }
+        public float ChorusSpeed { get; init; }
+        public float FuseDamage { get; init; }
+        public float FuseCarrier { get; init; }
+        public float CinderHaste { get; init; }
+        public float CinderLifetime { get; init; }
+        public float WrapDamage { get; init; }
+        public float WrapDelay { get; init; }
+
+        internal bool Has(WandPactMark mark) => (Enabled & mark) != 0;
+    }
+
     public sealed class SpellCastContext
     {
         public long CastDelayTicks;
@@ -42,6 +78,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
         public int PendingDivideMultiplier = 1;
         public int VisualOverloadTier;
         public bool IsBloodToPower;
+
+        internal WandPactStats Pacts;
+        internal SpellId FirstPaidModifier;
+        internal bool HasDistinctPaidModifiers;
+        internal int FirstWrappedLane = -1;
 
         public static SpellCastContext CreateRoot(WandStats stats) => new()
         {
@@ -89,6 +130,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
         public int DamageFieldStacks { get; init; }
         public int VisualOverloadTier { get; init; }
         public bool IsBloodToPower { get; init; }
+        internal WandPactMark PactMarks { get; init; }
         public List<CompiledShot> TriggerPayload { get; init; } = new();
     }
 
@@ -98,6 +140,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
         // Expanded burst and trigger tree, excluding runtime effects such as Larpa satellites.
         public int PlannedSpawnCount { get; init; }
         public int AppliedCooldownTicks { get; init; }
+        public int TerrariaManaCost { get; init; }
         public bool Reloaded { get; init; }
         public bool Wrapped { get; init; }
         public string Trace { get; init; } = string.Empty;
@@ -106,7 +149,8 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
 
     public sealed class WandCastEngine
     {
-        private sealed record PendingShot(SpellDefinition Def, List<CompiledShot> Payload, float CopyScale = 1f, int CopyTier = 0);
+        private sealed record PendingShot(SpellDefinition Def, List<CompiledShot> Payload,
+            bool DrawnAfterWrap, float CopyScale = 1f, int CopyTier = 0);
 
         private const int MaxRecursionDepth = 6;
         private const int MinCastDelayTicks = 3;
@@ -210,12 +254,18 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
         };
 
         public CastResult PreviewCast()
+            => PreviewCast(default);
+
+        internal CastResult PreviewCast(WandPactStats pacts, WandGearStats gear = default)
         {
             var snapshot = new WandCastEngine(this);
-            return snapshot.TryCast(out var result) ? result : new CastResult();
+            return snapshot.TryCast(out var result, pacts, gear) ? result : new CastResult();
         }
 
         public bool TryCast(out CastResult result)
+            => TryCast(out result, default);
+
+        internal bool TryCast(out CastResult result, WandPactStats pacts, WandGearStats gear = default)
         {
             result = null;
             if (!CanCast)
@@ -225,6 +275,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 ResetDeckFromSlots();
 
             var rootContext = SpellCastContext.CreateRoot(Stats);
+            rootContext.Pacts = pacts;
             var trace = new List<string>();
             bool wrappedThisCast = false;
             bool forceReload = false;
@@ -254,10 +305,12 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             long castDelay = rootContext.ForceZeroCastDelay ? 0 : Math.Max(0, rootContext.CastDelayTicks);
             long recharge = Math.Max(0, rootContext.RechargeTicks);
 
-            long appliedCooldown = reloaded
-                ? Math.Max(castDelay, recharge)
-                : castDelay;
+            long appliedCooldown = pacts.Enabled == WandPactMark.None
+                ? (reloaded ? Math.Max(castDelay, recharge) : castDelay)
+                : ApplyPacts(shots, rootContext, reloaded, wrappedThisCast, castDelay, recharge);
 
+            appliedCooldown = gear.ApplyCycle(appliedCooldown, castDelay, !Stats.Shuffle && reloaded && !wrappedThisCast && _slots.Count >= 2);
+            int manaCost = gear.ApplyShots(shots);
             CooldownTicks = (int)Math.Clamp(appliedCooldown, MinCastDelayTicks, 3600L);
 
             LastAppliedCooldownTicks = CooldownTicks;
@@ -268,12 +321,125 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 PlannedSpawnCount = MaxShotsPerCast - remainingSpawns,
                 AppliedCooldownTicks = CooldownTicks,
                 BloodSacrificePercent = Math.Clamp(rootContext.BloodSacrificePercent, 0f, 0.30f),
+                TerrariaManaCost = manaCost,
                 Reloaded = reloaded,
                 Wrapped = wrappedThisCast,
                 Trace = string.Join(" -> ", trace)
             };
 
             return true;
+        }
+
+        private long ApplyPacts(List<CompiledShot> shots, SpellCastContext root, bool reloaded, bool wrapped,
+            long castDelay, long recharge)
+        {
+            var pacts = root.Pacts;
+            int cycleToll = 0;
+            if (pacts.Has(WandPactMark.Primer) && root.FirstPaidModifier != SpellId.None)
+            {
+                cycleToll += TickDelta(pacts.PrimerDelay);
+                if (shots.Count > 0) Mark(shots, 0, WandPactMark.Primer);
+            }
+
+            if (pacts.Has(WandPactMark.Terminal) && !Stats.Shuffle && _slots.Count >= 2 && reloaded && !wrapped)
+            {
+                int last = shots.FindLastIndex(static shot => shot.Damage > 0);
+                if (last >= 0)
+                {
+                    Boost(shots, last, pacts.TerminalDamage, WandPactMark.Terminal);
+                    cycleToll += TickDelta(pacts.TerminalDelay);
+                }
+            }
+            if (pacts.Has(WandPactMark.Shuffle) && Stats.Shuffle && _slots.Count >= 2 && reloaded && recharge > castDelay && shots.Count > 0)
+            {
+                recharge -= Math.Min(12, (long)MathF.Round(recharge * pacts.ShuffleRecharge));
+                cycleToll += TickDelta(pacts.ShuffleDelay);
+                Mark(shots, 0, WandPactMark.Shuffle);
+            }
+            if (pacts.Has(WandPactMark.Wrap) && root.FirstWrappedLane >= 0)
+            {
+                Boost(shots, root.FirstWrappedLane, pacts.WrapDamage, WandPactMark.Wrap);
+                cycleToll += TickDelta(pacts.WrapDelay);
+            }
+
+            if (pacts.Has(WandPactMark.Chorus) && HasMixedBolts(shots))
+            {
+                for (int i = 0; i < shots.Count; i++)
+                {
+                    var shot = shots[i];
+                    if (!IsMobileBolt(shot)) continue;
+                    shots[i] = shot with
+                    {
+                        SpreadDegrees = shot.SpreadDegrees * (1f - pacts.ChorusSpread),
+                        Speed = Math.Max(1f, shot.Speed * (1f - pacts.ChorusSpeed)),
+                        PactMarks = shot.PactMarks | WandPactMark.Chorus
+                    };
+                }
+            }
+            if (pacts.Has(WandPactMark.Cinder) && !reloaded && root.HasDistinctPaidModifiers && castDelay > MinCastDelayTicks)
+            {
+                bool found = false;
+                for (int i = 0; i < shots.Count; i++)
+                {
+                    var shot = shots[i];
+                    if (!IsMobileBolt(shot) || shot.LifetimeTicks <= 2) continue;
+                    found = true;
+                    shots[i] = shot with
+                    {
+                        LifetimeTicks = Math.Max(2, (int)MathF.Round(shot.LifetimeTicks * (1f - pacts.CinderLifetime))),
+                        PactMarks = shot.PactMarks | WandPactMark.Cinder
+                    };
+                }
+                if (found) castDelay = Math.Max(MinCastDelayTicks, castDelay - TickDelta(pacts.CinderHaste));
+            }
+            if (pacts.Has(WandPactMark.Fuse))
+                FusePayload(shots, pacts, false);
+
+            return Math.Max(MinCastDelayTicks, reloaded ? Math.Max(castDelay, recharge) : castDelay) + cycleToll;
+        }
+
+        private static int TickDelta(float ticks) => (int)MathF.Round(ticks);
+
+        private static void Mark(List<CompiledShot> shots, int index, WandPactMark mark) =>
+            shots[index] = shots[index] with { PactMarks = shots[index].PactMarks | mark };
+
+        private static void Boost(List<CompiledShot> shots, int index, float benefit, WandPactMark mark)
+        {
+            var shot = shots[index];
+            shots[index] = shot with { Damage = ScaleDamage(shot.Damage, 1f + benefit), PactMarks = shot.PactMarks | mark };
+        }
+
+        private static int ScaleDamage(int damage, float scale) => damage > 0 ? Math.Max(1, (int)(damage * scale)) : 0;
+
+        private static bool IsMobileBolt(CompiledShot shot) => shot.Damage > 0 && !shot.IsNolla &&
+            shot.SpellId is SpellId.SparkBolt or SpellId.SparkBoltTrigger or SpellId.TriplicateBolt or SpellId.BouncingBurst;
+
+        private static bool HasMixedBolts(List<CompiledShot> shots)
+        {
+            SpellId first = SpellId.None;
+            foreach (var shot in shots)
+            {
+                if (!IsMobileBolt(shot)) continue;
+                if (first != SpellId.None && first != shot.SpellId) return true;
+                first = shot.SpellId;
+            }
+            return false;
+        }
+
+        private static void FusePayload(List<CompiledShot> shots, WandPactStats pacts, bool isPayload)
+        {
+            for (int i = 0; i < shots.Count; i++)
+            {
+                var shot = shots[i];
+                bool carrier = shot.Damage > 0 && shot.TriggerPayload.Exists(static child => child.Damage > 0);
+                // A nested carrier gets its incoming bonus and outgoing toll once each, before rounding.
+                if (shot.Damage > 0 && (carrier || isPayload))
+                {
+                    float scale = (carrier ? 1f - pacts.FuseCarrier : 1f) * (isPayload ? 1f + pacts.FuseDamage : 1f);
+                    shots[i] = shot with { Damage = ScaleDamage(shot.Damage, scale), PactMarks = shot.PactMarks | WandPactMark.Fuse };
+                }
+                if (shot.TriggerPayload.Count > 0) FusePayload(shot.TriggerPayload, pacts, carrier);
+            }
         }
 
         private List<CompiledShot> CompileBlock(
@@ -319,7 +485,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             }
 
             var compiled = new List<CompiledShot>(pendingShots.Count);
-            foreach (var (def, payload, copyScale, copyTier) in pendingShots)
+            foreach (var (def, payload, drawnAfterWrap, copyScale, copyTier) in pendingShots)
             {
                 int finalDamage = def.BaseDamage > 0
                     ? Math.Max(1, (int)((def.BaseDamage + context.DamageFlatBonus) * Math.Min(12f, context.DamageMultiplier * copyScale)))
@@ -332,6 +498,9 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 int finalLifetime = context.IsNolla
                     ? 1
                     : Math.Clamp(def.BaseLifetimeTicks + context.LifetimeBonusTicks, 2, 3600);
+
+                if (drawnAfterWrap && finalDamage > 0 && context.FirstWrappedLane < 0)
+                    context.FirstWrappedLane = compiled.Count;
 
                 compiled.Add(new CompiledShot
                 {
@@ -403,6 +572,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                 ? 0f
                 : def.ManaCost;
 
+            bool paidRootModifier = depth == 0 && def.Category == SpellCategory.Modifier && effectiveManaCost > 0f;
+            bool primer = paidRootModifier && context.FirstPaidModifier == SpellId.None && context.Pacts.Has(WandPactMark.Primer);
+            if (primer)
+                effectiveManaCost *= 1f - context.Pacts.PrimerDiscount;
+
             if (effectiveManaCost > 0f && CurrentMana < effectiveManaCost)
             {
                 trace.Add($"!Mana({def.ShortCode})");
@@ -410,6 +584,11 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
             }
 
             CurrentMana = Math.Clamp(CurrentMana - effectiveManaCost, 0f, Stats.ManaMax);
+            if (paidRootModifier)
+            {
+                if (context.FirstPaidModifier == SpellId.None) context.FirstPaidModifier = def.Id;
+                else if (context.FirstPaidModifier != def.Id) context.HasDistinctPaidModifiers = true;
+            }
 
             ApplyDeltas(context, def);
 
@@ -437,6 +616,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                     if (remainingSpawns <= 0)
                         return;
 
+                    bool drawnAfterWrap = wrappedThisCast;
                     int burst = Math.Min(Math.Max(1, def.BurstCount), remainingSpawns);
                     remainingSpawns -= burst;
                     bool hasTrigger = def.HasTrigger || context.PendingAddTrigger;
@@ -461,7 +641,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Engine
                         context.RechargeTicks += childCtx.RechargeTicks;
                     }
 
-                    pendingShots.Add(new PendingShot(burst == def.BurstCount ? def : def with { BurstCount = burst }, payload));
+                    pendingShots.Add(new PendingShot(burst == def.BurstCount ? def : def with { BurstCount = burst }, payload, drawnAfterWrap));
                     break;
             }
         }

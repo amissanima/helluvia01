@@ -40,7 +40,7 @@ public sealed class GospelOfUniversalMalicePerk : PerkDefinition
 
     public override IReadOnlyList<string> TollLines =>
     [
-        "All non-boss hostile projectiles gain +75% velocity and near-infinite piercing, tearing straight through enemies instead of vanishing on impact.",
+        "Non-boss hostile projectiles gain +75% velocity. Their ability to pierce enemies remains with the seal.",
         "Enemy aggression range increases by +30%, filling the arena with high-velocity crossfire that pierces through the entire pack."
     ];
 
@@ -288,7 +288,17 @@ public sealed class UniversalMaliceGlobalProjectile : GlobalProjectile
         // Ускорение на +75% для всех снарядов, КРОМЕ боссов
         if (!fromBoss && projectile.velocity.LengthSquared() >= 2.25f)
         {
-            projectile.velocity *= cfg.NonBossProjSpeedMultiplier;
+            float speedGain = 0f;
+            for (int i = 0; i < Main.maxPlayers; i++)
+            {
+                Player player = Main.player[i];
+                if (!player.active || player.dead || Vector2.DistanceSquared(player.Center, projectile.Center) > 2200f * 2200f
+                    || !player.TryGetModPlayer(out PerkPlayer pp) || pp.GetStacks(nameof(GospelOfUniversalMalicePerk)) <= 0)
+                    continue;
+
+                speedGain = Math.Max(speedGain, PerkStatPipeline.ResolveDownside(player, nameof(GospelOfUniversalMalicePerk), "HostileProjectileSpeed", cfg.NonBossProjSpeedMultiplier - 1f));
+            }
+            projectile.velocity *= 1f + speedGain;
         }
     }
 

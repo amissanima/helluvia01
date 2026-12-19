@@ -8,6 +8,7 @@ using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using Terraria.ModLoader;
 using Microsoft.Xna.Framework.Graphics;
 using helluvia01.Content.Mechanics.TinkerWands.Systems;
+using helluvia01.Content.Mechanics.TinkerWands;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
@@ -21,7 +22,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.width = 14;
             Projectile.height = 14;
             Projectile.friendly = true;
-            Projectile.DamageType = DamageClass.Magic;
+            Projectile.DamageType = ModContent.GetInstance<WandDamage>();
             Projectile.penetrate = 1;
             Projectile.tileCollide = true;
             Projectile.ignoreWater = true;

@@ -363,7 +363,7 @@ public sealed class BloodShepherdPlayer : ModPlayer
 
     private void UpdateBloodClouds()
     {
-        float slowFactor = ActiveProfile?.BloodCloudSlowMultiplier ?? 0.62f;
+        float slowFactor = Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(Player, nameof(CovenantOfTheBloodShepherdPerk), "CloudSlow", 1f - (ActiveProfile?.BloodCloudSlowMultiplier ?? 0.62f)));
         int graceTicks = ActiveProfile?.BloodCloudGraceTicks ?? 24;
         int hitInterval = ActiveProfile?.BloodCloudHitIntervalTicks ?? 20;
 
@@ -400,12 +400,16 @@ public sealed class BloodShepherdPlayer : ModPlayer
             {
                 playerInsideAnyCloud = true;
 
-                if (cloud.AgeTicks >= graceTicks && _cloudHurtCooldown <= 0)
+                if (Player.whoAmI == Main.myPlayer && cloud.AgeTicks >= graceTicks && _cloudHurtCooldown <= 0)
                 {
+                    float resolvedDamage = PerkStatPipeline.ResolveDownside(Player, nameof(CovenantOfTheBloodShepherdPerk), "CloudDamage", cloud.DamagePerHit);
+                    if (resolvedDamage <= 0f)
+                        continue;
+
                     _cloudHurtCooldown = hitInterval;
                     Player.Hurt(
                         PlayerDeathReason.ByCustomReason($"{Player.name} drowned in the Blood Shepherd's miasma."),
-                        cloud.DamagePerHit,
+                        Math.Max(1, (int)MathF.Round(resolvedDamage)),
                         hitDirection: 0,
                         dodgeable: false
                     );
@@ -605,6 +609,15 @@ public sealed class BloodShepherdGlobalProjectile : GlobalProjectile
             return;
         }
 
+        if (--_seraphRemainingTicks <= 0)
+        {
+            Vector2 explosionPos = projectile.Center;
+            BloodShepherdProfile cfg = _profile ?? bsp.ActiveProfile;
+            RevertSeraph(projectile);
+            bsp.SpawnBloodCloud(explosionPos, cfg);
+            return;
+        }
+
         if (!Main.dedServ)
         {
             float urgency = _seraphRemainingTicks < 120
@@ -624,15 +637,6 @@ public sealed class BloodShepherdGlobalProjectile : GlobalProjectile
                     lifetimeOverride: Main.rand.Next(18, 28)
                 );
             }
-            _seraphRemainingTicks--;
-        if (_seraphRemainingTicks <= 0)
-        {
-            Vector2 explosionPos = projectile.Center;
-            BloodShepherdProfile cfg = _profile ?? bsp.ActiveProfile;
-            RevertSeraph(projectile);
-            bsp.SpawnBloodCloud(explosionPos, cfg);
-        }
-
             // Капли крови, срывающиеся с нижних перьев крыльев
             if (Main.rand.NextBool(4))
             {

@@ -1,0 +1,7 @@
+DisplayName: Palladium Seal
+Tooltip:
+	'''
+	While equipped, right-click a bound Blood Covenant in the Covenant Codex to seal its Toll.
+	Seals one Covenant at a time without reducing its boon.
+	Toll reduction: Profane 100% · Cataclysmic 60% · Diabolical 40%
+	'''

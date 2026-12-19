@@ -54,7 +54,7 @@ public sealed class LukkiGraftPerk : PerkDefinition
         if (stacks <= 0 || !player.TryGetModPlayer(out LukkiGraftPlayer lp))
             return ScreenDistortionProfile.None;
 
-        float scale = stacks >= 2 ? 1.2f : 1.0f;
+        float scale = PerkStatPipeline.ResolveDownside(player, nameof(LukkiGraftPerk), "Vision", stacks >= 2 ? 1.2f : 1f);
         return new ScreenDistortionProfile(
             Desaturate: 0.10f * scale,
             BlindspotIntensity: 0.22f * scale,
@@ -84,7 +84,9 @@ public sealed class LukkiGraftPerk : PerkDefinition
         }
         else if (player.wingTimeMax > 0)
         {
-            player.wingTimeMax = Math.Max(15, (int)MathF.Round(player.wingTimeMax * (1f - cfg.UntetheredWingPenalty)));
+            float wingLoss = PerkStatPipeline.ResolveDownside(player, nameof(LukkiGraftPerk), "UntetheredWingTime", cfg.UntetheredWingPenalty);
+            int minimumFlight = Math.Min(player.wingTimeMax, 15);
+            player.wingTimeMax = Math.Max(minimumFlight, (int)MathF.Round(player.wingTimeMax * (1f - wingLoss)));
             if (player.wingTime > player.wingTimeMax)
                 player.wingTime = player.wingTimeMax;
         }

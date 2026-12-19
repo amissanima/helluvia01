@@ -13,6 +13,7 @@ using helluvia01.Content.Mechanics.TinkerWands.Players;
 using helluvia01.Content.Mechanics.TinkerWands.Projectiles;
 using helluvia01.Content.Mechanics.TinkerWands.UI;
 using helluvia01.Content.Mechanics.TinkerWands.Systems;
+using helluvia01.Content.Mechanics.Perks.WandSynergy;
 using System;
 using System.Collections.ObjectModel;
 using helluvia01.Content.UI;
@@ -130,7 +131,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             Item.useStyle = ItemUseStyleID.Shoot;
             Item.noMelee = true;
             Item.autoReuse = true;
-            Item.DamageType = DamageClass.Magic;
+            Item.DamageType = ModContent.GetInstance<WandDamage>();
             Item.rare = WandRarity;
             Item.value = WandValue;
             Item.shoot = ModContent.ProjectileType<BasicNoitaProjectile>();
@@ -268,7 +269,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
                 return false;
             }
 
-            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result))
+            if (player.whoAmI != Main.myPlayer || !Engine.TryCast(out CastResult result, WandPacts.Resolve(player), Players.WandGearPlayer.Resolve(player)))
                 return false;
             
             LastCast = result;
@@ -293,6 +294,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Items
             Vector2 muzzlePos = player.Center + aimDir * 24f;
             float portalSize = BaseStats.Capacity >= 10 ? 44f : (BaseStats.Capacity >= 8 ? 36f : 26f);
             TinkerWandVisualSystem.SpawnCastPortal(muzzlePos, aimDir.ToRotation(), WandAccentColor, portalSize);
+            Players.WandGearPlayer.PayConversion(player, result.TerrariaManaCost);
             NoitaSpellProjectileBase.SpawnCompiledShots(source, player, muzzlePos, aimDir, result.Shots);
             TinkerWandAudio.PlayCast(player.Center, result);
             return false;

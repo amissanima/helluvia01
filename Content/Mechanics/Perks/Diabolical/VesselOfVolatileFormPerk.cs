@@ -54,11 +54,12 @@ public sealed class VesselOfVolatileFormPerk : PerkDefinition
         if (stacks <= 0 || !player.TryGetModPlayer(out VolatileFormPlayer vp) || !vp.IsPolymorphed)
             return ScreenDistortionProfile.None;
 
+        float vision = PerkStatPipeline.ResolveDownside(player, nameof(VesselOfVolatileFormPerk), "Vision", 1f);
         return new ScreenDistortionProfile(
-            Desaturate: 0.24f,
-            FocusWarp: 0.28f,
-            Fisheye: 0.22f,
-            BlindspotIntensity: 0.26f
+            Desaturate: 0.24f * vision,
+            FocusWarp: 0.28f * vision,
+            Fisheye: 0.22f * vision,
+            BlindspotIntensity: 0.26f * vision
         );
     }
 
@@ -85,7 +86,7 @@ public sealed class VesselOfVolatileFormPerk : PerkDefinition
         VolatileFormProfile cfg = DefaultProfile;
         if (vp.IsPolymorphed)
         {
-            player.statDefense *= 0f;
+            player.statDefense *= Math.Max(0f, 1f - PerkStatPipeline.ResolveDownside(player, nameof(VesselOfVolatileFormPerk), "PolymorphDefenseLoss", 1f));
             player.moveSpeed += cfg.SheepMoveSpeedBonus;
             player.maxRunSpeed *= 1.25f;
             player.runAcceleration *= 1.45f;
@@ -225,7 +226,7 @@ public sealed class VolatileFormPlayer : ModPlayer
             return;
 
         VolatileFormProfile cfg = VesselOfVolatileFormPerk.DefaultProfile;
-        PolymorphTicks = cfg.PolymorphDurationTicks;
+        PolymorphTicks = Math.Max(1, (int)MathF.Round(PerkStatPipeline.ResolveDownside(Player, nameof(VesselOfVolatileFormPerk), "PolymorphTime", cfg.PolymorphDurationTicks)));
         CooldownTicks = cfg.PolymorphCooldownTicks;
 
         if (!Main.dedServ && Player.whoAmI == Main.myPlayer)
@@ -286,7 +287,7 @@ public sealed class VolatileFormPlayer : ModPlayer
             Main.instance.CameraModifiers.Add(new PunchCameraModifier(
                 Player.MountedCenter, Vector2.UnitY, strength: 8.5f, vibrationCyclesPerSecond: 16f, frames: 16
             ));
-            ScreenPostProcessSystem.TriggerFisheye(Player.MountedCenter, strength: -0.45f, radius: 1.0f, decay: 0.12f);
+            LegacyPerkImpactVisuals.EmitUnbindingNova(Player.MountedCenter, cfg.UnbindingNovaRadiusPx);
             EffectDrawing.SpawnParallaxNeedleWave(
                 epicenterWorld: Player.MountedCenter,
                 count: 24,

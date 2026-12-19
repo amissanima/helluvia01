@@ -16,7 +16,7 @@ internal enum WandPreviewTraits
 }
 
 internal readonly record struct WandPreviewCue(SpellId Spell, WandPreviewForm Form, WandPreviewTraits Traits,
-    int Depth, Vector2 Origin, Vector2 End, float Start, float Impact)
+    int Depth, Vector2 Origin, Vector2 End, float Start, float Impact, WandPactMark Pacts = WandPactMark.None)
 {
     public Vector2 PositionAt(float time)
     {
@@ -103,7 +103,7 @@ internal sealed class WandPreviewTimeline
 
                     var end = new Vector2(Math.Clamp(from.X + range, 25f, 395f), Math.Clamp(from.Y + y, 20f, 68f));
                     float impact = start + duration;
-                    cues.Add(new(shot.SpellId, form, traits, depth, from, end, start, impact));
+                    cues.Add(new(shot.SpellId, form, traits, depth, from, end, start, impact, shot.PactMarks));
                     lastImpact = Math.Max(lastImpact, impact);
                     Add(shot.TriggerPayload, end, impact + 0.045f, depth + 1);
                 }

@@ -9,7 +9,10 @@ def events(p):
     return [json.loads(line) for line in f.read_bytes().splitlines(keepends=True) if line.endswith(b'\n')]
 
 def main():
-    cli=argparse.ArgumentParser(description=__doc__); cli.add_argument('--package',type=Path,required=True); cli.add_argument('--fixtures',type=Path); cli.add_argument('--single',action='store_true',help='single-player smoke test; no dedicated server during playback'); cli.add_argument('--timeout',type=int,default=120); cli.add_argument('--scenario',choices=['trigger','stress','drill','preview'],default='trigger'); cli.add_argument('--preview-ui-scale',type=float); opts=cli.parse_args()
+    cli=argparse.ArgumentParser(description=__doc__); cli.add_argument('--package',type=Path,required=True); cli.add_argument('--fixtures',type=Path); cli.add_argument('--single',action='store_true',help='single-player smoke test; no dedicated server during playback'); cli.add_argument('--timeout',type=int,default=120); cli.add_argument('--scenario',choices=['trigger','stress','drill','preview','gear','armor-motion','crimson-reliquary'],default='trigger'); cli.add_argument('--preview-ui-scale',type=float); opts=cli.parse_args()
+    armor_test = opts.scenario in ('armor-motion', 'crimson-reliquary')
+    if armor_test and not opts.single:
+        cli.error(f'--scenario {opts.scenario} requires --single (private runway)')
     if opts.preview_ui_scale is not None and (opts.scenario!='preview' or not .75<=opts.preview_ui_scale<=1.30):
         cli.error('--preview-ui-scale requires --scenario preview and a value from 0.75 to 1.30')
     if not __debug__: raise RuntimeError('Assertions must be enabled (do not use python -O).')
@@ -56,6 +59,12 @@ def main():
             report['reusableFixtures']=str(exported)
             time.sleep(2)
             (run/'fire').touch(); report['scenario']=opts.scenario
+            if armor_test:
+                wait(lambda:has('owner','armorDone') or has('owner','armorError'),procs.values(),opts.timeout,'armor motion frames')
+                rows=events(profiles['owner']); assert all(e['pid']==procs['owner'].pid for e in rows)
+                assert has('owner','loaded') and has('owner','joined'), 'Armor motion requires an exact-package client in world'
+                from armor_measurements import verify_armor
+                verify_armor(report,rows,profiles['owner'],crimson=opts.scenario=='crimson-reliquary'); report['status']='passed'; return
             if opts.scenario=='preview':
                 from measurements import verify_preview
                 wait(lambda:has('owner','previewDone'),procs.values(),opts.timeout,'next-cast preview frames')
@@ -80,6 +89,19 @@ def main():
             children={r:{(e['data']['owner'],e['data']['identity'],e['data']['damage']) for e in rows if e['kind']=='projectile' and e['data']['spell']=='SparkBolt' and e['data']['payload']==[]} for r,rows in peerEvents.items()}
             report['childIds']={k:sorted(v) for k,v in children.items()}
             assert len(children['owner'])==1 and all(x==children['owner'] for x in children.values()) and children['owner'].isdisjoint(ids['owner']),f'Expected a single matching child on all peers: {children}'
+            if opts.scenario=='gear':
+                stat=next(e['data'] for e in peerEvents['owner'] if e['kind']=='gearStats')
+                assert abs(stat['damage']-169) < 0.01 and stat['crit']==int(stat['genericCrit'] + 0.6*stat['magicCrit'] + 5), stat
+                assert stat['itemClass'] and not stat['countsAsMagic'] and '25%' in stat['setBonus'], stat
+                expected=(int(round(stat['root']*1.22)*1.69), int(round(stat['child']*1.25*1.22)*1.69))
+                for role, rows in peerEvents.items():
+                    parent=next(e['data'] for e in rows if e['kind']=='projectile' and e['data']['spell']=='SparkBoltTrigger')
+                    payload=next(e['data'] for e in rows if e['kind']=='projectile' and e['data']['spell']=='SparkBolt')
+                    assert parent['isWand'] and payload['isWand'] and (parent['damage'], payload['damage'])==expected, (role,parent,payload,expected)
+                    assert parent['payloadDamage']==[expected[1]] and parent['payloadCrit']==[payload['crit']], (role,parent,payload)
+                    assert parent['crit']==stat['crit']+stat['rootCrit'] and payload['crit']==stat['crit']+stat['childCrit']+15, (role,parent,payload)
+                    if role=='owner': assert stat['mana']==20 and parent['mana']==payload['mana']==8, (parent,payload)
+                report['gearStats']=stat
             report['status']='passed'
             print('PASS: trigger and single payload projectile verified on '+', '.join(roles),flush=True)
     except Exception as exc:

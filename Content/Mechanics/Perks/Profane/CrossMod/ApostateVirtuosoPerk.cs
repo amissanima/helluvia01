@@ -122,8 +122,10 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void PostUpdateEquips(Player player, int stacks)
         {
-            player.statLifeMax2 = Math.Max(40, (int)MathF.Round(player.statLifeMax2 * MathF.Pow(MaxLifeMultiplier, stacks)));
-            player.statDefense *= MathF.Pow(DefenseMultiplier, stacks);
+            float lifePenalty = PerkStatPipeline.ResolveDownside(player, nameof(ApostateVirtuosoPerk), "MaxLife", 1f - MaxLifeMultiplier);
+            if (lifePenalty > 0f)
+                player.statLifeMax2 = Math.Max(40, (int)MathF.Round(player.statLifeMax2 * MathF.Pow(1f - lifePenalty, stacks)));
+            player.statDefense *= MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(ApostateVirtuosoPerk), "Defense", 1f - DefenseMultiplier), stacks);
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)

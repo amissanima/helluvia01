@@ -80,7 +80,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)
         {
-            damage *= MathF.Pow(DamageMultiplier, stacks);
+            damage *= MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(FrenziedChoirPerk), "WeaponDamage", 1f - DamageMultiplier), stacks);
         }
     }
 }

@@ -14,12 +14,12 @@ internal static partial class GlassHeartCompatibility
         {
             // These effects depend on the original hit size or own the death prevention path.
             if (perks.LastChanceWheel.IsActive ||
-                perks.GetStacks(nameof(SavingGracePerk)) > 0 ||
-                perks.GetStacks(nameof(CovenantOfNineLivesPerk)) > 0 ||
-                perks.GetStacks(nameof(TriadOfPerditionPerk)) > 0 ||
-                perks.GetStacks(nameof(EdictOfZeroFrameMercyPerk)) > 0 ||
-                perks.GetStacks(nameof(FalseProphetsGospelPerk)) > 0 ||
-                perks.GetStacks(nameof(TheMidasPact)) > 0)
+                perks.GetEffectiveStacks(nameof(SavingGracePerk)) > 0 ||
+                perks.GetEffectiveStacks(nameof(CovenantOfNineLivesPerk)) > 0 ||
+                perks.GetEffectiveStacks(nameof(TriadOfPerditionPerk)) > 0 ||
+                perks.GetEffectiveStacks(nameof(EdictOfZeroFrameMercyPerk)) > 0 ||
+                perks.GetEffectiveStacks(nameof(FalseProphetsGospelPerk)) > 0 ||
+                perks.GetEffectiveStacks(nameof(TheMidasPact)) > 0)
                 allowed = false;
         }
     }

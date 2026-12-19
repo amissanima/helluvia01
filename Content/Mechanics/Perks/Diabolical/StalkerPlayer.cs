@@ -165,7 +165,7 @@ public sealed class StalkerPlayer : ModPlayer
             return;
 
         if (Marks == 0)
-            modifiers.IncomingDamageMultiplier *= 1f + StalkerPerk.DefaultProfile.ZeroMarksIncomingDamagePenalty;
+            modifiers.IncomingDamageMultiplier *= 1f + PerkStatPipeline.ResolveDownside(Player, nameof(StalkerPerk), "UnmarkedVulnerability", StalkerPerk.DefaultProfile.ZeroMarksIncomingDamagePenalty);
     }
 
     public override void PostUpdate()

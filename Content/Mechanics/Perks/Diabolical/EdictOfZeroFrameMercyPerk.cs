@@ -84,10 +84,11 @@ namespace helluvia01.Content.Mechanics.Perks
                 return ScreenDistortionProfile.None;
 
             float ratio = MathHelper.Clamp(mercyPlayer.MercyStacks / (float)MaxMercyStacks, 0f, 1f);
+            float vision = PerkStatPipeline.ResolveDownside(player, nameof(EdictOfZeroFrameMercyPerk), "Vision", 1f);
             return new ScreenDistortionProfile(
-                Desaturate: 0.08f + 0.30f * ratio,
-                FocusWarp: 0.08f + 0.28f * ratio,
-                BlindspotIntensity: 0.12f + 0.42f * ratio
+                Desaturate: (0.08f + 0.30f * ratio) * vision,
+                FocusWarp: (0.08f + 0.28f * ratio) * vision,
+                BlindspotIntensity: (0.12f + 0.42f * ratio) * vision
             );
         }
 

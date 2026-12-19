@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.IO;
 using System.Collections.Generic;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
@@ -10,6 +11,7 @@ using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
+using Terraria.ModLoader.IO;
 
 namespace helluvia01.Content.Mechanics.Perks;
 
@@ -51,7 +53,7 @@ public sealed class LitanyOfTransmutedMatterPerk : PerkDefinition
         if (stacks <= 0 || !player.TryGetModPlayer(out TransmutedMatterPlayer tp) || !tp.IsShiftActive)
             return ScreenDistortionProfile.None;
 
-        float env = tp.ShiftEnvelope;
+        float env = PerkStatPipeline.ResolveDownside(player, nameof(LitanyOfTransmutedMatterPerk), "Vision", tp.ShiftEnvelope);
         return new ScreenDistortionProfile(
             Desaturate: 0.14f * env,
             WorldWarp: 0.34f * env,
@@ -263,12 +265,12 @@ public sealed class TransmutedMatterGlobalProjectile : GlobalProjectile
     public override bool InstancePerEntity => true;
 
     private bool _ichorInfused;
-    private bool _hostileWaveMutated;
+    private float _hostileWaveAmplitude;
     private float _wavePhase;
 
     public override void OnSpawn(Projectile projectile, IEntitySource source)
     {
-        if (!projectile.hostile || projectile.friendly)
+        if (Main.netMode == NetmodeID.MultiplayerClient || !projectile.hostile || projectile.friendly)
             return;
 
         if (projectile.width >= 38 || projectile.height >= 38 || projectile.velocity.LengthSquared() < 2.25f)
@@ -283,20 +285,37 @@ public sealed class TransmutedMatterGlobalProjectile : GlobalProjectile
             if (Vector2.DistanceSquared(p.Center, projectile.Center) <= 1800f * 1800f &&
                 Main.rand.NextFloat() < LitanyOfTransmutedMatterPerk.DefaultProfile.HostileWaveChance)
             {
-                _hostileWaveMutated = true;
+                _hostileWaveAmplitude = PerkStatPipeline.ResolveDownside(p, nameof(LitanyOfTransmutedMatterPerk), "HostileWaveAmplitude", 2.4f);
                 _wavePhase = Main.rand.NextFloat(MathHelper.TwoPi);
+                projectile.netUpdate = Main.netMode == NetmodeID.Server;
                 break;
             }
         }
     }
 
+    public override void SendExtraAI(Projectile projectile, BitWriter bitWriter, BinaryWriter binaryWriter)
+    {
+        bitWriter.WriteBit(_hostileWaveAmplitude > 0f);
+        if (_hostileWaveAmplitude > 0f)
+        {
+            binaryWriter.Write(_hostileWaveAmplitude);
+            binaryWriter.Write(_wavePhase);
+        }
+    }
+
+    public override void ReceiveExtraAI(Projectile projectile, BitReader bitReader, BinaryReader binaryReader)
+    {
+        _hostileWaveAmplitude = bitReader.ReadBit() ? binaryReader.ReadSingle() : 0f;
+        _wavePhase = _hostileWaveAmplitude > 0f ? binaryReader.ReadSingle() : 0f;
+    }
+
     public override void AI(Projectile projectile)
     {
-        if (_hostileWaveMutated && projectile.hostile)
+        if (_hostileWaveAmplitude > 0f && projectile.hostile)
         {
             _wavePhase += 0.22f;
             Vector2 perp = new Vector2(-projectile.velocity.Y, projectile.velocity.X).SafeNormalize(Vector2.Zero);
-            projectile.position += perp * (MathF.Sin(_wavePhase) * 2.4f);
+            projectile.position += perp * (MathF.Sin(_wavePhase) * _hostileWaveAmplitude);
             return;
         }
 

@@ -74,7 +74,7 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void UpdatePassive(Player player, int stacks)
         {
-            float speedFactor = MathF.Pow(MoveSpeedMultiplier, stacks);
+            float speedFactor = MathF.Pow(1f - PerkStatPipeline.ResolveDownside(player, nameof(HollowVesselPerk), "MoveSpeed", 1f - MoveSpeedMultiplier), stacks);
             player.moveSpeed *= speedFactor;
             player.maxRunSpeed *= speedFactor;
             player.accRunSpeed *= speedFactor;
@@ -82,8 +82,12 @@ namespace helluvia01.Content.Mechanics.Perks
 
         public override void PostUpdateEquips(Player player, int stacks)
         {
-            player.statLifeMax2 = Math.Max(40, (int)MathF.Round(player.statLifeMax2 * MathF.Pow(MaxLifeMultiplier, stacks)));
-            player.statManaMax2 = Math.Max(20, (int)MathF.Round(player.statManaMax2 * MathF.Pow(MaxManaMultiplier, stacks)));
+            float lifePenalty = PerkStatPipeline.ResolveDownside(player, nameof(HollowVesselPerk), "MaxLife", 1f - MaxLifeMultiplier);
+            if (lifePenalty > 0f)
+                player.statLifeMax2 = Math.Max(40, (int)MathF.Round(player.statLifeMax2 * MathF.Pow(1f - lifePenalty, stacks)));
+            float manaPenalty = PerkStatPipeline.ResolveDownside(player, nameof(HollowVesselPerk), "MaxMana", 1f - MaxManaMultiplier);
+            if (manaPenalty > 0f)
+                player.statManaMax2 = Math.Max(20, (int)MathF.Round(player.statManaMax2 * MathF.Pow(1f - manaPenalty, stacks)));
         }
 
         public override void ModifyWeaponDamage(Player player, Item item, ref StatModifier damage, int stacks)

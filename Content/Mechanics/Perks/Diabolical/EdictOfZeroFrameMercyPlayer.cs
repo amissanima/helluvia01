@@ -86,7 +86,7 @@ namespace helluvia01.Content.Mechanics.Perks
             }
         }
 
-        public override void OnHurt(Player.HurtInfo info)
+        public override void PostHurt(Player.HurtInfo info)
         {
             if (!HasPerk)
                 return;
@@ -94,8 +94,15 @@ namespace helluvia01.Content.Mechanics.Perks
             // Обнуляем i-frames после получения урона (если не активен скилл-чек последней надежды)
             if (!Player.TryGetModPlayer(out PerkPlayer pp) || !pp.LastChanceWheel.IsActive)
             {
-                Player.immune = false;
-                Player.immuneTime = 0;
+                float remaining = Math.Clamp(1f - PerkStatPipeline.ResolveDownside(Player, nameof(EdictOfZeroFrameMercyPerk), "ImmunityLost", 1f), 0f, 1f);
+                int slot = info.CooldownCounter;
+                if ((uint)slot < (uint)Player.hurtCooldowns.Length)
+                    Player.hurtCooldowns[slot] = (int)MathF.Round(Player.hurtCooldowns[slot] * remaining);
+                else
+                {
+                    Player.immuneTime = (int)MathF.Round(Player.immuneTime * remaining);
+                    Player.immune &= Player.immuneTime > 0;
+                }
             }
 
             if (!Main.dedServ && Player.whoAmI == Main.myPlayer)

@@ -43,7 +43,7 @@ namespace helluvia01.Content.Mechanics.Perks
             if (stacks <= 0 || !player.TryGetModPlayer(out TunnelOfZealotryPlayer zp))
                 return ScreenDistortionProfile.None;
 
-            float ratio = zp.ChargeRatio;
+            float ratio = PerkStatPipeline.ResolveDownside(player, nameof(TunnelOfZealotryPerk), "Vision", zp.ChargeRatio);
             if (ratio <= 0.01f)
                 return ScreenDistortionProfile.None;
 
@@ -181,12 +181,12 @@ namespace helluvia01.Content.Mechanics.Perks
         private void TriggerTurnaroundPenalty(bool mercifulCloseRange)
         {
             float ratio = ChargeRatio;
-            if (ratio >= TunnelOfZealotryPerk.TurnaroundPenaltyThreshold)
+            if (Player.whoAmI == Main.myPlayer && ratio >= TunnelOfZealotryPerk.TurnaroundPenaltyThreshold)
             {
-                float hpRatio = mercifulCloseRange ? 0.02f : TunnelOfZealotryPerk.TurnaroundBloodPriceRatio;
+                float hpRatio = PerkStatPipeline.ResolveDownside(Player, nameof(TunnelOfZealotryPerk), "TurnBloodPrice", mercifulCloseRange ? 0.02f : TunnelOfZealotryPerk.TurnaroundBloodPriceRatio);
                 int bloodPrice = Math.Max(1, (int)MathF.Round(Player.statLife * hpRatio));
 
-                if (Player.statLife > 1)
+                if (Player.statLife > 1 && hpRatio > 0f)
                 {
                     int actualLoss = Math.Min(Player.statLife - 1, bloodPrice);
                     Player.statLife -= actualLoss;
@@ -213,7 +213,7 @@ namespace helluvia01.Content.Mechanics.Perks
             }
 
             // При Вознесении вблизи врага срезаем только половину зарядов вместо полного обнуления
-            _chargeTicks = mercifulCloseRange ? (_chargeTicks * 0.5f) : 0f;
+            _chargeTicks *= Math.Clamp(1f - PerkStatPipeline.ResolveDownside(Player, nameof(TunnelOfZealotryPerk), "TurnChargeLoss", mercifulCloseRange ? 0.5f : 1f), 0f, 1f);
             _graceAfterStopTicks = 0;
         }
     }

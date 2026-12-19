@@ -33,7 +33,7 @@ namespace helluvia01.Content.Mechanics.TinkerWands.Projectiles
             Projectile.width = 76;
             Projectile.height = 76;
             Projectile.friendly = true;
-            Projectile.DamageType = DamageClass.Magic;
+            Projectile.DamageType = ModContent.GetInstance<WandDamage>();
             Projectile.penetrate = -1;
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;

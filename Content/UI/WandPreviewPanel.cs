@@ -1,5 +1,7 @@
 using System;
 using helluvia01.Content.Particles;
+using helluvia01.Content.Mechanics.Perks.WandSynergy;
+using helluvia01.Content.Mechanics.TinkerWands.Engine;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
@@ -32,10 +34,17 @@ internal static class WandPreviewPanel
         {
             int roots = playback.Timeline.Roots;
             int payload = playback.Timeline.Cues.Count - roots;
+            bool hasPact = false;
+            foreach (var cue in playback.Timeline.Cues)
+                if (cue.Pacts != WandPactMark.None) { hasPact = true; break; }
             detail = $"{roots} {(roots == 1 ? "shot" : "shots")}";
             if (payload > 0)
                 detail += $"  +{payload} on trigger";
             detail += $"  /  {playback.Snapshot.AppliedCooldownTicks / 60f:0.00}s cycle";
+        if (playback.Snapshot.TerrariaManaCost > 0)
+            detail += $"  /  {playback.Snapshot.TerrariaManaCost} Terraria mana";
+            if (hasPact)
+                detail += "  /  PACT";
             if (playback.ManaLimited)
                 detail += "  /  LOW MANA";
         }
@@ -51,6 +60,19 @@ internal static class WandPreviewPanel
         EffectDrawing.DrawWandPreview(batch, fit, playback.Timeline, playback.Time, accent);
         if (ready)
         {
+            int shown = 0, budget = 3;
+            foreach (var cue in playback.Timeline.Cues)
+            {
+                float phase = (playback.Time - cue.Start + .12f) / .42f;
+                int ink = WandPactInk.LeadIndex(cue.Pacts & ~(WandPactMark)shown);
+                if (ink < 0 || phase < 0f || phase >= 1f) continue;
+                shown |= 1 << ink;
+                var position = fit.Map(cue.Origin);
+                var direction = cue.End - cue.Origin;
+                WandPactInk.Draw(batch, new Vector2(position.X, position.Y), MathF.Atan2(direction.Y, direction.X),
+                    7f * fit.Scale, ink, phase);
+                if (--budget == 0) break;
+            }
             int fill = (int)((card.Width - 2) * playback.Time / playback.Timeline.Period);
             if (fill > 0)
                 batch.Draw(pixel, new Rectangle(card.X + 1, card.Bottom - 3, fill, 2), accent * .76f);

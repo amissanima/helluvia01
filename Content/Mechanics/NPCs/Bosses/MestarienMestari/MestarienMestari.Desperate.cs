@@ -445,13 +445,13 @@ public sealed partial class MestarienMestari
 
             if (!Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.35f, Volume = 1.15f }, _desperate.ArenaCenter);
                 ScreenPostProcessSystem.TriggerNuclearBw(_desperate.ArenaCenter, strength: 1.0f, contrast: 5.8f, flashBoost: 0.30f, decay: 0.14f);
                 ScreenPostProcessSystem.TriggerPixelSort(_desperate.ArenaCenter, strength: 0.95f, angle: 0f, threshold: 0.14f, streakLength: 0.22f, decay: 0.14f);
                 ScreenPostProcessSystem.TriggerFisheye(_desperate.ArenaCenter, strength: -0.52f, radius: 1.15f, decay: 0.09f);
             }
         }
 
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Astrolabe, _stateTimer, 1, NPC.Center);
         _desperate.SubTimer++;
         if (_desperate.StarFlashPulse > 0f)
             _desperate.StarFlashPulse = Math.Max(0f, _desperate.StarFlashPulse - 0.10f);
@@ -771,12 +771,10 @@ public sealed partial class MestarienMestari
                 );
             }
 
-            if (!Main.dedServ)
-                SoundEngine.PlaySound(SoundID.Item103 with { Pitch = -0.35f, Volume = 1.15f }, _desperate.ArenaCenter);
-
             NPC.netUpdate = true;
         }
 
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.GreenSeal, t, 1, _desperate.ArenaCenter);
         float chargeNorm = Math.Clamp(_desperate.StarCharge, 0f, 1f);
         _desperate.WheelAngle += 0.020f + chargeNorm * 0.022f;
 
@@ -1319,6 +1317,7 @@ public sealed partial class MestarienMestari
         }
 
         // 3. Момент полного закрытия века: щелчок и переключение всего мира в ЧЁРНО-КРАСНЫЙ силуэт
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.Blink, t, BlinkClosedTick, _desperate.ArenaCenter);
         if (t == BlinkClosedTick)
         {
             BroadcastLine("THE CRIMSON LATTICE AWAKENS!", Visuals.ScarletEmission);
@@ -1340,8 +1339,6 @@ public sealed partial class MestarienMestari
 
             if (!Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Roar with { Pitch = -0.35f, Volume = 1.15f }, _desperate.ArenaCenter);
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.45f, Volume = 1.20f }, _desperate.ArenaCenter);
                 ScreenPostProcessSystem.TriggerPixelSort(_desperate.ArenaCenter, strength: 1.0f, angle: 0f, threshold: 0.10f, streakLength: 0.28f, decay: 0.12f);
                 ScreenPostProcessSystem.TriggerNuclearBw(_desperate.ArenaCenter, strength: 1.0f, contrast: 7.5f, flashBoost: 0.30f, decay: 0.14f);
                 ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 20, 44), peakAlpha: 0.45f, fadeInTicks: 2, fadeOutTicks: 18, worldCenter: _desperate.ArenaCenter);
@@ -1944,12 +1941,8 @@ public sealed partial class MestarienMestari
                 );
             }
 
-            if (!Main.dedServ)
-            {
-                SoundEngine.PlaySound(SoundID.Roar with { Pitch = -0.35f, Volume = 1.15f }, _desperate.ArenaCenter);
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.10f, Volume = 1.15f }, _desperate.ArenaCenter);
-            }
         }
+        MestariAudio.Play(ref _cinematicAudio, MestariCue.GoldWave, t, 1, _desperate.ArenaCenter);
 
         // Поддерживаем крылья на 3 экрана
         for (int i = 0; i < Main.maxPlayers; i++)

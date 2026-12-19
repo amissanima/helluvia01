@@ -2,3 +2,16 @@ DisplayName: Ведьма
 Name: Мина
 Greeting: Пока на полках пусто. Я наложила на первый жезл заклинание возврата, и вся партия уехала обратно.
 Bestiary: Мине достаточно постучать жезлом по шляпе, чтобы узнать, сколько заклинаний в него поместится.
+
+TownNPCMood: {
+	// Content: I am content.
+	// NoHome: I hate not having a home.
+	// FarFromHome: I am too far from home.
+	// LoveSpace: I love having so much space.
+	// DislikeCrowded: I dislike how crowded I am.
+	// HateCrowded: I hate how crowded I am.
+	// LikeNPC_Princess: I like {NPCName}.
+	// Princess_LovesNPC: I like {NPCName}.
+}
+
+// oss.DisplayName: Mina The Witch Boss

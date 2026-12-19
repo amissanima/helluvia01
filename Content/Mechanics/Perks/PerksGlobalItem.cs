@@ -12,6 +12,6 @@ public sealed class DiabolicalChaosGlobalItem : GlobalItem
     public override void ModifyItemScale(Item item, Player player, ref float scale)
     {
         if (player.TryGetModPlayer(out PerkPlayer pp) && pp.ActiveDiabolicalProfile is { } cfg)
-            scale *= cfg.PlayerWeaponScaleMultiplier;
+            scale *= Math.Max(0.1f, 1f + PerkStatPipeline.Resolve(player, nameof(LucifashsEndlessCarnagePerk), "WeaponSizeDelta", cfg.PlayerWeaponScaleMultiplier - 1f));
     }
 }
