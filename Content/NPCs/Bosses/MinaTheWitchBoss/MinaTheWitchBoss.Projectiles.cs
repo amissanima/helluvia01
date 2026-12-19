@@ -11,7 +11,7 @@ using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredColoredVisual
+public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
     public int ColoredDrawOrder => Mode == 1 ? 22 : 16;
@@ -23,7 +23,7 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
     private int MaxLife => Mode switch
     {
         0 => IsSuddenStrike ? 32 : 24,
-        1 => 36,
+        1 => ImpactCharge + 44,
         _ => 28
     };
     private int Age => MaxLife - Projectile.timeLeft;
@@ -39,14 +39,15 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
         );
     }
 
-    public static void SpawnThroughPierceEruption(IEntitySource source, Vector2 exitWorldPos, float exitAngle)
+    public static void SpawnThroughPierceEruption(IEntitySource source, Vector2 exitWorldPos, float exitAngle, int victim = -1)
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient) return;
+        // OnHitPlayer runs on the victim's client; let that client own the visual.
+        if (Main.netMode == NetmodeID.MultiplayerClient && victim != Main.myPlayer) return;
         Projectile.NewProjectile(
             source, exitWorldPos, Vector2.Zero,
             ModContent.ProjectileType<MinaTransientVfxProjectile>(),
             0, 0f, Main.myPlayer,
-            ai0: 1f, ai1: exitAngle, ai2: 0f
+            ai0: 1f, ai1: exitAngle, ai2: victim + 1
         );
     }
 
@@ -126,6 +127,11 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
             Projectile.timeLeft = MaxLife;
         }
 
+        if (Mode == 1)
+        {
+            TickPierce();
+            return;
+        }
         if (Main.dedServ)
             return;
 
@@ -163,18 +169,6 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
                 d.noGravity = true;
             }
         }
-        // Mode 1: Сквозной пробой игрока продолжает рассеивать багровое пламя
-        else if (Mode == 1 && Age < 18 && Age % 2 == 0)
-        {
-            Vector2 dir = Angle.ToRotationVector2();
-            for (int i = 0; i < 3; i++)
-            {
-                Vector2 pos = Projectile.Center + dir * Main.rand.NextFloat(18f, 210f);
-                Dust d = Dust.NewDustPerfect(pos, i == 0 ? DustID.CrimsonTorch : DustID.FlameBurst,
-                    dir.RotatedByRandom(0.45f) * Main.rand.NextFloat(9f, 22f), Alpha: 20, Scale: 2.0f);
-                d.noGravity = true;
-            }
-        }
     }
 
     public override bool PreDraw(ref Color lightColor)
@@ -204,6 +198,12 @@ public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredCol
         else if (Mode == 1)
         {
             DrawPalmFracture(sb, progress);
+            if (Age < ImpactCharge)
+            {
+                DrawCompression(sb);
+                return;
+            }
+            progress = (Age - ImpactCharge) / (float)(MaxLife - ImpactCharge);
             EffectDrawing.DrawMinaThroughPierceEruption(
                 sb: sb,
                 exitWorldPos: Projectile.Center,
@@ -239,6 +239,7 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
     {
         Projectile.width = 40;
         Projectile.height = 40;
+        Projectile.netImportant = true;
         Projectile.hostile = SlotIndex == 0;
         Projectile.friendly = false;
         Projectile.penetrate = -1;
@@ -248,10 +249,20 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
     }
 
     public override bool ShouldUpdatePosition() => false;
-    public override bool? CanDamage() => Firing ? null : false;
+    public override bool? CanDamage() => Firing || StarsArmed ? null : false;
+
+    public override void ModifyHitPlayer(Player target, ref Player.HurtModifiers modifiers)
+    {
+        if (StarsArmed)
+        {
+            modifiers.SetMaxDamage(7);
+            modifiers.Knockback *= 0.10f;
+        }
+    }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
     {
+        if (StarsArmed) return TouchesStar(targetHitbox);
         if (!Firing) return false;
         float cp = 0f;
         return Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(),

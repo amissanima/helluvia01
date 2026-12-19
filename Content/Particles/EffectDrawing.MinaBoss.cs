@@ -488,13 +488,15 @@ public static partial class EffectDrawing
         Color hotFlame = new(255, 112, 68);
         Color whiteGold = new(255, 240, 212);
 
-        float plumeLength = MathHelper.Lerp(130f, 520f, surgeEase);
-        float plumeWidth = MathHelper.Lerp(78f, 170f, surgeEase) * (0.55f + 0.45f * dissipate);
+        Vector2 visible = new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom;
+        float reach = Math.Clamp(visible.Length() * 0.77f, 1040f, 3200f);
+        float plumeLength = MathHelper.Lerp(185f, reach, surgeEase);
+        float plumeWidth = MathHelper.Lerp(96f, 346f, surgeEase) * (0.55f + 0.45f * dissipate);
 
         DrawDimensionalTear(
             worldCenter: exitWorldPos,
             rotation: exitAngle + MathHelper.PiOver2,
-            lengthPx: MathHelper.Lerp(82f, 225f, surgeEase),
+            lengthPx: MathHelper.Lerp(105f, 345f, surgeEase),
             widthPx: 54f * dissipate,
             openProgress: dissipate,
             seed: seed,
@@ -506,8 +508,8 @@ public static partial class EffectDrawing
         );
 
         DrawSapphireRays(
-            sb, exitScreen,
-            diameterPx: MathHelper.Lerp(140f, 410f, surgeEase),
+            sb, exitScreen + dir * (plumeLength * 0.29f),
+            diameterPx: plumeLength * 0.54f,
             rotation: exitAngle + progress * 1.8f,
             outerColor: obsidian,
             innerColor: arterialFlame,
@@ -519,7 +521,7 @@ public static partial class EffectDrawing
         );
 
         DrawGodRayPillar(
-            worldBasePos: exitWorldPos - dir * 18f,
+            worldBasePos: exitWorldPos,
             heightPx: plumeLength,
             baseWidthPx: plumeWidth * 0.82f,
             directionAngle: exitAngle,
@@ -534,10 +536,10 @@ public static partial class EffectDrawing
 
         DrawAlchemicalBeam(
             sb: sb,
-            startWorld: exitWorldPos - dir * 10f,
+            startWorld: exitWorldPos,
             directionAngle: exitAngle,
             lengthPx: plumeLength * 0.86f,
-            widthPx: MathHelper.Lerp(62f, 14f, progress) * dissipate,
+            widthPx: MathHelper.Lerp(115f, 22f, progress) * dissipate,
             time: time,
             seed: seed * 1.7f,
             darkColor: obsidian,
@@ -552,7 +554,7 @@ public static partial class EffectDrawing
         Texture2D needle = ElongatedNeedleRay;
         Texture2D bloom = SoftBloomCircle;
         Vector2 needleOrig = new(0f, needle.Height * 0.5f);
-        const int tongueCount = 11;
+        const int tongueCount = 17;
 
         for (int i = 0; i < tongueCount; i++)
         {
@@ -561,7 +563,7 @@ public static partial class EffectDrawing
             float lenMul = (1f - MathF.Abs(frac) * 0.34f) * (0.78f + 0.22f * Hash01(seed + i * 11.3f));
             float travelDrift = progress * (95f + (i % 3) * 38f);
             float tLen = plumeLength * 0.94f * lenMul * (1f - progress * 0.25f);
-            float tThick = MathHelper.Lerp(34f, 11f, MathF.Abs(frac)) * dissipate;
+            float tThick = MathHelper.Lerp(51f, 15f, MathF.Abs(frac)) * dissipate;
 
             Vector2 tongueStart = exitScreen + spreadAng.ToRotationVector2() * travelDrift;
             sb.Draw(needle, tongueStart, null, Surface(obsidian, 0.72f * dissipate),
@@ -585,9 +587,9 @@ public static partial class EffectDrawing
         );
 
         float lightningSnap = MathF.Floor(time * 26f);
-        for (int b = -1; b <= 1; b++)
+        for (int b = -2; b <= 2; b++)
         {
-            float bAng = exitAngle + b * 0.36f + MathF.Sin(lightningSnap + b * 5.3f + seed) * 0.09f;
+            float bAng = exitAngle + b * 0.275f + MathF.Sin(lightningSnap + b * 5.3f + seed) * 0.09f;
             float bLen = plumeLength * (b == 0 ? 1.08f : 0.85f) * (0.75f + 0.25f * surgeEase);
             Vector2 bEndScreen = exitScreen + bAng.ToRotationVector2() * bLen;
 
@@ -596,8 +598,8 @@ public static partial class EffectDrawing
                 startScreenPos: exitScreen + perp * (b * 6f),
                 endScreenPos: bEndScreen,
                 seed: lightningSnap * 4.3f + seed + b * 19.1f,
-                thicknessPx: b == 0 ? 5.6f : 3.6f,
-                maxDisplacementPx: 30f,
+                thicknessPx: b == 0 ? 7.8f : 4.2f,
+                maxDisplacementPx: 48f,
                 opacity: 0.96f * dissipate,
                 darkShadowColor: obsidian,
                 primaryGlowColor: b == 0 ? arterialFlame : hotFlame,
@@ -607,11 +609,11 @@ public static partial class EffectDrawing
         }
 
         DrawSeraphicRiftSlash(
-            screenCenter: exitScreen + dir * (plumeLength * 0.25f),
+            screenCenter: exitScreen + dir * (plumeLength * 0.46f),
             rotation: exitAngle,
             progress: progress,
-            lengthPx: 430f,
-            thicknessPx: 80f * dissipate,
+            lengthPx: plumeLength * 0.86f,
+            thicknessPx: 138f * dissipate,
             darkColor: obsidian,
             primaryColor: arterialFlame,
             secondaryColor: hotFlame,
@@ -621,16 +623,21 @@ public static partial class EffectDrawing
 
         Texture2D shock = SoftShockwaveRing;
         Vector2 shockOrig = shock.Size() * 0.5f;
-        for (int s = 0; s < 3; s++)
+        for (int s = 0; s < 6; s++)
         {
-            float swTravel = MathHelper.Lerp(12f, 185f + s * 65f, surgeEase);
-            float swDiam = MathHelper.Lerp(42f, 280f + s * 72f, surgeEase);
+            // Each ring leaves the exit plane separately, then outruns the previous ring's glow.
+            float local = (progress - 0.049f * s) / (0.52f + 0.024f * s);
+            if (local < 0f || local >= 1f) continue;
+            float front = 1f - MathF.Pow(1f - local, 2.6f);
+            float swTravel = 18f + front * reach * (0.87f - 0.086f * s);
+            float swDiam = 52f + front * (740f - 54f * s);
+            float ringFade = (1f - local) * (1f - local);
             Vector2 swPos = exitScreen + dir * swTravel;
             Vector2 scale25D = new((swDiam * 0.36f) / shock.Width, swDiam / shock.Height);
 
-            sb.Draw(shock, swPos, null, Emission(s == 0 ? arterialFlame : p.AmuletGold, 0.94f * dissipate),
+            sb.Draw(shock, swPos, null, Emission(s == 0 ? arterialFlame : p.AmuletGold, 0.94f * ringFade),
                 exitAngle, shockOrig, scale25D, SpriteEffects.None, 0f);
-            sb.Draw(shock, swPos, null, Emission(whiteGold, 0.72f * dissipate),
+            sb.Draw(shock, swPos, null, Emission(whiteGold, 0.72f * ringFade),
                 exitAngle, shockOrig, scale25D * 0.92f, SpriteEffects.None, 0f);
         }
 

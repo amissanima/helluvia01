@@ -10,17 +10,14 @@ using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-public sealed class MinaDashPlayer : ModPlayer
+public sealed partial class MinaDashPlayer : ModPlayer
 {
     private bool _dashing;
 
     public override void PostUpdate()
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
-        bool now = Player.dashDelay < 0 || Player.eocDash > 0;
-        bool edge = now && !_dashing;
-        _dashing = now;
-        if (!edge || Player.dead) return;
+        if (!DashEdge() || Player.dead) return;
         foreach (NPC npc in Main.ActiveNPCs)
         {
             if (npc.ModNPC is not MinaTheWitchBoss boss || !boss.CanCounter(Player)) continue;
@@ -115,8 +112,6 @@ public sealed partial class MinaTheWitchBoss
                     packet.Write((short)NPC.whoAmI);
                     packet.Write(_strikeAngle);
                     packet.Send(target.whoAmI);
-                    MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(),
-                        target.Center + _strikeDir * 24f, _strikeAngle);
                 }
             }
         }

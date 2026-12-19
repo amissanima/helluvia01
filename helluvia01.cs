@@ -25,6 +25,18 @@ namespace helluvia01
 
     public class helluvia01 : Mod
     {
+        // Optional bridge for movement mods without an observable dash state.
+        public override object Call(params object[] args)
+        {
+            if (args.Length == 2 && args[0] is "MinaDashStarted" && args[1] is Player p)
+            {
+                if (!Main.dedServ && p.whoAmI == Main.myPlayer)
+                    p.GetModPlayer<global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer>().ReportDash();
+                return true;
+            }
+            return base.Call(args);
+        }
+
         public override void Unload() => PerkStatPipeline.ClearProviders();
 
         public override ReLogic.Content.Sources.IContentSource CreateDefaultContentSource()

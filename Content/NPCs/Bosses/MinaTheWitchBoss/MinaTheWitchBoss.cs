@@ -376,80 +376,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir)
     {
+        // Keep the axis of the incoming blow even when Mina has crossed the victim.
         Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
-        float exitAngle = dir.ToRotation();
-        Vector2 exitWorldPos = target.Center + dir * 24f;
-
-        MinaAudio.PlayOneShot(MinaCue.ThroughPierceHit, exitWorldPos);
-        PulseCamera(exitWorldPos, dir, strength: 25f, vibrationCps: 18f, frames: 25);
-
-        EffectDrawing.SpawnParallaxNeedleWave(
-            epicenterWorld: exitWorldPos,
-            count: 42,
-            minSpeed: 15f,
-            maxSpeed: 40f,
-            glowColor: Visuals.Palette.AmuletRuby,
-            coreColor: Visuals.Palette.AmuletGold,
-            drag: 0.89f,
-            minLife: 18,
-            maxLife: 36,
-            lengthScale: 1.50f,
-            coneAngle: exitAngle,
-            coneSpread: 0.92f
-        );
-
-        EffectDrawing.SpawnParallaxNeedleWave(
-            epicenterWorld: exitWorldPos,
-            count: 22,
-            minSpeed: 9f,
-            maxSpeed: 26f,
-            glowColor: new Color(255, 108, 56),
-            coreColor: Visuals.Palette.HotCore,
-            drag: 0.86f,
-            minLife: 14,
-            maxLife: 28,
-            lengthScale: 1.20f,
-            coneAngle: exitAngle,
-            coneSpread: 1.38f
-        );
-
-        if (!Main.dedServ)
-        {
-            ScreenPostProcessSystem.TriggerPixelSort(
-                worldCenter: exitWorldPos,
-                strength: 1.0f,
-                angle: exitAngle,
-                threshold: 0.10f,
-                streakLength: 0.30f,
-                decay: 0.13f
-            );
-            ScreenPostProcessSystem.TriggerFisheye(exitWorldPos, strength: -0.50f, radius: 1.15f, decay: 0.13f);
-            ScreenPostProcessSystem.TriggerNuclearBw(exitWorldPos, strength: 0.80f, contrast: 6.4f, flashBoost: 0.30f, decay: 0.25f);
-            ScreenPostProcessSystem.RequestSoftScreenFlash(Visuals.Palette.AmuletRuby, peakAlpha: 0.34f, fadeInTicks: 1, fadeOutTicks: 15, worldCenter: exitWorldPos);
-
-            for (int i = 0; i < 44; i++)
-            {
-                Vector2 sprayDir = dir.RotatedByRandom(0.62f);
-                int dustId = (i % 4) switch
-                {
-                    0 => DustID.CrimsonTorch,
-                    1 => DustID.FlameBurst,
-                    2 => DustID.Blood,
-                    _ => DustID.GoldFlame
-                };
-                Dust d = Dust.NewDustPerfect(
-                    exitWorldPos + Main.rand.NextVector2Circular(12f, 12f),
-                    dustId,
-                    sprayDir * Main.rand.NextFloat(9f, 28f),
-                    Alpha: 18,
-                    Scale: Main.rand.NextFloat(1.6f, 2.9f)
-                );
-                d.noGravity = true;
-            }
-        }
-
-        if (Main.netMode != NetmodeID.MultiplayerClient)
-            MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(), exitWorldPos, exitAngle);
+        if (Main.netMode != NetmodeID.MultiplayerClient || target.whoAmI == Main.myPlayer)
+            MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(),
+                target.Center + dir * 32f, dir.ToRotation(), target.whoAmI);
     }
 
     private void InitializeEncounter(Player target)
