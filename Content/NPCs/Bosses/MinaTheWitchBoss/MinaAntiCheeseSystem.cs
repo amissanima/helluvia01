@@ -9,10 +9,6 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-/// <summary>
-/// Защита боя с MinaTheWitchBoss от телепортов и абузов (зеркало GrandMasterAntiCheeseSystem).
-/// Не конфликтует с MestarienMestari — активна только когда рядом активна ведьма-босс.
-/// </summary>
 public sealed class MinaAntiCheeseSystem : ModSystem
 {
     private const float RangeSq = 4600f * 4600f;

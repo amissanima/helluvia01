@@ -64,10 +64,597 @@ public static partial class EffectDrawing
         }
     }
 
-    /// <summary>
-    /// Violet-black eclipse backdrop for Mina's Meditation / Desperate phases.
-    /// Called inside ICinematicScenePass.DrawBackgroundLayer (SpriteBatch already open).
-    /// </summary>
+    // =========================================================================
+    // 1. SIGNATURE DASH LAUNCH PORTAL (THE CORE VISUAL IDENTITY OF MINA)
+    //    - NO trail behind the witch! All violence erupts at launch & backward.
+    //    - 2.5D Pentagram + 3D Gyroscope Ring + Dimensional Tear + Runic Arc
+    //    - Mestari Desperate Giant Occult Watcher Eye inside the portal
+    //    - 3-4 cascading 2.5D shockwaves fired BACKWARD
+    //    - Supersonic recoil fan of razor rays + Crimson & UltraHD lightning BACKWARD
+    // =========================================================================
+
+    public static void DrawMinaDashLaunchPortal(
+        SpriteBatch sb,
+        Vector2 worldOrigin,
+        float dashAngle,
+        float progress,
+        float seed,
+        bool isSuddenStrike,
+        Matrix? transformMatrix = null,
+        MinaBossPalette? palette = null)
+    {
+        if (Main.dedServ || progress < 0f || progress >= 1f)
+            return;
+
+        MinaBossPalette p = palette ?? MinaBossPalette.Default;
+        float time = Main.GlobalTimeWrappedHourly;
+        Vector2 screenCenter = worldOrigin - Main.screenPosition;
+        Vector2 forward = dashAngle.ToRotationVector2();
+        Vector2 backward = -forward;
+        float backAngle = dashAngle + MathHelper.Pi;
+
+        float open = MathHelper.SmoothStep(0f, 1f, Math.Clamp(progress / 0.14f, 0f, 1f));
+        float fade = MathF.Pow(1f - progress, isSuddenStrike ? 1.15f : 1.30f);
+        if (fade <= 0.01f)
+            return;
+
+        float flash = Math.Clamp(1f - progress * 3.8f, 0f, 1f);
+        float foreshorten = isSuddenStrike ? 0.36f : 0.38f;
+        float recoilEase = 1f - MathF.Pow(1f - progress, 2.5f);
+
+        Color obsidian = p.ObsidianVoid;
+        Color primary = isSuddenStrike ? p.AmuletRuby : p.ArcaneViolet;
+        Color secondary = isSuddenStrike ? p.ArcaneViolet : p.AmuletRuby;
+        Color gold = p.AmuletGold;
+        Color core = p.HotCore;
+
+        float baseRadius = isSuddenStrike
+            ? MathHelper.Lerp(48f, 118f, open)
+            : MathHelper.Lerp(32f, 76f, open);
+
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D needle = ElongatedNeedleRay;
+        Texture2D shard = SoftDiamondShard;
+        Vector2 needleOrig = new(0f, needle.Height * 0.5f);
+
+        // 1. Глубокая тень и взрывной ореол в точке отрыва (контраст на любом фоне)
+        sb.Draw(bloom, screenCenter, null, Surface(obsidian, 0.85f * fade),
+            0f, bloom.Size() * 0.5f, (baseRadius * 3.1f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, screenCenter, null, Emission(primary, (isSuddenStrike ? 0.72f : 0.52f) * fade),
+            0f, bloom.Size() * 0.5f, (baseRadius * 2.75f) / bloom.Width, SpriteEffects.None, 0f);
+
+        // 2. Пространственный разлом бездны (AbyssWindow.fx) — НА КАЖДОМ РЫВКЕ!
+        DrawDimensionalTear(
+            worldCenter: worldOrigin,
+            rotation: dashAngle + MathHelper.PiOver2,
+            lengthPx: MathHelper.Lerp(isSuddenStrike ? 110f : 72f, isSuddenStrike ? 285f : 165f, open),
+            widthPx: (isSuddenStrike ? 74f : 48f) * fade,
+            openProgress: fade,
+            seed: seed,
+            abyssColor: obsidian,
+            nebulaColor: primary,
+            rimColor: gold,
+            intensity: (isSuddenStrike ? 1.50f : 1.18f) * fade,
+            transformMatrix: transformMatrix
+        );
+
+        // 3. Аккреционный вихрь + двойные встречные RadialRays (энергия гигантского глаза Mestari)
+        DrawAccretionVortex(
+            worldCenter: worldOrigin,
+            diameterPx: baseRadius * (isSuddenStrike ? 2.85f : 2.35f),
+            intensity: (isSuddenStrike ? 1.55f : 1.15f) * fade,
+            suctionSpeed: isSuddenStrike ? 9.5f : 6.2f,
+            darkColor: obsidian,
+            primaryColor: primary,
+            coreColor: gold,
+            transformMatrix: transformMatrix
+        );
+
+        DrawSapphireRays(
+            sb, screenCenter,
+            diameterPx: baseRadius * (isSuddenStrike ? 4.45f : 3.55f),
+            rotation: dashAngle + time * (isSuddenStrike ? 2.8f : 1.9f) + seed,
+            outerColor: obsidian,
+            innerColor: primary,
+            coreColor: core,
+            intensity: (isSuddenStrike ? 1.75f : 1.15f) * fade,
+            rayDensity: isSuddenStrike ? 1.75f : 1.40f,
+            coreRadius: 0.14f,
+            transformMatrix: transformMatrix
+        );
+
+        DrawSapphireRays(
+            sb, screenCenter,
+            diameterPx: baseRadius * (isSuddenStrike ? 3.15f : 2.45f),
+            rotation: dashAngle - time * 2.4f - seed,
+            outerColor: secondary,
+            innerColor: gold,
+            coreColor: core,
+            intensity: (isSuddenStrike ? 1.15f : 0.72f) * fade,
+            rayDensity: 1.85f,
+            coreRadius: 0.12f,
+            transformMatrix: transformMatrix
+        );
+
+        // 4. Честное 3D-кольцо портала (Draw3DGyroscopeQuad), наклоненное перпендикулярно вектору рывка
+        Texture2D sealRing = ModContent.HasAsset("helluvia01/Content/Assets/Effects/DemonicSealOuterRing")
+            ? ModContent.Request<Texture2D>("helluvia01/Content/Assets/Effects/DemonicSealOuterRing").Value
+            : SeraphicRuneRing;
+
+        float tiltYaw = 1.18f; // ~68° в глубину — совпадает с 2.5D перспективой!
+        Draw3DGyroscopeQuad(
+            sb, sealRing, worldOrigin,
+            radiusPx: baseRadius * 1.18f,
+            spinZ: time * (isSuddenStrike ? 4.8f : 3.2f) + seed,
+            pitchX: 0f,
+            yawY: tiltYaw,
+            rollAfterZ: dashAngle,
+            tint: primary * (0.90f * fade),
+            additive: true,
+            transformMatrix: transformMatrix,
+            passes: 2
+        );
+        Draw3DGyroscopeQuad(
+            sb, SeraphicRuneRing, worldOrigin + forward * 5f,
+            radiusPx: baseRadius * 0.92f,
+            spinZ: -time * 4.2f - seed,
+            pitchX: 0f,
+            yawY: tiltYaw,
+            rollAfterZ: dashAngle,
+            tint: gold * (0.78f * fade),
+            additive: true,
+            transformMatrix: transformMatrix,
+            passes: 1
+        );
+
+        // 5. Яркая, жирная 2.5D-пентаграмма + алхимические глифы по эллипсу (Vector of Perdition стиль)
+        DrawPerspectiveAlchemicalCircle(
+            sb: sb,
+            screenCenter: screenCenter,
+            radiusPx: baseRadius * 1.04f,
+            aimRotation: dashAngle,
+            spinRotation: time * 4.2f + seed,
+            opacity: fade * 0.95f,
+            darkColor: obsidian,
+            primaryColor: primary,
+            coreColor: gold,
+            foreshorten: foreshorten,
+            flashProgress: flash,
+            isFrontRing: false
+        );
+
+        var crispPentagram = new OccultSealProfile(
+            Foreshorten: foreshorten,
+            FlashIntensity: isSuddenStrike ? 1.65f : 1.25f,
+            FlashScaleMult: isSuddenStrike ? 2.5f : 1.9f,
+            RingThickness: isSuddenStrike ? 4.8f : 3.6f,
+            PentagramThickness: isSuddenStrike ? 4.2f : 3.2f
+        );
+
+        DrawOccultPentagramSeal(
+            sb: sb,
+            screenCenter: screenCenter,
+            radiusPx: baseRadius,
+            aimRotation: dashAngle,
+            spinRotation: -time * (isSuddenStrike ? 5.6f : 3.8f) + seed,
+            opacity: fade,
+            darkColor: obsidian,
+            crimsonColor: primary,
+            coreColor: core,
+            flashProgress: flash,
+            profile: crispPentagram
+        );
+
+        // Рунический обод на портале
+        DrawRunicArc(
+            sb, screenCenter,
+            word: isSuddenStrike ? "PIERCE AXIOM " : "BLINK SHIFT ",
+            radiusPx: baseRadius * 1.16f,
+            centerAngle: dashAngle + time * 2.8f + seed,
+            glyphSizePx: isSuddenStrike ? 19f : 14f,
+            thicknessPx: isSuddenStrike ? 3.1f : 2.3f,
+            darkColor: obsidian,
+            glowColor: primary,
+            coreColor: gold,
+            opacity: (isSuddenStrike ? 0.92f : 0.72f) * fade,
+            fullCircle: true,
+            outwardRaysIntensity: isSuddenStrike ? 0.62f : 0.42f
+        );
+
+        // 6. СВЕРХЗВУКОВОЙ КОНУС ОТДАЧИ НАЗАД (острые клинья света, бьющие строго ПРОТИВ вектора рывка!)
+        int recoilRays = isSuddenStrike ? 16 : 11;
+        for (int r = 0; r < recoilRays; r++)
+        {
+            float frac = (r / (float)(recoilRays - 1)) * 2f - 1f; // -1..1
+            float hLen = Hash01(seed + r * 13.7f);
+            float hShift = Hash01(seed + r * 29.3f);
+            float rayAng = backAngle + frac * (isSuddenStrike ? 0.62f : 0.50f) + (hShift - 0.5f) * 0.08f;
+
+            float maxLen = (isSuddenStrike ? 360f : 230f) * (1f - MathF.Abs(frac) * 0.34f) * (0.72f + 0.38f * hLen);
+            float curLen = maxLen * MathHelper.Lerp(0.45f, 1.0f, recoilEase) * (1f - progress * 0.25f);
+            float thick = MathHelper.Lerp(isSuddenStrike ? 22f : 15f, 6f, MathF.Abs(frac)) * fade;
+            float backSlide = MathHelper.Lerp(4f, (isSuddenStrike ? 92f : 58f) * (0.6f + 0.4f * hLen), recoilEase);
+
+            Vector2 rootPos = screenCenter + rayAng.ToRotationVector2() * backSlide;
+            Color rayCol = (r % 3 == 0) ? gold : (r % 2 == 0 ? primary : secondary);
+
+            sb.Draw(needle, rootPos, null, Surface(obsidian, 0.55f * fade),
+                rayAng, needleOrig, new Vector2((curLen * 1.03f) / needle.Width, (thick * 1.45f) / needle.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, rootPos, null, Emission(rayCol, 0.88f * fade),
+                rayAng, needleOrig, new Vector2(curLen / needle.Width, thick / needle.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, rootPos, null, Emission(core, 0.82f * fade),
+                rayAng, needleOrig, new Vector2((curLen * 0.68f) / needle.Width, (thick * 0.32f) / needle.Height), SpriteEffects.None, 0f);
+        }
+
+        // 7. КАСКАД 2.5D SHOCKWAVE-КОЛЕЦ, ВЫСТРЕЛИВАЮЩИХ НАЗАД ОТ ПОРТАЛА
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        int waveCount = isSuddenStrike ? 4 : 3;
+        for (int w = 0; w < waveCount; w++)
+        {
+            float wDelay = w * 0.065f;
+            float wt = Math.Clamp((progress - wDelay) / (1f - wDelay), 0f, 1f);
+            if (wt <= 0f || wt >= 1f)
+                continue;
+
+            float wEase = 1f - MathF.Pow(1f - wt, 2.35f);
+            float wFade = MathF.Pow(1f - wt, 1.25f);
+            float backTravel = MathHelper.Lerp(10f, (isSuddenStrike ? 195f : 128f) + w * 34f, wEase);
+            float ringDiam = MathHelper.Lerp(baseRadius * 0.92f, (isSuddenStrike ? 310f : 210f) + w * 38f, wEase);
+
+            Vector2 ringPos = screenCenter + backward * backTravel;
+            Vector2 scale25D = new((ringDiam * foreshorten) / shock.Width, ringDiam / shock.Height);
+            Color ringCol = w == 0 ? primary : (w == 1 ? gold : secondary);
+
+            sb.Draw(shock, ringPos, null, Surface(obsidian, 0.62f * wFade),
+                dashAngle, shockOrig, scale25D * 1.09f, SpriteEffects.None, 0f);
+            sb.Draw(shock, ringPos, null, Emission(ringCol, 0.96f * wFade),
+                dashAngle, shockOrig, scale25D, SpriteEffects.None, 0f);
+            sb.Draw(shock, ringPos, null, Emission(core, 0.84f * wFade),
+                dashAngle, shockOrig, scale25D * 0.92f, SpriteEffects.None, 0f);
+        }
+
+        // 8. МОЛНИИ ОТДАЧИ (CrimsonLightning.fx + ветвистые UltraHDLightning бьют назад!)
+        Vector2 backWorldTip = worldOrigin + backward * MathHelper.Lerp(85f, isSuddenStrike ? 340f : 220f, recoilEase);
+        DrawCrimsonLightning(
+            startWorldPos: worldOrigin,
+            endWorldPos: backWorldTip,
+            progress: progress,
+            seed: seed + 7.3f,
+            intensity: (isSuddenStrike ? 1.45f : 0.95f) * fade,
+            blackMode: false,
+            tint: isSuddenStrike ? gold : core,
+            transformMatrix: transformMatrix
+        );
+
+        float boltTick = MathF.Floor(time * 28f);
+        int boltCount = isSuddenStrike ? 3 : 2;
+        for (int b = 0; b < boltCount; b++)
+        {
+            float spread = (b - (boltCount - 1) * 0.5f) * 0.44f;
+            float bLen = MathHelper.Lerp(70f, isSuddenStrike ? 310f : 195f, recoilEase);
+            Vector2 bEndScreen = screenCenter + (backAngle + spread).ToRotationVector2() * bLen;
+
+            DrawUltraHDLightning(
+                sb, screenCenter, bEndScreen,
+                seed: boltTick * 4.1f + seed + b * 17.3f,
+                thicknessPx: isSuddenStrike ? 4.4f : 3.0f,
+                maxDisplacementPx: isSuddenStrike ? 26f : 18f,
+                opacity: 0.94f * fade,
+                darkShadowColor: obsidian,
+                primaryGlowColor: b == 0 ? primary : gold,
+                coreColor: core,
+                spawnBranches: true
+            );
+        }
+
+        // 9. ГИГАНТСКИЙ ОККУЛЬТНЫЙ ГЛАЗ MESTARI ПРЯМО В ПОРТАЛЕ (рисуем поверх, чтобы читался идеально!)
+        float eyeSize = isSuddenStrike ? 152f : 92f;
+        float eyeOpen = MathHelper.SmoothStep(0f, 1f, Math.Clamp(progress / 0.12f, 0f, 1f))
+            * MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - progress) / 0.32f, 0f, 1f));
+
+        DrawOccultWatcherEye(
+            sb: sb,
+            screenCenter: screenCenter + forward * 5f,
+            sizePx: eyeSize * (0.94f + 0.14f * flash),
+            lookAngle: dashAngle,
+            openProgress: eyeOpen,
+            chargeProgress: isSuddenStrike ? 1f : 0.85f,
+            opacity: fade,
+            darkColor: obsidian,
+            crimsonColor: primary,
+            goldColor: gold,
+            coreColor: core
+        );
+
+        // Переднее фокусирующее 2.5D-кольцо поверх глаза
+        DrawPerspectiveAlchemicalCircle(
+            sb: sb,
+            screenCenter: screenCenter + forward * (16f * open),
+            radiusPx: baseRadius * 0.88f,
+            aimRotation: dashAngle,
+            spinRotation: -time * 6.5f,
+            opacity: fade * 0.92f,
+            darkColor: obsidian,
+            primaryColor: gold,
+            coreColor: core,
+            foreshorten: foreshorten,
+            flashProgress: 0f,
+            isFrontRing: true
+        );
+
+        // 10. Острая вспышка-крест прорыва и диагональный блик зрачка
+        DrawSharpCrossFlare(
+            screenPos: screenCenter,
+            forwardRotation: dashAngle,
+            progress: Math.Clamp(progress * 1.25f, 0f, 1f),
+            maxLengthPx: isSuddenStrike ? 360f : 210f,
+            maxThicknessPx: isSuddenStrike ? 28f : 16f,
+            darkColor: obsidian,
+            glowColor: primary,
+            coreColor: core,
+            opacity: fade,
+            crossRatio: isSuddenStrike ? 0.72f : 0.52f
+        );
+
+        // Острые осколки-искры, разлетающиеся по краям 2.5D-портала
+        Vector2 perp = new(-forward.Y, forward.X);
+        for (int k = 0; k < 6; k++)
+        {
+            float side = k % 2 == 0 ? 1f : -1f;
+            float spreadFrac = 0.35f + (k / 2) * 0.30f;
+            Vector2 shardPos = screenCenter + backward * (18f + 95f * recoilEase * spreadFrac) + perp * (side * baseRadius * (0.55f + 0.45f * recoilEase));
+            float shardLen = (isSuddenStrike ? 46f : 30f) * fade;
+            sb.Draw(shard, shardPos, null, Emission(k % 3 == 0 ? gold : primary, 0.90f * fade),
+                backAngle + side * 0.22f, shard.Size() * 0.5f, new Vector2(shardLen / shard.Width, (6.5f * fade) / shard.Height), SpriteEffects.None, 0f);
+        }
+    }
+
+    // =========================================================================
+    // 2. DIRECTIONAL MOTION BLUR ON MINA (SourceRect-aware for 4x4 Spritesheet)
+    // =========================================================================
+
+    public static void DrawMinaSpriteMotionBlur(
+        SpriteBatch sb,
+        Texture2D texture,
+        Rectangle sourceRect,
+        Vector2 screenPos,
+        Vector2 velocityWorld,
+        float rotation,
+        Vector2 origin,
+        float scale,
+        SpriteEffects effects,
+        float blurStrength,
+        bool isSuddenStrike,
+        MinaBossPalette? palette = null)
+    {
+        if (Main.dedServ || texture == null || blurStrength <= 0.02f || velocityWorld.LengthSquared() < 9f)
+            return;
+
+        MinaBossPalette p = palette ?? MinaBossPalette.Default;
+        Vector2 velDir = Vector2.Normalize(velocityWorld);
+        float speed = velocityWorld.Length();
+        float spanPx = Math.Clamp(speed * 2.1f, 22f, isSuddenStrike ? 115f : 64f) * blurStrength;
+
+        int taps = isSuddenStrike ? 8 : 6;
+        Color outerCol = isSuddenStrike ? p.AmuletRuby : p.ArcaneViolet;
+        Color midCol = isSuddenStrike ? p.AmuletGold : p.HotCore;
+
+        for (int i = taps; i >= 1; i--)
+        {
+            float t = i / (float)taps;
+            float falloff = MathF.Pow(1f - t, 1.35f) * blurStrength;
+            Vector2 tapPos = screenPos - velDir * (spanPx * t);
+            Vector2 stretchedScale = new(scale * (1f + 0.10f * t * blurStrength), scale * (1f - 0.04f * t * blurStrength));
+
+            sb.Draw(texture, tapPos, sourceRect, Surface(p.ObsidianVoid, 0.36f * falloff),
+                rotation, origin, stretchedScale * 1.02f, effects, 0f);
+            sb.Draw(texture, tapPos, sourceRect, Emission(Color.Lerp(midCol, outerCol, t), (isSuddenStrike ? 0.56f : 0.42f) * falloff),
+                rotation, origin, stretchedScale, effects, 0f);
+        }
+    }
+
+    // =========================================================================
+    // 3. THROUGH-PIERCE IMPACT ERUPTION (Багровое пламя + молнии + shockwave
+    //    вырываются с ОБРАТНОЙ стороны игрока, будто ведьма прошла насквозь!)
+    // =========================================================================
+
+    public static void DrawMinaThroughPierceEruption(
+        SpriteBatch sb,
+        Vector2 exitWorldPos,
+        float exitAngle,
+        float progress,
+        float seed,
+        Matrix? transformMatrix = null,
+        MinaBossPalette? palette = null)
+    {
+        if (Main.dedServ || progress < 0f || progress >= 1f)
+            return;
+
+        MinaBossPalette p = palette ?? MinaBossPalette.Default;
+        float time = Main.GlobalTimeWrappedHourly;
+        Vector2 exitScreen = exitWorldPos - Main.screenPosition;
+        Vector2 dir = exitAngle.ToRotationVector2();
+        Vector2 perp = new(-dir.Y, dir.X);
+
+        float surgeEase = 1f - MathF.Pow(1f - Math.Clamp(progress / 0.24f, 0f, 1f), 3.2f);
+        float dissipate = MathF.Pow(1f - progress, 1.25f);
+        if (dissipate <= 0.01f)
+            return;
+
+        Color obsidian = new(14, 1, 5);
+        Color deepCrimson = new(148, 8, 28);
+        Color arterialFlame = new(245, 20, 52);
+        Color hotFlame = new(255, 112, 68);
+        Color whiteGold = new(255, 240, 212);
+
+        float plumeLength = MathHelper.Lerp(130f, 520f, surgeEase);
+        float plumeWidth = MathHelper.Lerp(78f, 170f, surgeEase) * (0.55f + 0.45f * dissipate);
+
+        DrawDimensionalTear(
+            worldCenter: exitWorldPos,
+            rotation: exitAngle + MathHelper.PiOver2,
+            lengthPx: MathHelper.Lerp(82f, 225f, surgeEase),
+            widthPx: 54f * dissipate,
+            openProgress: dissipate,
+            seed: seed,
+            abyssColor: obsidian,
+            nebulaColor: deepCrimson,
+            rimColor: arterialFlame,
+            intensity: 1.50f * dissipate,
+            transformMatrix: transformMatrix
+        );
+
+        DrawSapphireRays(
+            sb, exitScreen,
+            diameterPx: MathHelper.Lerp(140f, 410f, surgeEase),
+            rotation: exitAngle + progress * 1.8f,
+            outerColor: obsidian,
+            innerColor: arterialFlame,
+            coreColor: whiteGold,
+            intensity: 1.55f * dissipate,
+            rayDensity: 1.75f,
+            coreRadius: 0.14f,
+            transformMatrix: transformMatrix
+        );
+
+        DrawGodRayPillar(
+            worldBasePos: exitWorldPos - dir * 18f,
+            heightPx: plumeLength,
+            baseWidthPx: plumeWidth * 0.82f,
+            directionAngle: exitAngle,
+            spreadAngle: 0.50f,
+            rayDensity: 18f,
+            darkColor: obsidian,
+            primaryColor: arterialFlame,
+            coreColor: hotFlame,
+            intensity: 1.60f * dissipate,
+            transformMatrix: transformMatrix
+        );
+
+        DrawAlchemicalBeam(
+            sb: sb,
+            startWorld: exitWorldPos - dir * 10f,
+            directionAngle: exitAngle,
+            lengthPx: plumeLength * 0.86f,
+            widthPx: MathHelper.Lerp(62f, 14f, progress) * dissipate,
+            time: time,
+            seed: seed * 1.7f,
+            darkColor: obsidian,
+            primaryColor: arterialFlame,
+            coreColor: whiteGold,
+            opacity: 0.96f * dissipate,
+            scrollSpeed: 14.0f,
+            drawNozzleBloom: true,
+            transformMatrix: transformMatrix
+        );
+
+        Texture2D needle = ElongatedNeedleRay;
+        Texture2D bloom = SoftBloomCircle;
+        Vector2 needleOrig = new(0f, needle.Height * 0.5f);
+        const int tongueCount = 11;
+
+        for (int i = 0; i < tongueCount; i++)
+        {
+            float frac = (i / (float)(tongueCount - 1)) * 2f - 1f;
+            float spreadAng = exitAngle + frac * 0.56f + MathF.Sin(seed + i * 3.7f) * 0.08f;
+            float lenMul = (1f - MathF.Abs(frac) * 0.34f) * (0.78f + 0.22f * Hash01(seed + i * 11.3f));
+            float travelDrift = progress * (95f + (i % 3) * 38f);
+            float tLen = plumeLength * 0.94f * lenMul * (1f - progress * 0.25f);
+            float tThick = MathHelper.Lerp(34f, 11f, MathF.Abs(frac)) * dissipate;
+
+            Vector2 tongueStart = exitScreen + spreadAng.ToRotationVector2() * travelDrift;
+            sb.Draw(needle, tongueStart, null, Surface(obsidian, 0.72f * dissipate),
+                spreadAng, needleOrig, new Vector2((tLen * 1.04f) / needle.Width, (tThick * 1.5f) / needle.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, tongueStart, null, Emission(i % 2 == 0 ? arterialFlame : hotFlame, 0.94f * dissipate),
+                spreadAng, needleOrig, new Vector2(tLen / needle.Width, tThick / needle.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, tongueStart, null, Emission(whiteGold, 0.86f * dissipate),
+                spreadAng, needleOrig, new Vector2((tLen * 0.65f) / needle.Width, (tThick * 0.34f) / needle.Height), SpriteEffects.None, 0f);
+        }
+
+        Vector2 endCenterWorld = exitWorldPos + dir * (plumeLength * 0.95f);
+        DrawCrimsonLightning(
+            startWorldPos: exitWorldPos,
+            endWorldPos: endCenterWorld,
+            progress: progress,
+            seed: seed + 4.1f,
+            intensity: 1.65f * dissipate,
+            blackMode: false,
+            tint: whiteGold,
+            transformMatrix: transformMatrix
+        );
+
+        float lightningSnap = MathF.Floor(time * 26f);
+        for (int b = -1; b <= 1; b++)
+        {
+            float bAng = exitAngle + b * 0.36f + MathF.Sin(lightningSnap + b * 5.3f + seed) * 0.09f;
+            float bLen = plumeLength * (b == 0 ? 1.08f : 0.85f) * (0.75f + 0.25f * surgeEase);
+            Vector2 bEndScreen = exitScreen + bAng.ToRotationVector2() * bLen;
+
+            DrawUltraHDLightning(
+                sb: sb,
+                startScreenPos: exitScreen + perp * (b * 6f),
+                endScreenPos: bEndScreen,
+                seed: lightningSnap * 4.3f + seed + b * 19.1f,
+                thicknessPx: b == 0 ? 5.6f : 3.6f,
+                maxDisplacementPx: 30f,
+                opacity: 0.96f * dissipate,
+                darkShadowColor: obsidian,
+                primaryGlowColor: b == 0 ? arterialFlame : hotFlame,
+                coreColor: whiteGold,
+                spawnBranches: true
+            );
+        }
+
+        DrawSeraphicRiftSlash(
+            screenCenter: exitScreen + dir * (plumeLength * 0.25f),
+            rotation: exitAngle,
+            progress: progress,
+            lengthPx: 430f,
+            thicknessPx: 80f * dissipate,
+            darkColor: obsidian,
+            primaryColor: arterialFlame,
+            secondaryColor: hotFlame,
+            coreColor: whiteGold,
+            intensity: 1.40f * dissipate
+        );
+
+        Texture2D shock = SoftShockwaveRing;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        for (int s = 0; s < 3; s++)
+        {
+            float swTravel = MathHelper.Lerp(12f, 185f + s * 65f, surgeEase);
+            float swDiam = MathHelper.Lerp(42f, 280f + s * 72f, surgeEase);
+            Vector2 swPos = exitScreen + dir * swTravel;
+            Vector2 scale25D = new((swDiam * 0.36f) / shock.Width, swDiam / shock.Height);
+
+            sb.Draw(shock, swPos, null, Emission(s == 0 ? arterialFlame : p.AmuletGold, 0.94f * dissipate),
+                exitAngle, shockOrig, scale25D, SpriteEffects.None, 0f);
+            sb.Draw(shock, swPos, null, Emission(whiteGold, 0.72f * dissipate),
+                exitAngle, shockOrig, scale25D * 0.92f, SpriteEffects.None, 0f);
+        }
+
+        sb.Draw(bloom, exitScreen, null, Emission(arterialFlame, 0.94f * dissipate),
+            0f, bloom.Size() * 0.5f, MathHelper.Lerp(110f, 285f, surgeEase) / bloom.Width, SpriteEffects.None, 0f);
+
+        DrawSharpCrossFlare(
+            screenPos: exitScreen,
+            forwardRotation: exitAngle,
+            progress: progress,
+            maxLengthPx: 340f,
+            maxThicknessPx: 28f,
+            darkColor: obsidian,
+            glowColor: arterialFlame,
+            coreColor: whiteGold,
+            opacity: 1f,
+            crossRatio: 0.65f
+        );
+    }
+
+    // =========================================================================
+    // 4. BACKDROP, MEDITATION HELL & REFINED AMULET / EYES
+    // =========================================================================
+
     public static void DrawMinaVioletEclipseBackdrop(SpriteBatch sb, float intensity, MinaBossPalette? palette = null)
     {
         if (Main.dedServ || intensity <= 0.01f)
@@ -80,7 +667,6 @@ public static partial class EffectDrawing
         float alpha = Math.Clamp(intensity * 1.15f, 0f, 1f);
         sb.Draw(pixel, fullBounds, new Rectangle(0, 0, 1, 1), Color.Lerp(Color.Black, p.ObsidianVoid, 0.72f) * alpha);
 
-        // Soft arcane nebula glow at center
         Texture2D bloom = SoftBloomCircle;
         Vector2 center = new(fullBounds.X + fullBounds.Width * 0.5f, fullBounds.Y + fullBounds.Height * 0.5f);
         float maxDim = Math.Max(fullBounds.Width, fullBounds.Height) * 1.15f;
@@ -88,9 +674,6 @@ public static partial class EffectDrawing
             0f, bloom.Size() * 0.5f, maxDim / bloom.Width, SpriteEffects.None, 0f);
     }
 
-    /// <summary>
-    /// Parallax starfield in Mina's Noita violet / ruby / gold palette.
-    /// </summary>
     public static void DrawMinaVioletStarfield(
         SpriteBatch sb,
         Matrix transform,
@@ -147,118 +730,43 @@ public static partial class EffectDrawing
     }
 
     /// <summary>
-    /// Evolving alchemical sanctum behind Mina with Axiom Orb node halo & ruby-gold glow.
+    /// Только орбитальные микро-эхо собранных Axiom Orbs (без фоновой пентаграммы сзади Мины!).
     /// </summary>
-    public static void DrawMinaSanctumBackdrop(
+    public static void DrawMinaAxiomEchoHalo(
         SpriteBatch sb,
         Vector2 worldCenter,
         float rotation,
         int orbCount,
         float intensity,
-        bool isMeditating,
-        bool isDesperate,
-        Matrix? transformMatrix = null,
         MinaBossPalette? palette = null)
     {
-        if (Main.dedServ || intensity <= 0.01f)
+        int echoCount = Math.Clamp(orbCount, 0, 12);
+        if (Main.dedServ || echoCount <= 0 || intensity <= 0.02f)
             return;
 
         MinaBossPalette p = palette ?? MinaBossPalette.Default;
         Vector2 screenPos = worldCenter - Main.screenPosition;
         float time = Main.GlobalTimeWrappedHourly;
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D star = PointedStarRay;
+        float orbitR = 92f + MathF.Sin(time * 3.1f) * 5f;
 
-        // Heavy vortex + 9-point Axiom star during Meditation / Desperate
-        if (isMeditating || isDesperate)
+        for (int i = 0; i < echoCount; i++)
         {
-            float vortexDiam = isDesperate ? 540f : 440f;
-            DrawAccretionVortex(
-                worldCenter: worldCenter,
-                diameterPx: vortexDiam,
-                intensity: (isDesperate ? 1.35f : 1.10f) * intensity,
-                suctionSpeed: isDesperate ? 3.4f : 2.3f,
-                darkColor: p.ObsidianVoid,
-                primaryColor: isDesperate ? p.AmuletRuby : p.ArcaneViolet,
-                coreColor: p.AmuletGold,
-                transformMatrix: transformMatrix
-            );
+            float ang = rotation * 1.4f + i * (MathHelper.TwoPi / echoCount);
+            Vector2 echoPos = screenPos + new Vector2(MathF.Cos(ang) * orbitR, MathF.Sin(ang) * orbitR * 0.68f);
+            float pulse = 0.72f + 0.28f * MathF.Sin(time * 7f + i * 1.4f);
+            Color nodeCol = i >= 10 ? p.AmuletRuby : (i >= 6 ? p.AmuletGold : p.ArcaneViolet);
 
-            DrawProceduralNinePointStar(
-                sb: sb,
-                screenCenter: screenPos,
-                spinAngle: -rotation * 1.45f,
-                brokenRayMask: 0,
-                scale: isDesperate ? 2.35f : 1.90f,
-                isLastStand: orbCount >= 11 || isDesperate
-            );
-        }
-
-        // Base violet witch ring (0+ Orbs)
-        Texture2D demonicRing = DemonicRuneRing;
-        Vector2 demonicOrig = demonicRing.Size() * 0.5f;
-        float baseScale = isMeditating ? 1.65f : 1.25f;
-        sb.Draw(demonicRing, screenPos, null, Surface(p.ObsidianVoid, 0.72f * intensity),
-            rotation * 0.7f, demonicOrig, baseScale * 1.03f, SpriteEffects.None, 0f);
-        sb.Draw(demonicRing, screenPos, null, Emission(p.ArcaneViolet, 0.88f * intensity),
-            rotation * 0.7f, demonicOrig, baseScale, SpriteEffects.None, 0f);
-
-        // Ruby hex ring (4+ Orbs or meditating)
-        if (orbCount >= 4 || isMeditating)
-        {
-            Texture2D hexSeal = CursedHexSeal;
-            sb.Draw(hexSeal, screenPos, null, Emission(p.AmuletRuby, 0.82f * intensity),
-                -rotation * 0.95f, hexSeal.Size() * 0.5f, baseScale * 1.24f, SpriteEffects.None, 0f);
-        }
-
-        // Seraphic gold halo & radial rays (8+ Orbs or desperate)
-        if (orbCount >= 8 || isDesperate)
-        {
-            Texture2D seraphic = SeraphicRuneRing;
-            sb.Draw(seraphic, screenPos, null, Emission(p.AmuletGold, 0.92f * intensity),
-                rotation * 1.25f, seraphic.Size() * 0.5f, baseScale * 1.45f, SpriteEffects.None, 0f);
-
-            DrawSapphireRays(
-                sb, screenPos,
-                diameterPx: isDesperate ? 520f : 380f,
-                rotation: -rotation * 0.55f,
-                outerColor: p.DeepViolet,
-                innerColor: isDesperate ? p.AmuletRuby : p.AmuletGold,
-                coreColor: p.HotCore,
-                intensity: (isDesperate ? 0.95f : 0.58f) * intensity,
-                rayDensity: 1.45f,
-                coreRadius: 0.16f,
-                transformMatrix: transformMatrix
-            );
-        }
-
-        // Orbiting miniature Axiom Orb echoes (1 per collected Axiom Orb, up to 12)
-        int echoCount = Math.Clamp(orbCount, 0, 12);
-        if (echoCount > 0)
-        {
-            Texture2D bloom = SoftBloomCircle;
-            Texture2D star = PointedStarRay;
-            float orbitR = (isMeditating ? 156f : 108f) + MathF.Sin(time * 3.1f) * 6f;
-
-            for (int i = 0; i < echoCount; i++)
-            {
-                float ang = rotation * 1.35f + i * (MathHelper.TwoPi / echoCount);
-                Vector2 echoPos = screenPos + new Vector2(MathF.Cos(ang) * orbitR, MathF.Sin(ang) * orbitR * 0.72f);
-                float pulse = 0.75f + 0.25f * MathF.Sin(time * 7f + i * 1.4f);
-                Color nodeCol = i >= 10 ? p.AmuletRuby : (i >= 6 ? p.AmuletGold : p.ArcaneViolet);
-
-                sb.Draw(bloom, echoPos, null, Emission(nodeCol, 0.85f * pulse * intensity),
-                    0f, bloom.Size() * 0.5f, (26f * pulse) / bloom.Width, SpriteEffects.None, 0f);
-                sb.Draw(star, echoPos, null, Emission(p.HotCore, 0.95f * pulse * intensity),
-                    time * 2.5f + i, star.Size() * 0.5f, new Vector2(18f / star.Width, 5.5f / star.Height), SpriteEffects.None, 0f);
-                sb.Draw(star, echoPos, null, Emission(p.HotCore, 0.95f * pulse * intensity),
-                    time * 2.5f + i + MathHelper.PiOver2, star.Size() * 0.5f, new Vector2(18f / star.Width, 5.5f / star.Height), SpriteEffects.None, 0f);
-            }
+            sb.Draw(bloom, echoPos, null, Emission(nodeCol, 0.72f * pulse * intensity),
+                0f, bloom.Size() * 0.5f, (20f * pulse) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(star, echoPos, null, Emission(p.HotCore, 0.85f * pulse * intensity),
+                time * 2.5f + i, star.Size() * 0.5f, new Vector2(14f / star.Width, 4.2f / star.Height), SpriteEffects.None, 0f);
+            sb.Draw(star, echoPos, null, Emission(p.HotCore, 0.85f * pulse * intensity),
+                time * 2.5f + i + MathHelper.PiOver2, star.Size() * 0.5f, new Vector2(14f / star.Width, 4.2f / star.Height), SpriteEffects.None, 0f);
         }
     }
 
-    /// <summary>
-    /// Full-scale Meditation / Power-Up ritual circle: 3D gyroscope, universe collapse core,
-    /// spherical lightning cage, runic AXIOM arc, and demonic hex seal.
-    /// </summary>
     public static void DrawMinaMeditationHellCircle(
         SpriteBatch sb,
         Vector2 worldCenter,
@@ -289,7 +797,17 @@ public static partial class EffectDrawing
 
         float baseR = MathHelper.Lerp(120f, isDesperate ? 560f : 440f, ramp);
 
-        // 1. Universe collapse singularity centered behind Mina's amulet
+        DrawAccretionVortex(
+            worldCenter: worldCenter,
+            diameterPx: isDesperate ? 540f : 440f,
+            intensity: (isDesperate ? 1.35f : 1.10f) * alpha,
+            suctionSpeed: isDesperate ? 3.4f : 2.3f,
+            darkColor: p.ObsidianVoid,
+            primaryColor: isDesperate ? p.AmuletRuby : p.ArcaneViolet,
+            coreColor: p.AmuletGold,
+            transformMatrix: transformMatrix
+        );
+
         DrawUniverseCollapse(
             worldCenter: worldCenter,
             diameterPx: MathHelper.Lerp(90f, isDesperate ? 390f : 310f, ramp),
@@ -299,7 +817,6 @@ public static partial class EffectDrawing
             transformMatrix: transformMatrix
         );
 
-        // 2. Three nested 3D gyroscopic rings spinning on tilted planes
         Draw3DGyroscopeQuad(
             sb, seraphic, worldCenter, baseR,
             spinZ: time * 1.1f, pitchX: time * 0.62f, yawY: MathF.Sin(time * 0.45f) * 0.72f, rollAfterZ: 0.28f,
@@ -319,7 +836,6 @@ public static partial class EffectDrawing
             additive: true, transformMatrix: transformMatrix, passes: 1
         );
 
-        // 3. Flat demonic hex seal + AXIOM runic ring
         DrawDemonicHexSeal(
             sb, screenCenter, baseR * 0.56f, -time * 0.9f, 0.85f * alpha,
             isDesperate ? p.AmuletRuby : p.ArcaneViolet, p.AmuletGold,
@@ -335,7 +851,6 @@ public static partial class EffectDrawing
             fullCircle: true, outwardRaysIntensity: 0.72f
         );
 
-        // 4. Spherical lightning cage crackling around the meditating witch
         DrawSphericalLightningCage(
             sb, screenCenter, baseR * 0.42f, time * 1.85f, 9.7f,
             frontHalf: true, darkColor: p.ObsidianVoid,
@@ -345,7 +860,7 @@ public static partial class EffectDrawing
     }
 
     /// <summary>
-    /// Signature ruby-gold amulet burst and amber eye-flare drawn over Mina's boss sprite.
+    /// Аккуратное свечение глаз и рубинового амулета без пересвеченных белых «фонарей» поверх шляпы.
     /// </summary>
     public static void DrawMinaAmuletAndEyes(
         SpriteBatch sb,
@@ -363,47 +878,44 @@ public static partial class EffectDrawing
         MinaBossPalette p = palette ?? MinaBossPalette.Default;
         Texture2D bloom = SoftBloomCircle;
         float beat = 0.5f + 0.5f * MathF.Sin(time * 5.2f);
-        float eyeBoost = 0.85f + 0.45f * amuletPower;
+        float eyeScale = 0.88f + 0.24f * amuletPower;
 
-        // Glowing yellow-amber eyes shining out of the shadow under her hat
-        sb.Draw(bloom, eyeLeftScreen, null, Emission(p.EyeAmber, (0.76f + 0.20f * beat) * opacity),
-            0f, bloom.Size() * 0.5f, (18f * eyeBoost) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, eyeLeftScreen, null, Emission(p.HotCore, 0.92f * opacity),
-            0f, bloom.Size() * 0.5f, (7.5f * eyeBoost) / bloom.Width, SpriteEffects.None, 0f);
+        // Деликатный янтарный ореол ровно на пиксельных глазах
+        sb.Draw(bloom, eyeLeftScreen, null, Emission(p.EyeAmber, (0.58f + 0.16f * beat) * opacity),
+            0f, bloom.Size() * 0.5f, (13f * eyeScale) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, eyeLeftScreen, null, Emission(p.HotCore, 0.55f * opacity),
+            0f, bloom.Size() * 0.5f, (4.2f * eyeScale) / bloom.Width, SpriteEffects.None, 0f);
 
-        sb.Draw(bloom, eyeRightScreen, null, Emission(p.EyeAmber, (0.76f + 0.20f * beat) * opacity),
-            0f, bloom.Size() * 0.5f, (18f * eyeBoost) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, eyeRightScreen, null, Emission(p.HotCore, 0.92f * opacity),
-            0f, bloom.Size() * 0.5f, (7.5f * eyeBoost) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, eyeRightScreen, null, Emission(p.EyeAmber, (0.58f + 0.16f * beat) * opacity),
+            0f, bloom.Size() * 0.5f, (13f * eyeScale) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, eyeRightScreen, null, Emission(p.HotCore, 0.55f * opacity),
+            0f, bloom.Size() * 0.5f, (4.2f * eyeScale) / bloom.Width, SpriteEffects.None, 0f);
 
-        // Famous Noita golden amulet with ruby gemstone
-        float amuletScale = 1f + 0.35f * amuletPower + 0.14f * beat;
-        sb.Draw(bloom, amuletScreen, null, Emission(p.AmuletRuby, (0.68f + 0.32f * amuletPower) * opacity),
-            0f, bloom.Size() * 0.5f, (38f * amuletScale) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, amuletScreen, null, Emission(p.AmuletGold, (0.45f + 0.40f * amuletPower) * opacity),
-            0f, bloom.Size() * 0.5f, (24f * amuletScale) / bloom.Width, SpriteEffects.None, 0f);
+        // Рубиново-золотой амулет на груди
+        float amuletScale = 1f + 0.28f * amuletPower + 0.12f * beat;
+        sb.Draw(bloom, amuletScreen, null, Emission(p.AmuletRuby, (0.62f + 0.28f * amuletPower) * opacity),
+            0f, bloom.Size() * 0.5f, (28f * amuletScale) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, amuletScreen, null, Emission(p.AmuletGold, (0.40f + 0.32f * amuletPower) * opacity),
+            0f, bloom.Size() * 0.5f, (16f * amuletScale) / bloom.Width, SpriteEffects.None, 0f);
 
-        if (amuletPower > 0.2f || beat > 0.85f)
+        if (amuletPower > 0.35f || beat > 0.88f)
         {
-            float glint = Math.Clamp(amuletPower * 0.9f + (beat > 0.85f ? (beat - 0.85f) * 4f : 0f), 0f, 1f);
+            float glint = Math.Clamp((amuletPower - 0.20f) * 0.85f + (beat > 0.88f ? (beat - 0.88f) * 5f : 0f), 0f, 1f);
             DrawSharpCrossFlare(
                 screenPos: amuletScreen,
                 forwardRotation: time * 0.8f,
-                progress: 0.16f,
-                maxLengthPx: MathHelper.Lerp(26f, 110f, glint),
-                maxThicknessPx: MathHelper.Lerp(3.2f, 9.5f, glint),
+                progress: 0.18f,
+                maxLengthPx: MathHelper.Lerp(18f, 68f, glint),
+                maxThicknessPx: MathHelper.Lerp(2.2f, 5.8f, glint),
                 darkColor: p.ObsidianVoid,
                 glowColor: p.AmuletRuby,
                 coreColor: p.AmuletGold,
-                opacity: glint * opacity,
-                crossRatio: 0.72f
+                opacity: glint * opacity * 0.88f,
+                crossRatio: 0.68f
             );
         }
     }
 
-    /// <summary>
-    /// High-impact shockwave and cross-flare rendered around Mina's palm during a flying palm-strike dash.
-    /// </summary>
     public static void DrawMinaPalmStrikeAura(
         SpriteBatch sb,
         Vector2 palmWorld,
@@ -420,9 +932,9 @@ public static partial class EffectDrawing
 
         DrawPerspectiveAlchemicalCircle(
             sb, palmScreen,
-            radiusPx: 54f * intensity,
+            radiusPx: 44f * intensity,
             aimRotation: dashAngle,
-            spinRotation: time * 8.5f,
+            spinRotation: time * 9.5f,
             opacity: intensity,
             darkColor: p.ObsidianVoid,
             primaryColor: p.AmuletRuby,
@@ -435,11 +947,11 @@ public static partial class EffectDrawing
         DrawSharpCrossFlare(
             screenPos: palmScreen,
             forwardRotation: dashAngle,
-            progress: 0.14f,
-            maxLengthPx: 195f * intensity,
-            maxThicknessPx: 16f * intensity,
+            progress: 0.12f,
+            maxLengthPx: 185f * intensity,
+            maxThicknessPx: 14f * intensity,
             darkColor: p.ObsidianVoid,
-            glowColor: p.ArcaneViolet,
+            glowColor: p.AmuletRuby,
             coreColor: p.HotCore,
             opacity: intensity,
             crossRatio: 0.65f

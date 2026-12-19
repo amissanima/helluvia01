@@ -9,9 +9,9 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 internal enum MinaCue
 {
     Intro,
-    SnapDash,
-    PalmWindup,
-    PalmImpact,
+    FeintSnap,
+    SuddenStrikeLaunch,
+    ThroughPierceHit,
     MeditationStart,
     MeditationBurst,
     AxiomNodeLock,
@@ -34,11 +34,6 @@ internal struct MinaCueGate
         return true;
     }
 
-    internal void Reset(MinaCue cue)
-    {
-        _played &= (ushort)~(1 << (int)cue);
-    }
-
     internal void ResetAll() => _played = 0;
 }
 
@@ -53,22 +48,46 @@ internal static class MinaAudio
         if (!listener.active || Vector2.DistanceSquared(listener.Center, position) > 3200f * 3200f)
             return;
 
-        SoundStyle style = cue switch
+        switch (cue)
         {
-            MinaCue.Intro => SoundID.Item119 with { Pitch = -0.35f, Volume = 1.05f },
-            MinaCue.SnapDash => SoundID.Item105 with { Pitch = 0.25f, Volume = 0.90f },
-            MinaCue.PalmWindup => SoundID.Item29 with { Pitch = -0.20f, Volume = 0.95f },
-            MinaCue.PalmImpact => SoundID.Item122 with { Pitch = -0.32f, Volume = 1.25f },
-            MinaCue.MeditationStart => SoundID.Item117 with { Pitch = -0.45f, Volume = 1.15f },
-            MinaCue.MeditationBurst => SoundID.Item122 with { Pitch = -0.52f, Volume = 1.25f },
-            MinaCue.AxiomNodeLock => SoundID.Item29 with { Pitch = 0.42f, Volume = 0.88f },
-            MinaCue.BlackHoleCast => SoundID.Item103 with { Pitch = -0.55f, Volume = 1.05f },
-            MinaCue.DesperateStart => SoundID.Roar with { Pitch = 0.28f, Volume = 1.10f },
-            MinaCue.Supernova => SoundID.Item14 with { Pitch = -0.55f, Volume = 1.35f },
-            _ => SoundID.Item122 with { Volume = 0.90f }
-        };
+            case MinaCue.FeintSnap:
+                SoundEngine.PlaySound(SoundID.Item71 with { Pitch = 0.28f, Volume = 0.92f }, position);
+                SoundEngine.PlaySound(SoundID.Item105 with { Pitch = 0.35f, Volume = 0.65f }, position);
+                break;
 
-        SoundEngine.PlaySound(style, position);
+            case MinaCue.SuddenStrikeLaunch:
+                SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.22f, Volume = 1.15f }, position);
+                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.18f, Volume = 0.98f }, position);
+                break;
+
+            case MinaCue.ThroughPierceHit:
+                SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.25f, Volume = 1.28f }, position);
+                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.40f, Volume = 1.18f }, position);
+                SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.15f, Volume = 1.08f }, position);
+                break;
+
+            case MinaCue.Intro:
+                SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.35f, Volume = 1.05f }, position);
+                break;
+            case MinaCue.MeditationStart:
+                SoundEngine.PlaySound(SoundID.Item117 with { Pitch = -0.45f, Volume = 1.15f }, position);
+                break;
+            case MinaCue.MeditationBurst:
+                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.52f, Volume = 1.25f }, position);
+                break;
+            case MinaCue.AxiomNodeLock:
+                SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.42f, Volume = 0.88f }, position);
+                break;
+            case MinaCue.BlackHoleCast:
+                SoundEngine.PlaySound(SoundID.Item103 with { Pitch = -0.55f, Volume = 1.05f }, position);
+                break;
+            case MinaCue.DesperateStart:
+                SoundEngine.PlaySound(SoundID.Roar with { Pitch = 0.28f, Volume = 1.10f }, position);
+                break;
+            case MinaCue.Supernova:
+                SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.55f, Volume = 1.35f }, position);
+                break;
+        }
     }
 
     internal static void PlayGated(ref MinaCueGate gate, MinaCue cue, int timer, int trigger, Vector2 position, int grace = 5)

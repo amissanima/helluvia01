@@ -15,11 +15,6 @@ using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-/// <summary>
-/// Каркас босса-ведьмочки MinaTheWitchBoss по архитектуре MestarienMestari.
-/// Класс назван MinaTheWitchBoss (а не MinaTheWitch), чтобы избежать конфликта ModType.Name
-/// с городским NPC helluvia01.Content.NPCs.Town.MinaTheWitch.
-/// </summary>
 [AutoloadBossHead]
 public sealed partial class MinaTheWitchBoss : ModNPC
 {
@@ -38,30 +33,25 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         DeathSupernova = 7
     }
 
-    // 16 кадров 4x4 сетки:
-    // Row 0 (0..3):   Flying / Hover
-    // Row 1 (4..7):   Sharp high-speed dash
-    // Row 2 (8..11):  Flying palm-strike dash attack
-    // Row 3 (12..15): Power-up / Meditation pose
     public enum MinaAnimState : byte
     {
-        Hover = 0,
-        SnapDash = 1,
-        PalmStrike = 2,
-        Meditation = 3
+        Hover = 0,       // Ряд 0 (кадры 0..3)
+        SnapDash = 1,    // Ряд 1 (кадры 4..7)
+        PalmStrike = 2,  // Ряд 2 (кадры 8..11)
+        Meditation = 3   // Ряд 3 (кадры 12..15)
     }
 
     private readonly record struct MinaAnimClip(int[] Frames, int TicksPerFrame, bool Loop = false, bool HoldLast = false);
 
     private static readonly MinaAnimClip HoverClip = new([0, 1, 2, 3], TicksPerFrame: 7, Loop: true);
-    private static readonly MinaAnimClip SnapDashClip = new([4, 5, 6, 7], TicksPerFrame: 4, Loop: false, HoldLast: true);
-    private static readonly MinaAnimClip PalmStrikeClip = new([8, 9, 10, 11], TicksPerFrame: 5, Loop: false, HoldLast: true);
+    private static readonly MinaAnimClip SnapDashClip = new([4, 5, 6, 7], TicksPerFrame: 3, Loop: false, HoldLast: true);
+    private static readonly MinaAnimClip PalmStrikeClip = new([8, 9, 10, 11], TicksPerFrame: 4, Loop: false, HoldLast: true);
     private static readonly MinaAnimClip MeditationClip = new([12, 13, 14, 15], TicksPerFrame: 8, Loop: false, HoldLast: true);
 
     private static readonly MinaBalanceProfile Balance = MinaBalanceProfile.Default;
     private static readonly MinaVisualProfile Visuals = MinaVisualProfile.Default;
 
-    private readonly EffectDrawing.AfterimageBuffer _afterimages = new(capacity: 12);
+    private readonly EffectDrawing.AfterimageBuffer _afterimages = new(capacity: 10);
 
     private MinaOrbScaleProfile _orbProfile = MinaOrbScaleProfile.FromOrbCount(0);
     private MinaCovenantState _covenantState = new();
@@ -76,9 +66,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     private int _stateTimer;
     private int _attackCycleIndex;
     private int _wardRebuildTimer;
+    private int _pierceImpactCooldown;
     private float _sanctumRotation;
     private float _amuletPower;
     private float _palmAuraIntensity;
+    private float _spriteBlurIntensity;
     private Vector2 _meditationAnchor;
 
     private bool _initialized;
@@ -175,8 +167,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override void SetStaticDefaults()
     {
-        // Для 4x4 сетки держим 1, т.к. прямоугольник кадра считаем вручную в GetCurrentFrameRect(texture).
-        // Если перейдёшь на вертикальный спрайтшит 1x16 — поменяй Visuals.UseGrid4x4 = false и задай 16.
         Main.npcFrameCount[Type] = Visuals.UseGrid4x4 ? 1 : Visuals.GridColumns * Visuals.GridRows;
         NPCID.Sets.MustAlwaysDraw[Type] = true;
         NPCID.Sets.MPAllowedEnemies[Type] = true;
@@ -190,8 +180,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override void SetDefaults()
     {
-        NPC.width = 58;
-        NPC.height = 84;
+        NPC.width = 56;
+        NPC.height = 82;
         NPC.damage = Balance.BaseContactDamage;
         NPC.defense = Balance.BaseDefense;
         NPC.lifeMax = Balance.BaseMaxLife;
@@ -213,7 +203,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         {
             BestiaryDatabaseNPCsPopulator.CommonTags.SpawnConditions.Times.NightTime,
             new FlavorTextBestiaryInfoElement(
-                "A violet-robed seeker who discarded every wand after realizing the ruby around her neck was an unfinished Axiom. She moves like a blinked thought and strikes hard enough to fracture the screen."
+                "A violet-robed seeker who discarded every wand after realizing the ruby around her neck was an unfinished Axiom. She snaps across the air without warning and pierces straight through anything slow enough to blink."
             )
         });
     }
@@ -278,26 +268,29 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             }
         }
 
-        // Не разворачиваем спрайт во время активного рывка ладонью (держит направление удара)
+        if (_pierceImpactCooldown > 0)
+            _pierceImpactCooldown--;
+
         if (!IsMotionLockedToVelocity)
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
 
         _sanctumRotation += IsInMeditationVisual ? 0.026f : 0.015f;
-        _palmAuraIntensity = MathHelper.Lerp(_palmAuraIntensity, _isPalmStrikeActive ? 1f : 0f, _isPalmStrikeActive ? 0.35f : 0.14f);
-        float desiredAmuletPower = IsInMeditationVisual ? 1f : (_isPalmStrikeActive ? 0.85f : (_isSnapDashing ? 0.55f : 0.12f));
-        _amuletPower = MathHelper.Lerp(_amuletPower, desiredAmuletPower, 0.12f);
+        _palmAuraIntensity = MathHelper.Lerp(_palmAuraIntensity, _isSuddenStrikeActive ? 1f : 0f, _isSuddenStrikeActive ? 0.45f : 0.16f);
 
-        // Запись шлейфов AfterimageBuffer с реальным кадром 4x4 (очень сочно на рывках и ударах ладонью!)
-        if (!Main.dedServ && _state != BossPhaseState.DeathSupernova)
+        float targetBlur = _isSuddenStrikeActive ? 1.0f : (_isFeintDashing ? 0.68f : 0f);
+        _spriteBlurIntensity = MathHelper.Lerp(_spriteBlurIntensity, targetBlur, targetBlur > _spriteBlurIntensity ? 0.55f : 0.22f);
+
+        float desiredAmuletPower = IsInMeditationVisual ? 1f : (_isSuddenStrikeActive ? 0.95f : (_isFeintDashing ? 0.62f : 0.14f));
+        _amuletPower = MathHelper.Lerp(_amuletPower, desiredAmuletPower, 0.16f);
+
+        if (!Main.dedServ && _state != BossPhaseState.DeathSupernova && (_isFeintDashing || _isSuddenStrikeActive))
         {
             Texture2D tex = TextureAssets.Npc[Type].Value;
             Rectangle frameRect = GetFrameRect(tex, _currentFrameIndex);
             float scale = GetDrawScale(frameRect);
-            float interval = (_isSnapDashing || _isPalmStrikeActive) ? 0.014f : 0.055f;
-            _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(scale), CurrentSpriteEffects, frameRect, minIntervalSeconds: interval);
+            _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(scale), CurrentSpriteEffects, frameRect, minIntervalSeconds: 0.016f);
         }
 
-        // Пересоздание защитных сфер амулета в обычных боевых фазах
         if (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana)
         {
             if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
@@ -353,14 +346,104 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 break;
         }
 
-        // Плавное затухание угла наклона вне рывков
-        if (!_isSnapDashing && !_isPalmStrikeActive)
-            NPC.rotation = MathHelper.Lerp(NPC.rotation, MathHelper.Clamp(NPC.velocity.X * 0.012f, -0.18f, 0.18f), 0.16f);
+        if (!_isFeintDashing && !_isSuddenStrikeActive)
+            NPC.rotation = MathHelper.Lerp(NPC.rotation, MathHelper.Clamp(NPC.velocity.X * 0.010f, -0.15f, 0.15f), 0.18f);
 
         Vector3 light = IsInMeditationVisual
             ? new Vector3(1.15f, 0.25f, 1.35f)
-            : new Vector3(0.75f, 0.18f, 0.95f);
+            : (_isSuddenStrikeActive ? new Vector3(1.25f, 0.16f, 0.32f) : new Vector3(0.72f, 0.18f, 0.95f));
         Lighting.AddLight(NPC.Center, light);
+    }
+
+    public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
+    {
+        if (_pierceImpactCooldown > 0)
+            return;
+
+        _pierceImpactCooldown = 12;
+        Vector2 exitDir = NPC.velocity.LengthSquared() > 2f
+            ? Vector2.Normalize(NPC.velocity)
+            : (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
+
+        TriggerThroughPierceEruption(target, exitDir);
+    }
+
+    internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir)
+    {
+        Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
+        float exitAngle = dir.ToRotation();
+        Vector2 exitWorldPos = target.Center + dir * 24f;
+
+        MinaAudio.PlayOneShot(MinaCue.ThroughPierceHit, exitWorldPos);
+        PulseCamera(exitWorldPos, dir, strength: 25f, vibrationCps: 18f, frames: 25);
+
+        EffectDrawing.SpawnParallaxNeedleWave(
+            epicenterWorld: exitWorldPos,
+            count: 42,
+            minSpeed: 15f,
+            maxSpeed: 40f,
+            glowColor: Visuals.Palette.AmuletRuby,
+            coreColor: Visuals.Palette.AmuletGold,
+            drag: 0.89f,
+            minLife: 18,
+            maxLife: 36,
+            lengthScale: 1.50f,
+            coneAngle: exitAngle,
+            coneSpread: 0.92f
+        );
+
+        EffectDrawing.SpawnParallaxNeedleWave(
+            epicenterWorld: exitWorldPos,
+            count: 22,
+            minSpeed: 9f,
+            maxSpeed: 26f,
+            glowColor: new Color(255, 108, 56),
+            coreColor: Visuals.Palette.HotCore,
+            drag: 0.86f,
+            minLife: 14,
+            maxLife: 28,
+            lengthScale: 1.20f,
+            coneAngle: exitAngle,
+            coneSpread: 1.38f
+        );
+
+        if (!Main.dedServ)
+        {
+            ScreenPostProcessSystem.TriggerPixelSort(
+                worldCenter: exitWorldPos,
+                strength: 1.0f,
+                angle: exitAngle,
+                threshold: 0.10f,
+                streakLength: 0.30f,
+                decay: 0.13f
+            );
+            ScreenPostProcessSystem.TriggerFisheye(exitWorldPos, strength: -0.50f, radius: 1.15f, decay: 0.13f);
+            ScreenPostProcessSystem.TriggerNuclearBw(exitWorldPos, strength: 0.80f, contrast: 6.4f, flashBoost: 0.30f, decay: 0.25f);
+            ScreenPostProcessSystem.RequestSoftScreenFlash(Visuals.Palette.AmuletRuby, peakAlpha: 0.34f, fadeInTicks: 1, fadeOutTicks: 15, worldCenter: exitWorldPos);
+
+            for (int i = 0; i < 44; i++)
+            {
+                Vector2 sprayDir = dir.RotatedByRandom(0.62f);
+                int dustId = (i % 4) switch
+                {
+                    0 => DustID.CrimsonTorch,
+                    1 => DustID.FlameBurst,
+                    2 => DustID.Blood,
+                    _ => DustID.GoldFlame
+                };
+                Dust d = Dust.NewDustPerfect(
+                    exitWorldPos + Main.rand.NextVector2Circular(12f, 12f),
+                    dustId,
+                    sprayDir * Main.rand.NextFloat(9f, 28f),
+                    Alpha: 18,
+                    Scale: Main.rand.NextFloat(1.6f, 2.9f)
+                );
+                d.noGravity = true;
+            }
+        }
+
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+            MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(), exitWorldPos, exitAngle);
     }
 
     private void InitializeEncounter(Player target)
@@ -437,7 +520,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _desperateTriggered = true;
             _meditationAnchor = target.Center;
             TransitionTo(BossPhaseState.Desperate_SampoCollapse);
-            BroadcastLine("No wands. No mercy. Only the last Axiom!", Visuals.Palette.AmuletGold);
+            BroadcastLine("No wands. No warning. Keep up if you can!", Visuals.Palette.AmuletGold);
         }
     }
 
@@ -556,7 +639,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         if (CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
             modifiers.FinalDamage *= Balance.WardDamageMultiplier;
 
-        // Анти-DPS-скип (как у MestarienMestari под Calamity / Infernum / Fargo's)
         int minLife = GetMinimumAllowedLife();
         int maxSingleHit = Math.Max(1, (int)(NPC.lifeMax * 0.05f));
 
@@ -599,7 +681,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        // Финальная детонация сверхновой
         if (_state == BossPhaseState.DeathSupernova)
         {
             float power = _orbProfile.UnlocksSampoApotheosis ? 1.50f : 1.18f;
@@ -648,15 +729,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 2. Эволюционирующая фоновая печать + эхо Axiom Orbs
-        EffectDrawing.DrawMinaSanctumBackdrop(
-            spriteBatch, NPC.Center, _sanctumRotation,
-            _orbProfile.OrbCount, introAlpha,
-            isMeditating: meditating, isDesperate: desperate,
-            palette: Visuals.Palette
-        );
+        // 2. Фоновая пентаграмма сзади ведьмы УБРАНА — в обычном бою только лёгкие эхо Axiom Orbs,
+        //    а сам адский ритуальный круг появляется ТОЛЬКО в позе медитации!
+        if (!meditating && _orbProfile.OrbCount > 0 && !_isFeintDashing && !_isSuddenStrikeActive)
+            EffectDrawing.DrawMinaAxiomEchoHalo(spriteBatch, NPC.Center, _sanctumRotation, _orbProfile.OrbCount, introAlpha * 0.72f, Visuals.Palette);
 
-        // 3. Полноразмерный АД в позе медитации (3D-гироскоп, UniverseCollapse, сферические молнии, руны AXIOM)
         if (meditating && _state != BossPhaseState.IntroRitual)
         {
             int medAge = _miniMeditationActive ? _miniMeditationTimer : _stateTimer;
@@ -667,11 +744,12 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 4. Вихрь втягивания собранных Сфер Аксиом в амулет во время интро
+        // 3. Вихрь втягивания собранных Axiom Orbs в амулет на интро
+        MinaFrameAnchors anchors = Visuals.FrameAnchors[Math.Clamp(_currentFrameIndex, 0, Visuals.FrameAnchors.Length - 1)];
         if (_state == BossPhaseState.IntroRitual && _orbProfile.OrbCount > 0 && _stateTimer >= 55 && _stateTimer <= 135)
         {
             float t = (_stateTimer - 55f) / 80f;
-            Vector2 amuletWorld = GetLocalAnchorWorld(Visuals.AmuletNormalized, frameRect, scale);
+            Vector2 amuletWorld = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale);
             EffectDrawing.DrawVortexSuctionArms(
                 spriteBatch, amuletWorld - screenPos, time * 2.2f,
                 armCount: Math.Clamp(_orbProfile.OrbCount, 3, 12),
@@ -684,30 +762,41 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 5. Каскад фантомов AfterimageBuffer (на рывках и ударах ладонью!)
+        // 4. Короткие остаточные силуэты на рывке
         if (introAlpha >= 0.99f)
         {
-            Color trailPrimary = _isPalmStrikeActive ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet;
-            Color trailCore = _isPalmStrikeActive ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore;
             _afterimages.Draw(
                 spriteBatch, tex, origin,
                 darkColor: Visuals.Palette.ObsidianVoid,
-                primaryColor: trailPrimary,
-                coreColor: trailCore,
-                maxAgeSeconds: (_isPalmStrikeActive || _isSnapDashing) ? 0.34f : 0.22f,
-                opacity: (_isPalmStrikeActive || _isSnapDashing) ? 0.88f : 0.45f,
-                chromaSpreadPx: _isPalmStrikeActive ? 6.5f : 3.2f
+                primaryColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
+                coreColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore,
+                maxAgeSeconds: 0.16f,
+                opacity: _isSuddenStrikeActive ? 0.72f : 0.48f,
+                chromaSpreadPx: _isSuddenStrikeActive ? 5.5f : 2.8f
             );
         }
 
-        // 6. Телеграф коридора для рывка с атакой ладонью
-        if (_palmTelegraphTicks > 0)
-            DrawPalmStrikeTelegraph(spriteBatch, screenPos);
+        // 5. Направленный Motion Blur на спрайте ведьмы в полёте
+        if (_spriteBlurIntensity > 0.04f)
+        {
+            EffectDrawing.DrawMinaSpriteMotionBlur(
+                sb: spriteBatch,
+                texture: tex,
+                sourceRect: frameRect,
+                screenPos: drawCenter,
+                velocityWorld: NPC.velocity,
+                rotation: NPC.rotation,
+                origin: origin,
+                scale: scale,
+                effects: CurrentSpriteEffects,
+                blurStrength: _spriteBlurIntensity,
+                isSuddenStrike: _isSuddenStrikeActive,
+                palette: Visuals.Palette
+            );
+        }
 
-        // 7. Основной спрайт с шейдерным растворением ErosionDissolve
-        float dissolve = _state == BossPhaseState.IntroRitual
-            ? Math.Clamp(1f - introAlpha, 0f, 1f)
-            : (_isSnapDashing ? 0.14f : 0f);
+        // 6. Основной спрайт ведьмочки
+        float dissolve = _state == BossPhaseState.IntroRitual ? Math.Clamp(1f - introAlpha, 0f, 1f) : 0f;
         EffectDrawing.DrawErosionDissolve(
             texture: tex,
             screenPos: drawCenter,
@@ -723,7 +812,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             effects: CurrentSpriteEffects
         );
 
-        // 8. Опциональная glow-маска, если позже добавишь MinaTheWitchBoss_Glow.png
         if (_glowTexture is { IsLoaded: true })
         {
             float pulse = 0.85f + 0.15f * MathF.Sin(time * 8f);
@@ -732,17 +820,17 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 NPC.rotation, origin, scale, CurrentSpriteEffects, 0f);
         }
 
-        // 9. Живое свечение глаз из тени под шляпой и знаменитого золотого амулета с красным камнем
-        Vector2 eyeL = GetLocalAnchorWorld(Visuals.EyeLeftNormalized, frameRect, scale) - screenPos;
-        Vector2 eyeR = GetLocalAnchorWorld(Visuals.EyeRightNormalized, frameRect, scale) - screenPos;
-        Vector2 amulet = GetLocalAnchorWorld(Visuals.AmuletNormalized, frameRect, scale) - screenPos;
+        // 7. Точное покадровое свечение глаз и амулета (привязано к реальной позе кадра 4×4!)
+        Vector2 eyeL = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX - anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
+        Vector2 eyeR = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX + anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
+        Vector2 amulet = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos;
         EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, Visuals.Palette);
 
-        // 10. Ударная аура на вытянутой ладони в полёте
+        // 8. Ударная аура на вытянутой ладони в полёте
         if (_palmAuraIntensity > 0.04f)
         {
             Vector2 palmWorld = GetLocalAnchorWorld(Visuals.StrikePalmNormalized, frameRect, scale);
-            EffectDrawing.DrawMinaPalmStrikeAura(spriteBatch, palmWorld, _palmDashAngle, _palmAuraIntensity, Visuals.Palette);
+            EffectDrawing.DrawMinaPalmStrikeAura(spriteBatch, palmWorld, _strikeAngle, _palmAuraIntensity, Visuals.Palette);
         }
 
         return false;
@@ -754,7 +842,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             (normalizedInFrame.X - 0.5f) * frameRect.Width * scale,
             (normalizedInFrame.Y - 0.5f) * frameRect.Height * scale
         );
-        // Базовый спрайт смотрит влево; при FlipHorizontally зеркалим X
         if (NPC.spriteDirection == 1)
             local.X = -local.X;
         return NPC.Center + local.RotatedBy(NPC.rotation);
@@ -772,7 +859,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         return count;
     }
 
-    private int ScaledTicks(int baseTicks) => Math.Max(16, (int)(baseTicks * _orbProfile.CooldownMultiplier));
+    private int ScaledTicks(int baseTicks) => Math.Max(14, (int)(baseTicks * _orbProfile.CooldownMultiplier));
 
     private int GetScaledProjectileDamage(float mult)
     {
@@ -780,13 +867,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         return Math.Max(20, raw / 2);
     }
 
-    public override void BossLoot(ref string name, ref int potionType)
-    {
-        potionType = ItemID.GreaterHealingPotion;
-    }
-
-    public override void ModifyNPCLoot(NPCLoot npcLoot)
-    {
-        // База под кастомный лут (гримуары, сфера амулета, реликвии и т.д.)
-    }
+    public override void BossLoot(ref string name, ref int potionType) => potionType = ItemID.GreaterHealingPotion;
+    public override void ModifyNPCLoot(NPCLoot npcLoot) { }
 }

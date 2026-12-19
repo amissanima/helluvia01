@@ -1,23 +1,23 @@
 #nullable enable
-using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.Orbs;
+using System;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
-/// Чат-команда быстрого тестирования всех фаз, анимаций и порогов Axiom Orbs:
-/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|clear> [orbs]
+/// Чат-команда быстрого тестирования:
+/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|clear> [orbs]";
-    public override string Description => "Spawns (if needed) and jumps MinaTheWitchBoss to a phase or Axiom Orb tier.";
+    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|clear> [orbs]";
+    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, or through-pierce VFX.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
     {
@@ -48,6 +48,74 @@ public sealed class MinaDebugCommand : ModCommand
             return;
         }
 
+        int? overrideOrbs = (args.Length >= 2 && int.TryParse(args[1], out int parsed)) ? parsed : null;
+        if (overrideOrbs.HasValue)
+            caller.Player.GetModPlayer<AxiomOrbPlayer>().SetDebugOrbCount(overrideOrbs.Value);
+
+        MinaTheWitchBoss? boss = null;
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            if (Main.npc[i].active && Main.npc[i].type == bossType && Main.npc[i].ModNPC is MinaTheWitchBoss existing)
+            {
+                boss = existing;
+                break;
+            }
+        }
+
+        if (boss is null)
+        {
+            Vector2 spawnPos = caller.Player.Center + new Vector2(440f, -180f);
+            int idx = NPC.NewNPC(new EntitySource_DebugCommand(input), (int)spawnPos.X, (int)spawnPos.Y, bossType);
+            if (idx < 0 || idx >= Main.maxNPCs || Main.npc[idx].ModNPC is not MinaTheWitchBoss spawned)
+            {
+                caller.Reply("Failed to spawn MinaTheWitchBoss.", Color.OrangeRed);
+                return;
+            }
+            boss = spawned;
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+        }
+
+        if (key is "dash" or "split")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.StartSplitBaitDashChain(caller.Player, firstWaveFeints: 2, baitPauseTicks: 60, secondWaveFeints: 2, strikesAtEnd: 1);
+            caller.Reply("Mina -> 2x Feint -> 1.0s Bait Pause -> 2x Feint -> 230ms Palm Strike!", Color.Violet);
+            return;
+        }
+
+        if (key is "feint" or "bluff")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.StartFeintChain(caller.Player, feintCount: 2, strikesAtEnd: 0);
+            caller.Reply("Mina -> 2x Bluff Feint Dash (NO strike at end)!", Color.Violet);
+            return;
+        }
+
+        if (key is "single" or "snap")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.StartSingleRepositionSnap(caller.Player);
+            caller.Reply("Mina -> Single Sharp Snap-Dash!", Color.Violet);
+            return;
+        }
+
+        if (key is "strike" or "palm")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.NPC.Center = caller.Player.Center + new Vector2(470f * (caller.Player.direction >= 0 ? 1f : -1f), -90f);
+            boss.LaunchSuddenPalmStrike(caller.Player);
+            caller.Reply("Mina -> Instant 230ms Palm Strike (no telegraph)!", Color.Crimson);
+            return;
+        }
+
+        if (key is "pierce" or "impact")
+        {
+            Vector2 dir = new(caller.Player.direction >= 0 ? 1f : -1f, -0.15f);
+            boss.TriggerThroughPierceEruption(caller.Player, dir);
+            caller.Reply("Mina -> Through-Pierce Crimson Flame + Lightning preview!", Color.OrangeRed);
+            return;
+        }
+
         MinaTheWitchBoss.BossPhaseState? targetState = key switch
         {
             "intro" => MinaTheWitchBoss.BossPhaseState.IntroRitual,
@@ -65,32 +133,6 @@ public sealed class MinaDebugCommand : ModCommand
         {
             caller.Reply($"Unknown phase '{args[0]}'. {Usage}", Color.OrangeRed);
             return;
-        }
-
-        int? overrideOrbs = (args.Length >= 2 && int.TryParse(args[1], out int parsed)) ? parsed : null;
-        if (overrideOrbs.HasValue)
-            caller.Player.GetModPlayer<AxiomOrbPlayer>().SetDebugOrbCount(overrideOrbs.Value);
-
-        MinaTheWitchBoss? boss = null;
-        for (int i = 0; i < Main.maxNPCs; i++)
-        {
-            if (Main.npc[i].active && Main.npc[i].type == bossType && Main.npc[i].ModNPC is MinaTheWitchBoss existing)
-            {
-                boss = existing;
-                break;
-            }
-        }
-
-        if (boss is null)
-        {
-            Vector2 spawnPos = caller.Player.Center + new Vector2(0f, -300f);
-            int idx = NPC.NewNPC(new EntitySource_DebugCommand(input), (int)spawnPos.X, (int)spawnPos.Y, bossType);
-            if (idx < 0 || idx >= Main.maxNPCs || Main.npc[idx].ModNPC is not MinaTheWitchBoss spawned)
-            {
-                caller.Reply("Failed to spawn MinaTheWitchBoss.", Color.OrangeRed);
-                return;
-            }
-            boss = spawned;
         }
 
         boss.DebugForcePhase(targetState.Value, caller.Player, overrideOrbs);

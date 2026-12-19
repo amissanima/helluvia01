@@ -14,4 +14,8 @@ TownNPCMood: {
 	// Princess_LovesNPC: I like {NPCName}.
 }
 
-// oss.DisplayName: Mina The Witch Boss
+oss: {
+	DisplayName: {
+		// $parentVal: Mina The Witch Boss
+	}
+}

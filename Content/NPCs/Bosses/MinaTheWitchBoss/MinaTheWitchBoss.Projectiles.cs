@@ -7,41 +7,61 @@ using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
-using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-// ============================================================================
-// 0. МГНОВЕННЫЕ VFX-ВСПЫШКИ (BlinkRift, PalmRiftSlash, RubyExplosion)
-// ============================================================================
-public sealed class MinaTransientVfxProjectile : ModProjectile
+public sealed class MinaTransientVfxProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
+    public int ColoredDrawOrder => Mode == 1 ? 22 : 16;
 
     private int Mode => (int)Projectile.ai[0];
-    private int MaxLife => Mode switch { 0 => 26, 1 => 22, _ => 30 };
+    private float Angle => Projectile.ai[1];
+    private bool IsSuddenStrike => Projectile.ai[2] > 0.5f;
+
+    private int MaxLife => Mode switch
+    {
+        0 => IsSuddenStrike ? 32 : 24,
+        1 => 36,
+        _ => 28
+    };
     private int Age => MaxLife - Projectile.timeLeft;
 
-    public static void SpawnBlinkRift(IEntitySource source, Vector2 fromWorld, Vector2 toWorld)
+    public static void SpawnDashLaunchPortal(IEntitySource source, Vector2 originWorld, float dashAngle, bool isSuddenStrike)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient) return;
-        Projectile.NewProjectile(source, fromWorld, toWorld, ModContent.ProjectileType<MinaTransientVfxProjectile>(), 0, 0f, Main.myPlayer, 0f);
+        Projectile.NewProjectile(
+            source, originWorld, Vector2.Zero,
+            ModContent.ProjectileType<MinaTransientVfxProjectile>(),
+            0, 0f, Main.myPlayer,
+            ai0: 0f, ai1: dashAngle, ai2: isSuddenStrike ? 1f : 0f
+        );
     }
 
-    public static void SpawnPalmRiftSlash(IEntitySource source, Vector2 centerWorld, float angle, float lengthPx)
+    public static void SpawnThroughPierceEruption(IEntitySource source, Vector2 exitWorldPos, float exitAngle)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient) return;
-        Projectile.NewProjectile(source, centerWorld, new Vector2(angle, lengthPx), ModContent.ProjectileType<MinaTransientVfxProjectile>(), 0, 0f, Main.myPlayer, 1f);
+        Projectile.NewProjectile(
+            source, exitWorldPos, Vector2.Zero,
+            ModContent.ProjectileType<MinaTransientVfxProjectile>(),
+            0, 0f, Main.myPlayer,
+            ai0: 1f, ai1: exitAngle, ai2: 0f
+        );
     }
 
     public static void SpawnRubyExplosion(IEntitySource source, Vector2 worldPos, float radiusPx)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient) return;
-        Projectile.NewProjectile(source, worldPos, new Vector2(radiusPx, 0f), ModContent.ProjectileType<MinaTransientVfxProjectile>(), 0, 0f, Main.myPlayer, 2f);
+        Projectile.NewProjectile(
+            source, worldPos, Vector2.Zero,
+            ModContent.ProjectileType<MinaTransientVfxProjectile>(),
+            0, 0f, Main.myPlayer,
+            ai0: 2f, ai1: radiusPx, ai2: 0f
+        );
     }
 
-    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 2400;
+    public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 2600;
 
     public override void SetDefaults()
     {
@@ -52,7 +72,7 @@ public sealed class MinaTransientVfxProjectile : ModProjectile
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 30;
+        Projectile.timeLeft = 36;
     }
 
     public override bool ShouldUpdatePosition() => false;
@@ -63,44 +83,108 @@ public sealed class MinaTransientVfxProjectile : ModProjectile
         if (Projectile.localAI[0] == 0f)
         {
             Projectile.localAI[0] = 1f;
+            Projectile.localAI[1] = Main.rand.NextFloat(100f);
             Projectile.timeLeft = MaxLife;
+        }
+
+        if (Main.dedServ)
+            return;
+
+        // Mode 0: Портал отрыва продолжает выплёвывать назад партиклы и иглы в первые 6 тиков
+        if (Mode == 0 && Age <= 6)
+        {
+            var pal = EffectDrawing.MinaBossPalette.Default;
+            float backAngle = Angle + MathHelper.Pi;
+            Vector2 backDir = backAngle.ToRotationVector2();
+
+            EffectDrawing.SpawnParallaxNeedleWave(
+                epicenterWorld: Projectile.Center + backDir * (Age * 6f),
+                count: IsSuddenStrike ? 7 : 5,
+                minSpeed: 10f,
+                maxSpeed: IsSuddenStrike ? 32f : 24f,
+                glowColor: IsSuddenStrike ? pal.AmuletRuby : pal.ArcaneViolet,
+                coreColor: pal.AmuletGold,
+                drag: 0.88f,
+                minLife: 12,
+                maxLife: 24,
+                lengthScale: IsSuddenStrike ? 1.25f : 0.98f,
+                coneAngle: backAngle,
+                coneSpread: 0.90f
+            );
+
+            int dustBurst = IsSuddenStrike ? 6 : 4;
+            for (int i = 0; i < dustBurst; i++)
+            {
+                Vector2 vel = backDir.RotatedByRandom(0.55f) * Main.rand.NextFloat(8f, 22f);
+                Dust d = Dust.NewDustPerfect(
+                    Projectile.Center + Main.rand.NextVector2Circular(22f, 22f),
+                    i % 2 == 0 ? (IsSuddenStrike ? DustID.CrimsonTorch : DustID.PurpleTorch) : DustID.GoldFlame,
+                    vel, Alpha: 25, Scale: Main.rand.NextFloat(1.3f, 2.2f)
+                );
+                d.noGravity = true;
+            }
+        }
+        // Mode 1: Сквозной пробой игрока продолжает рассеивать багровое пламя
+        else if (Mode == 1 && Age < 18 && Age % 2 == 0)
+        {
+            Vector2 dir = Angle.ToRotationVector2();
+            for (int i = 0; i < 3; i++)
+            {
+                Vector2 pos = Projectile.Center + dir * Main.rand.NextFloat(18f, 210f);
+                Dust d = Dust.NewDustPerfect(pos, i == 0 ? DustID.CrimsonTorch : DustID.FlameBurst,
+                    dir.RotatedByRandom(0.45f) * Main.rand.NextFloat(9f, 22f), Alpha: 20, Scale: 2.0f);
+                d.noGravity = true;
+            }
         }
     }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        float progress = Math.Clamp(Age / (float)MaxLife, 0f, 1f);
-        var p = EffectDrawing.MinaBossPalette.Default;
+        if (MinaScenePass.IsDeferredToColoredPass) return false;
+        DrawColoredPass(Main.spriteBatch, Main.GameViewMatrix.TransformationMatrix);
+        return false;
+    }
+
+    public void DrawColoredPass(SpriteBatch sb, Matrix targetTransform)
+    {
+        float progress = Math.Clamp(Age / (float)Math.Max(1, MaxLife), 0f, 1f);
+        float seed = Projectile.localAI[1];
 
         if (Mode == 0)
         {
-            EffectDrawing.DrawNoitaBlinkRift(Main.spriteBatch, Projectile.position, Projectile.velocity, progress);
+            EffectDrawing.DrawMinaDashLaunchPortal(
+                sb: sb,
+                worldOrigin: Projectile.Center,
+                dashAngle: Angle,
+                progress: progress,
+                seed: seed,
+                isSuddenStrike: IsSuddenStrike,
+                transformMatrix: targetTransform
+            );
         }
         else if (Mode == 1)
         {
-            EffectDrawing.DrawSeraphicRiftSlash(
-                Projectile.Center - Main.screenPosition,
-                rotation: Projectile.velocity.X,
+            EffectDrawing.DrawMinaThroughPierceEruption(
+                sb: sb,
+                exitWorldPos: Projectile.Center,
+                exitAngle: Angle,
                 progress: progress,
-                lengthPx: Math.Max(200f, Projectile.velocity.Y),
-                thicknessPx: 68f * (1f - progress * 0.45f),
-                darkColor: p.ObsidianVoid,
-                primaryColor: p.AmuletRuby,
-                secondaryColor: p.ArcaneViolet,
-                coreColor: p.AmuletGold,
-                intensity: 1.4f * (1f - progress)
+                seed: seed,
+                transformMatrix: targetTransform
             );
         }
         else
         {
-            EffectDrawing.DrawNoitaExplosionBurst(Main.spriteBatch, Projectile.Center, Projectile.velocity.X, progress, p.AmuletRuby);
+            EffectDrawing.DrawNoitaExplosionBurst(
+                sb, Projectile.Center, Math.Max(80f, Angle), progress,
+                EffectDrawing.MinaBossPalette.Default.AmuletRuby
+            );
         }
-        return false;
     }
 }
 
 // ============================================================================
-// 1. ЗАЩИТНЫЕ СФЕРЫ АМУЛЕТА (Снижают урон по Мине, пока живы; вдохновлено Noita Orbs)
+// 1. ЗАЩИТНЫЕ СФЕРЫ АМУЛЕТА (перекрашены в фиолетово-рубиновую палитру Мины!)
 // ============================================================================
 public sealed class MinaAmuletWardOrbProjectile : ModProjectile
 {
@@ -120,7 +204,7 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
         Projectile.penetrate = -1;
         Projectile.tileCollide = false;
         Projectile.ignoreWater = true;
-        Projectile.timeLeft = 600; // 10 сек цикл щита, пока не переведёшь сферы в разрушаемые NPC/хитбоксы
+        Projectile.timeLeft = 600;
     }
 
     public override bool? CanDamage() => false;
@@ -137,7 +221,7 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
         int total = Math.Max(1, boss.OrbProfile.AmuletWardCount);
         float ang = Main.GlobalTimeWrappedHourly * 1.9f + SlotIndex * (MathHelper.TwoPi / total);
         Projectile.Center = Main.npc[bi].Center + new Vector2(MathF.Cos(ang) * 145f, MathF.Sin(ang) * 102f);
-        Lighting.AddLight(Projectile.Center, new Vector3(0.85f, 0.18f, 0.35f));
+        Lighting.AddLight(Projectile.Center, new Vector3(0.75f, 0.16f, 0.95f));
     }
 
     public override bool PreDraw(ref Color lightColor)
@@ -148,13 +232,13 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
 
         EffectDrawing.DrawSolarPlanetSphere(
             Main.spriteBatch, Projectile.Center,
-            diameterPx: 44f, charge: 0.78f, seed: SlotIndex * 3.1f,
-            crustColor: p.ObsidianVoid, magmaColor: p.AmuletRuby, coreColor: p.AmuletGold,
-            opacity: 0.96f
+            diameterPx: 42f, charge: 0.72f, seed: SlotIndex * 3.1f,
+            crustColor: p.ObsidianVoid, magmaColor: p.ArcaneViolet, coreColor: p.AmuletRuby,
+            opacity: 0.95f
         );
         EffectDrawing.DrawSphericalLightningCage(
-            Main.spriteBatch, sc, 26f, t * 2.1f, SlotIndex * 1.7f,
-            frontHalf: true, darkColor: p.ObsidianVoid, glowColor: p.ArcaneViolet, coreColor: p.HotCore,
+            Main.spriteBatch, sc, 25f, t * 2.1f, SlotIndex * 1.7f,
+            frontHalf: true, darkColor: p.ObsidianVoid, glowColor: p.AmuletGold, coreColor: p.HotCore,
             arcCount: 3, opacity: 0.85f, thicknessPx: 2.0f
         );
         return false;
@@ -162,7 +246,7 @@ public sealed class MinaAmuletWardOrbProjectile : ModProjectile
 }
 
 // ============================================================================
-// 2. АРКАНОВАЯ ИСКРА (ScrollRibbon + PointedStarRay + Noita sparkle)
+// 2. АРКАНОВАЯ ИСКРА
 // ============================================================================
 public sealed class MinaArcaneSparkProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
@@ -239,7 +323,7 @@ public sealed class MinaArcaneSparkProjectile : ModProjectile, IMinaDeferredColo
 }
 
 // ============================================================================
-// 3. NOITA BLACK HOLE (прямой вызов EffectDrawing.DrawNoitaBlackHole + гравитация)
+// 3. NOITA BLACK HOLE
 // ============================================================================
 public sealed class MinaBlackHoleProjectile : ModProjectile
 {
@@ -266,7 +350,6 @@ public sealed class MinaBlackHoleProjectile : ModProjectile
     {
         Projectile.velocity *= 0.985f;
 
-        // Мягкое притяжение ближайшего игрока к горизонту событий
         int targetIdx = (int)Projectile.ai[0];
         if (targetIdx >= 0 && targetIdx < Main.maxPlayers && Main.player[targetIdx].active && !Main.player[targetIdx].dead)
         {
@@ -279,7 +362,7 @@ public sealed class MinaBlackHoleProjectile : ModProjectile
 
         if (Projectile.timeLeft == 1)
         {
-            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 22, 9f, 24f, new Color(172, 58, 255), Color.White);
+            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 26, 9f, 24f, new Color(172, 58, 255), Color.White);
             if (Main.netMode != NetmodeID.MultiplayerClient)
                 MinaTransientVfxProjectile.SpawnRubyExplosion(Projectile.GetSource_FromAI(), Projectile.Center, 140f);
         }
@@ -296,8 +379,7 @@ public sealed class MinaBlackHoleProjectile : ModProjectile
 }
 
 // ============================================================================
-// 4. УЗЛЫ AXIOM (треугольник лазеров, отсылка к скрытым Axiom Orbs)
-//    ai[0], ai[1] = координаты следующего узла треугольника
+// 4. УЗЛЫ AXIOM
 // ============================================================================
 public sealed class MinaAxiomPrismNodeProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
@@ -345,7 +427,7 @@ public sealed class MinaAxiomPrismNodeProjectile : ModProjectile, IMinaDeferredC
         if (Age == TelegraphTicks && !Main.dedServ)
         {
             SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.15f, Volume = 0.90f }, Projectile.Center);
-            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 12, 8f, 22f, new Color(255, 204, 68), Color.White);
+            EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 14, 8f, 22f, new Color(255, 204, 68), Color.White);
         }
     }
 
@@ -386,7 +468,6 @@ public sealed class MinaAxiomPrismNodeProjectile : ModProjectile, IMinaDeferredC
             EffectDrawing.DrawUltraHDLightningCluster(sb, startSc, endWorld - Main.screenPosition, time * 1.8f, fade * 0.85f, p.ObsidianVoid, p.AmuletRuby, p.HotCore, sagPx: 0f);
         }
 
-        // Оккультный глаз/узел на вершине треугольника Axiom
         EffectDrawing.DrawOccultWatcherEye(
             sb, startSc, sizePx: firing ? 54f : 44f, lookAngle: ang,
             openProgress: fade, chargeProgress: firing ? 1f : Age / (float)TelegraphTicks, opacity: fade,
@@ -396,7 +477,7 @@ public sealed class MinaAxiomPrismNodeProjectile : ModProjectile, IMinaDeferredC
 }
 
 // ============================================================================
-// 5. ТОЧНЫЕ КОЛЬЦА ОПАСНОСТИ ДЛЯ МЕДИТАЦИИ (ExactHazardRing 1:1 к хитбоксу)
+// 5. КОЛЬЦА ОПАСНОСТИ ДЛЯ МЕДИТАЦИИ
 // ============================================================================
 public sealed class MinaHazardRingProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
@@ -467,7 +548,7 @@ public sealed class MinaHazardRingProjectile : ModProjectile, IMinaDeferredColor
 }
 
 // ============================================================================
-// 6. ВРАЩАЮЩИЕСЯ АЛХИМИЧЕСКИЕ ЛУЧИ ВОКРУГ ПОЗЫ МЕДИТАЦИИ
+// 6. ВРАЩАЮЩИЕСЯ ЛУЧИ МЕДИТАЦИИ
 // ============================================================================
 public sealed class MinaMeditationBeamProjectile : ModProjectile, IMinaDeferredColoredVisual
 {
@@ -567,14 +648,13 @@ public sealed class MinaMeditationBeamProjectile : ModProjectile, IMinaDeferredC
 }
 
 // ============================================================================
-// 7. OMEGA SAWBLADE (4+ Axiom Orbs — прямой вызов DrawNoitaOmegaSawblade)
+// 7. OMEGA SAWBLADE
 // ============================================================================
 public sealed class MinaOmegaSawProjectile : ModProjectile
 {
     public override string Texture => $"Terraria/Images/Projectile_{ProjectileID.ShadowBeamHostile}";
 
     private int BossIndex => (int)Projectile.ai[0];
-    private int TargetIndex => (int)Projectile.ai[1];
     private int _age;
 
     public override void SetStaticDefaults() => ProjectileID.Sets.DrawScreenCheckFluff[Type] = 1400;

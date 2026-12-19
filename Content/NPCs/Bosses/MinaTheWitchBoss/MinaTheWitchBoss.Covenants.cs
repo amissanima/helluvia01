@@ -63,21 +63,21 @@ public sealed partial class MinaTheWitchBoss
 
         return orbCount switch
         {
-            >= 11 => "Eleven Axiom Orbs humming behind your ribs... That amulet wasn't meant for a souvenir.",
-            >= 8 => "Eight hidden truths already? Fine—let's turn this sky into gold and glass.",
-            >= 4 => "Ooh, you've been cracking the buried axioms! My turn to test what they taught you.",
+            >= 11 => "Eleven Axiom Orbs humming behind your ribs... Keep your eyes on me.",
+            >= 8 => "Eight hidden truths already? Good—don't blink, I won't warn you twice.",
+            >= 4 => "Ooh, you've been cracking the buried axioms! Let's test your reflexes.",
             >= 1 => "One axiom awakened... You noticed the geometry behind the red stone, didn't you?",
             _ => "No axioms yet? Cute. Don't blink—I'm faster without a wand."
         };
     }
 
-    internal static void PulseCamera(Vector2 origin, Vector2 direction, float strength, float vibrationCps = 10f, int frames = 16)
+    internal static void PulseCamera(Vector2 origin, Vector2 direction, float strength, float vibrationCps = 12f, int frames = 18)
     {
         if (Main.dedServ)
             return;
 
         Vector2 dir = direction.SafeNormalize(Vector2.UnitY);
-        Main.instance.CameraModifiers.Add(new PunchCameraModifier(origin, dir, strength, vibrationCps, frames, 1800f, nameof(MinaTheWitchBoss)));
+        Main.instance.CameraModifiers.Add(new PunchCameraModifier(origin, dir, strength, vibrationCps, frames, 2000f, nameof(MinaTheWitchBoss)));
     }
 
     internal static void RequestScreenPostProcess(

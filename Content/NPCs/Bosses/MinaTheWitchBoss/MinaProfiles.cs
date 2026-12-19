@@ -6,41 +6,48 @@ using helluvia01.Content.Particles;
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
-/// Баланс, пороги фаз и тайминги MinaTheWitchBoss (по образцу GrandMasterBalanceProfile).
+/// Баланс, пороги фаз и тайминги MinaTheWitchBoss.
+/// Главная фишка — непредсказуемые цепочки резких рывков, одиночные рывки на КД
+/// и внезапный удар без телеграфа (~230ms на реакцию).
 /// </summary>
 public sealed record MinaBalanceProfile
 {
     public int BaseMaxLife { get; init; } = 280_000;
     public int BaseDefense { get; init; } = 38;
     public int BaseContactDamage { get; init; } = 90;
-    public int BasePalmStrikeDamage { get; init; } = 135;
+    public int BasePalmStrikeDamage { get; init; } = 145;
     public int BaseProjectileDamage { get; init; } = 105;
 
-    // Снижение урона, пока жива хотя бы одна защитная сфера амулета
-    public float WardDamageMultiplier { get; init; } = 0.40f; // 60% DR для базового теста (потом подкрути под разрушаемые сферы)
-    public int BaseWardRebuildTicks { get; init; } = 1080; // 18 секунд
+    // Параметры главной фишки: резкость и окно реакции ~230ms (14 тиков при 60 FPS)
+    public int BaseStrikeReactionTicks { get; init; } = 14;
+    public float FeintRingMinDistancePx { get; init; } = 420f;
+    public float FeintRingMaxDistancePx { get; init; } = 560f;
+    public int FeintDashDurationTicks { get; init; } = 11;
+    public float StrikeMinSpeed { get; init; } = 30f;
+    public float StrikeMaxSpeed { get; init; } = 46f;
+    public int StrikeOvershootTicks { get; init; } = 7;
 
-    // Пороги фаз
+    // Одиночные рывки вместо обычного полёта, пока комбо в КД
+    public int IdleSnapCooldownMinTicks { get; init; } = 42;
+    public int IdleSnapCooldownMaxTicks { get; init; } = 68;
+
+    public float WardDamageMultiplier { get; init; } = 0.40f;
+    public int BaseWardRebuildTicks { get; init; } = 1080;
+
     public float Phase2HealthRatio { get; init; } = 0.70f;
     public float Phase25HealthRatio { get; init; } = 0.35f;
     public float DesperateHealthRatio { get; init; } = 0.15f;
 
-    // Длительности кинематографичных состояний (в тиках)
-    public int IntroDurationTicks { get; init; } = 200;
-    public int MeditationHellDurationTicks { get; init; } = 420; // 7.0 сек ада вокруг позы медитации
+    public int IntroDurationTicks { get; init; } = 190;
+    public int MeditationHellDurationTicks { get; init; } = 420;
     public int MiniMeditationTicks { get; init; } = 210;
     public int Phase25SchismTicks { get; init; } = 340;
-    public int DesperateDurationTicks { get; init; } = 960; // 16.0 сек финала
-    public int TrueApotheosisTicks { get; init; } = 480;    // +8.0 сек при 11+ Axiom Orbs
-
-    public bool EnablePolymorphBolt { get; init; } = true;
+    public int DesperateDurationTicks { get; init; } = 960;
+    public int TrueApotheosisTicks { get; init; } = 480;
 
     public static MinaBalanceProfile Default { get; } = new();
 }
 
-/// <summary>
-/// Скейл босса от количества открытых Axiom Orbs у игрока (AxiomOrbPlayer).
-/// </summary>
 public sealed record MinaOrbScaleProfile
 {
     public int OrbCount { get; init; }
@@ -48,17 +55,22 @@ public sealed record MinaOrbScaleProfile
     public float ProjectileSpeedMultiplier { get; init; }
     public float CooldownMultiplier { get; init; }
     public int AmuletWardCount { get; init; }
-    public int PalmComboCount { get; init; }
     public int SparkFanCount { get; init; }
     public int WardRebuildTicks { get; init; }
 
-    public bool UnlocksAxiomPrismNodes { get; init; }   // 2+ Orbs: треугольник лазеров из узлов Axiom
-    public bool UnlocksOmegaSawblades { get; init; }    // 4+ Orbs: орбитальные пилы Noita
-    public bool UnlocksAxiomSchism { get; init; }       // 6+ Orbs: доп. фаза на 35% HP
-    public bool UnlocksRecursiveSplit { get; init; }    // 8+ Orbs: деление звёзд и двойные чёрные дыры
-    public bool UnlocksSampoApotheosis { get; init; }   // 11+ Orbs: истинный финал Desperate
+    public bool UnlocksAxiomPrismNodes { get; init; }
+    public bool UnlocksOmegaSawblades { get; init; }
+    public bool UnlocksAxiomSchism { get; init; }
+    public bool UnlocksRecursiveSplit { get; init; }
+    public bool UnlocksSampoApotheosis { get; init; }
 
-    public float DashSpeedMultiplier => MathHelper.Lerp(1.00f, 1.32f, Math.Clamp(OrbCount / 12f, 0f, 1f));
+    public int StrikeReactionTicks => OrbCount switch
+    {
+        <= 2 => 15,
+        <= 7 => 14,
+        _ => 13
+    };
+
     public float MeditationHazardDensity => MathHelper.Lerp(1.00f, 1.70f, Math.Clamp(OrbCount / 12f, 0f, 1f));
 
     public static MinaOrbScaleProfile FromOrbCount(int orbCount)
@@ -99,7 +111,6 @@ public sealed record MinaOrbScaleProfile
             ProjectileSpeedMultiplier = speedMult,
             CooldownMultiplier = cdMult,
             AmuletWardCount = orbs switch { <= 3 => 3, <= 7 => 4, _ => 5 },
-            PalmComboCount = orbs switch { <= 3 => 2, <= 9 => 3, _ => 4 },
             SparkFanCount = 6 + Math.Min(orbs, 12) / 2,
             WardRebuildTicks = orbs >= 8 ? 840 : 1080,
             UnlocksAxiomPrismNodes = orbs >= 2,
@@ -112,37 +123,62 @@ public sealed record MinaOrbScaleProfile
 }
 
 /// <summary>
-/// Настройки 4×4 спрайтшита (16 кадров, все смотрят ВЛЕВО):
-/// Ряд 0 (0..3):  Полёт / парение (Hover)
-/// Ряд 1 (4..7):  Резкий рывок (Windup -> Launch -> Cruise -> Brake)
-/// Ряд 2 (8..11): Рывок с ударом ладонью (Windup -> Charge -> PeakStrike -> Recover)
-/// Ряд 3 (12..15): Поза медитации / усиления (LotusEnter -> HandsOpen -> SurgePeak -> Loop)
+/// Покадровые нормализованные якоря для каждого кадра сетки 4×4 (лево-ориентированный спрайт):
+/// EyeMidX/Y = центр между глазами, EyeHalfSpreadX = полрасстояния между глазами, AmuletX/Y = центр рубина.
 /// </summary>
+public readonly record struct MinaFrameAnchors(
+    float EyeMidX,
+    float EyeMidY,
+    float EyeHalfSpreadX,
+    float AmuletX,
+    float AmuletY
+);
+
 public sealed record MinaVisualProfile
 {
     public bool UseGrid4x4 { get; init; } = true;
     public int GridColumns { get; init; } = 4;
     public int GridRows { get; init; } = 4;
 
-    // Автоматически подгоняет любой размер PNG (256/512/1024px) к нужной высоте босса в пикселях мира
     public bool AutoFitTargetHeight { get; init; } = true;
     public float TargetWorldHeightPx { get; init; } = 128f;
     public float FixedDrawScale { get; init; } = 1.6f;
 
-    // Нормализованные якоря внутри ОДНОГО кадра (0..1) для лево-ориентированного спрайта
-    public Vector2 EyeLeftNormalized { get; init; } = new(0.45f, 0.43f);
-    public Vector2 EyeRightNormalized { get; init; } = new(0.55f, 0.43f);
-    public Vector2 AmuletNormalized { get; init; } = new(0.50f, 0.62f);
-    public Vector2 StrikePalmNormalized { get; init; } = new(0.24f, 0.54f);
+    public Vector2 StrikePalmNormalized { get; init; } = new(0.14f, 0.53f);
+
+    // Откалибровано под каждый из 16 кадров 4×4 (учитывает сильный наклон вперёд в рывке!)
+    public MinaFrameAnchors[] FrameAnchors { get; init; } =
+    [
+        // Ряд 0: Hover (0..3)
+        new(0.445f, 0.385f, 0.044f, 0.460f, 0.615f),
+        new(0.475f, 0.390f, 0.044f, 0.470f, 0.620f),
+        new(0.475f, 0.390f, 0.044f, 0.470f, 0.620f),
+        new(0.475f, 0.390f, 0.044f, 0.470f, 0.620f),
+
+        // Ряд 1: SnapDash (4..7 — кадр 6 сильно наклонен вперёд и опущен ниже)
+        new(0.445f, 0.435f, 0.044f, 0.470f, 0.640f),
+        new(0.405f, 0.445f, 0.044f, 0.455f, 0.665f),
+        new(0.345f, 0.545f, 0.042f, 0.465f, 0.710f),
+        new(0.485f, 0.425f, 0.044f, 0.470f, 0.630f),
+
+        // Ряд 2: PalmStrike (8..11)
+        new(0.445f, 0.435f, 0.044f, 0.480f, 0.640f),
+        new(0.425f, 0.445f, 0.044f, 0.475f, 0.655f),
+        new(0.435f, 0.435f, 0.044f, 0.485f, 0.640f),
+        new(0.465f, 0.425f, 0.044f, 0.480f, 0.630f),
+
+        // Ряд 3: Meditation (12..15)
+        new(0.465f, 0.445f, 0.044f, 0.470f, 0.690f),
+        new(0.465f, 0.445f, 0.044f, 0.480f, 0.675f),
+        new(0.465f, 0.445f, 0.044f, 0.480f, 0.680f),
+        new(0.465f, 0.445f, 0.044f, 0.480f, 0.680f)
+    ];
 
     public EffectDrawing.MinaBossPalette Palette { get; init; } = EffectDrawing.MinaBossPalette.Default;
 
     public static MinaVisualProfile Default { get; } = new();
 }
 
-/// <summary>
-/// Модификаторы от пактов/перков игрока (по аналогии с GrandMasterCovenantState).
-/// </summary>
 public sealed record MinaCovenantState
 {
     public bool HasXaephsMirror { get; init; }
@@ -151,6 +187,4 @@ public sealed record MinaCovenantState
     public bool HasAngelicPerk { get; init; }
     public bool HasGlassCannon { get; init; }
     public string? DetectedNoitaPerk { get; init; }
-
-    public float OrbitalSpeedBonus => HasLucifashCarnage ? 1.22f : 1.00f;
 }

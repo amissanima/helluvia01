@@ -2,9 +2,7 @@
 using System;
 using System.IO;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Terraria;
-using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
@@ -14,36 +12,59 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    // Состояние резких рывков (SnapDash)
-    private bool _isSnapDashing;
-    private int _snapDashTicks;
-    private int _snapDashTotal;
-    private Vector2 _snapDashStart;
-    private Vector2 _snapDashEnd;
+    // --- ПЛАНИРОВЩИК НЕПРЕДСКАЗУЕМЫХ ЦЕПОЧЕК РЫВКОВ ---
+    private int _feintsRemaining;          // Сколько рывков осталось в текущей волне
+    private int _secondWaveFeints;         // Вторая волна рывков ПОСЛЕ 1-секундной паузы (0 = нет 2-й волны)
+    private int _baitPauseTicks;           // Длительность паузы между 1-й и 2-й волной (~55..68 тиков ≈ 1 сек)
+    private int _feintPauseTicks;          // Микро-пауза внутри волны (0 или 5..13 тиков)
+    private int _idleSnapCooldown = 48;    // Таймер одиночного резкого рывка вместо скучного полёта на КД
+    private int _lastFeintSlot = -1;
 
-    // Состояние скоростного рывка с ударом ладонью (PalmStrike)
-    private int _palmTelegraphTicks;
-    private int _palmTelegraphTotal;
-    private bool _isPalmStrikeActive;
-    private int _palmStrikeTicks;
-    private int _palmStrikeRemainingInCombo;
-    private Vector2 _palmDashDir;
-    private float _palmDashAngle;
+    private bool _isFeintDashing;
+    private int _feintDashTicks;
+    private int _feintDashTotal;
+    private Vector2 _feintStartPos;
+    private Vector2 _feintEndPos;
+    private float _feintAngle;
 
-    // Мини-медитация во 2-й фазе
+    private bool _isSuddenStrikeActive;
+    private int _strikeTicks;
+    private int _strikeRushTicks;
+    private int _strikeTotalTicks;
+    private Vector2 _strikeDir;
+    private float _strikeAngle;
+    private float _strikeSpeed;
+    private int _strikeFollowupCount;
+
     private bool _miniMeditationActive;
     private int _miniMeditationTimer;
 
-    private bool IsMotionLockedToVelocity => _isPalmStrikeActive || _palmTelegraphTicks > 0 || _isSnapDashing;
+    private bool IsMotionLockedToVelocity => _isFeintDashing || _isSuddenStrikeActive;
+
+    private static readonly Vector2[] TacticalRingDirections =
+    [
+        new Vector2(0f, -1f),                       // 0: резко ВВЕРХ
+        new Vector2(0f, 1f),                        // 1: резко ВНИЗ
+        Vector2.Normalize(new Vector2(1f, -0.82f)), // 2: диагональ вверх-вправо
+        Vector2.Normalize(new Vector2(-1f, -0.82f)),// 3: диагональ вверх-влево
+        Vector2.Normalize(new Vector2(1f, 0.72f)),  // 4: диагональ вниз-вправо
+        Vector2.Normalize(new Vector2(-1f, 0.72f)), // 5: диагональ вниз-влево
+        new Vector2(1f, -0.18f),                    // 6: резкий фланг справа
+        new Vector2(-1f, -0.18f)                    // 7: резкий фланг слева
+    ];
 
     private void ResetAttackTransientState()
     {
-        _isSnapDashing = false;
-        _snapDashTicks = 0;
-        _palmTelegraphTicks = 0;
-        _isPalmStrikeActive = false;
-        _palmStrikeTicks = 0;
-        _palmStrikeRemainingInCombo = 0;
+        _feintsRemaining = 0;
+        _secondWaveFeints = 0;
+        _baitPauseTicks = 0;
+        _feintPauseTicks = 0;
+        _idleSnapCooldown = 45;
+        _isFeintDashing = false;
+        _feintDashTicks = 0;
+        _isSuddenStrikeActive = false;
+        _strikeTicks = 0;
+        _strikeFollowupCount = 0;
         _miniMeditationActive = false;
         _miniMeditationTimer = 0;
         NPC.damage = Balance.BaseContactDamage;
@@ -51,27 +72,33 @@ public sealed partial class MinaTheWitchBoss
 
     private void WriteAttackSync(BinaryWriter writer)
     {
-        writer.Write(_isSnapDashing);
-        writer.Write(_snapDashTicks);
-        writer.WriteVector2(_snapDashEnd);
-        writer.Write(_palmTelegraphTicks);
-        writer.Write(_isPalmStrikeActive);
-        writer.Write(_palmStrikeTicks);
-        writer.Write(_palmDashAngle);
+        writer.Write(_isFeintDashing);
+        writer.Write(_feintDashTicks);
+        writer.Write(_feintDashTotal);
+        writer.WriteVector2(_feintEndPos);
+        writer.Write(_feintAngle);
+        writer.Write(_isSuddenStrikeActive);
+        writer.Write(_strikeTicks);
+        writer.Write(_strikeRushTicks);
+        writer.Write(_strikeAngle);
+        writer.Write(_strikeSpeed);
         writer.Write(_miniMeditationActive);
         writer.Write(_miniMeditationTimer);
     }
 
     private void ReadAttackSync(BinaryReader reader)
     {
-        _isSnapDashing = reader.ReadBoolean();
-        _snapDashTicks = reader.ReadInt32();
-        _snapDashEnd = reader.ReadVector2();
-        _palmTelegraphTicks = reader.ReadInt32();
-        _isPalmStrikeActive = reader.ReadBoolean();
-        _palmStrikeTicks = reader.ReadInt32();
-        _palmDashAngle = reader.ReadSingle();
-        _palmDashDir = _palmDashAngle.ToRotationVector2();
+        _isFeintDashing = reader.ReadBoolean();
+        _feintDashTicks = reader.ReadInt32();
+        _feintDashTotal = reader.ReadInt32();
+        _feintEndPos = reader.ReadVector2();
+        _feintAngle = reader.ReadSingle();
+        _isSuddenStrikeActive = reader.ReadBoolean();
+        _strikeTicks = reader.ReadInt32();
+        _strikeRushTicks = reader.ReadInt32();
+        _strikeAngle = reader.ReadSingle();
+        _strikeDir = _strikeAngle.ToRotationVector2();
+        _strikeSpeed = reader.ReadSingle();
         _miniMeditationActive = reader.ReadBoolean();
         _miniMeditationTimer = reader.ReadInt32();
     }
@@ -95,15 +122,15 @@ public sealed partial class MinaTheWitchBoss
             desaturate: 0.26f,
             volumetricFog: 0.48f,
             blindspot: 0f,
-            nuclearBwTicks: _stateTimer == 135 ? 6 : 0,
-            pixelSortTicks: _stateTimer == 65 ? 8 : 0
+            nuclearBwTicks: _stateTimer == 128 ? 6 : 0,
+            pixelSortTicks: _stateTimer == 60 ? 8 : 0
         );
 
-        if (_stateTimer == 135)
+        if (_stateTimer == 128)
         {
             SpawnAmuletWardOrbs();
             PulseCamera(NPC.Center, Vector2.UnitY, 14f, 13f, 20);
-            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 32, 10f, 24f, Visuals.Palette.ArcaneViolet, Visuals.Palette.AmuletGold, lengthScale: 1.2f);
+            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 36, 10f, 26f, Visuals.Palette.ArcaneViolet, Visuals.Palette.AmuletGold, lengthScale: 1.25f);
             EffectDrawing.SpawnHoleCollapseLasers(NPC.Center, 12, 150f, 380f);
         }
 
@@ -116,41 +143,52 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // 2. ФАЗА 1: Полёт, резкие рывки, удары ладонью и Noita-магия
+    // 2. ФАЗА 1: НЕПРЕДСКАЗУЕМЫЕ СЕРИИ РЫВКОВ + ОДИНОЧНЫЕ РЫВКИ НА КД
     // =========================================================================
     private void RunPhase1HexWaltz(Player target)
     {
-        if (TickActiveDashOrPalm(target))
+        if (TickSharpDashEngine(target))
             return;
 
-        HoverFloat(target, horizontalOffset: 420f, verticalOffset: 220f, lerpFactor: 0.10f, maxSpeed: 17f);
+        // Пока комбо в КД — вместо обычного нудного полёта периодически делает одиночный резкий рывок!
+        HoverWithPeriodicSingleSnap(target, horizontalOffset: 430f, verticalOffset: 210f, lerpFactor: 0.11f, maxSpeed: 17f);
 
-        int cycle = ScaledTicks(220);
+        int cycle = ScaledTicks(195);
         int local = _stateTimer % cycle;
 
-        if (local == 20)
+        if (local == 10)
         {
-            StartSnapDash(target, minRadius: 310f, maxRadius: 480f, durationTicks: 18);
+            // Чередуем 3 непредсказуемых типа паттерна:
+            // 0: 1-2 рывка -> пауза ~1 сек -> 1-3 рывка -> удар в игрока (~230ms)
+            // 1: чистый блеф (1-2 рывка БЕЗ удара в игрока + магический залп)
+            // 2: быстрая серия (2-3 рывка -> сразу удар в игрока ~230ms)
+            int roll = (_attackCycleIndex + Main.rand.Next(0, 2)) % 3;
+            if (roll == 0)
+            {
+                StartSplitBaitDashChain(
+                    target,
+                    firstWaveFeints: Main.rand.Next(1, 3),
+                    baitPauseTicks: Main.rand.Next(52, 68),
+                    secondWaveFeints: Main.rand.Next(1, 4),
+                    strikesAtEnd: 1
+                );
+            }
+            else if (roll == 1)
+            {
+                StartFeintChain(target, feintCount: Main.rand.Next(1, 3), strikesAtEnd: 0);
+            }
+            else
+            {
+                StartFeintChain(target, feintCount: Main.rand.Next(2, 4), strikesAtEnd: 1);
+            }
         }
-        else if (local == 52)
+        else if (local == 118)
         {
             FireAxiomSparkFan(target, count: _orbProfile.SparkFanCount, spreadRad: 1.05f);
-        }
-        else if (local == 95)
-        {
-            StartPalmStrikeCombo(target, comboCount: 1, telegraphTicks: 24);
-        }
-        else if (local == 145)
-        {
-            FireMinaBlackHole(target);
-        }
-        else if (local == 175 && _orbProfile.UnlocksAxiomPrismNodes)
-        {
-            SpawnAxiomPrismTriangle(target);
-        }
-        else if (local == 195 && Balance.EnablePolymorphBolt && _attackCycleIndex % 2 == 1)
-        {
-            FireSparkRingWithGap(target, count: 14, gapCount: 3, speed: 10.2f * _orbProfile.ProjectileSpeedMultiplier);
+            if (_orbProfile.UnlocksAxiomPrismNodes && _attackCycleIndex % 2 == 0)
+                SpawnAxiomPrismTriangle(target);
+            else if (_attackCycleIndex % 2 == 1)
+                FireMinaBlackHole(target);
         }
 
         if (local == cycle - 1)
@@ -158,7 +196,7 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // 3. ПЕРЕХОД ВО 2-Ю ФАЗУ: ПОЗА МЕДИТАЦИИ И ПОЛНЫЙ АД ВОКРУГ ВЕДЬМЫ
+    // 3. ПЕРЕХОД ВО 2-Ю ФАЗУ: ПОЗА МЕДИТАЦИИ И ПОЛНЫЙ АД ВОКРУГ
     // =========================================================================
     private void RunPhase2MeditationHell(Player target)
     {
@@ -184,7 +222,6 @@ public sealed partial class MinaTheWitchBoss
             invertTicks: _stateTimer == 56 ? 3 : 0
         );
 
-        // Пульсирующая SDF-маска ЧБ вокруг арены медитации (как в MestarienMestari)
         if (!Main.dedServ && _stateTimer >= 30 && _stateTimer < Balance.MeditationHellDurationTicks - 40)
         {
             float safeR = 680f - MathF.Sin(_stateTimer * 0.03f) * 65f;
@@ -199,20 +236,15 @@ public sealed partial class MinaTheWitchBoss
             ));
         }
 
-        // Кольца опасности 1:1 к хитбоксу + взрывы адов-лучей
         if (_stateTimer == 36 && Main.netMode != NetmodeID.MultiplayerClient)
         {
             SpawnMeditationHazardRings();
             PulseCamera(NPC.Center, Vector2.UnitY, 20f, 15f, 26);
         }
 
-        // Вращающиеся 4 алхимических луча от медитирующей ведьмы
         if (_stateTimer == 56 && Main.netMode != NetmodeID.MultiplayerClient)
-        {
             SpawnMeditationCrossBeams(beamCount: _orbProfile.OrbCount >= 6 ? 6 : 4);
-        }
 
-        // Плотнейшая спираль Noita-искр (масштабируется с Axiom Orbs)
         int spiralStep = Math.Max(6, (int)(12 / _orbProfile.MeditationHazardDensity));
         if (_stateTimer >= 60 && _stateTimer < Balance.MeditationHellDurationTicks - 48
             && _stateTimer % spiralStep == 0 && Main.netMode != NetmodeID.MultiplayerClient)
@@ -231,7 +263,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // Узлы Axiom и периодические чёрные дыры во время медитации
         if (_stateTimer == 150 || _stateTimer == 280)
             SpawnAxiomPrismTriangle(target);
 
@@ -242,14 +273,14 @@ public sealed partial class MinaTheWitchBoss
         {
             NPC.dontTakeDamage = false;
             PulseCamera(NPC.Center, Vector2.UnitY, 16f, 14f, 22);
-            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 40, 12f, 30f, Visuals.Palette.AmuletRuby, Visuals.Palette.AmuletGold, lengthScale: 1.4f);
-            BroadcastLine("Feel that? That wasn't even half of it!", Visuals.Palette.ArcaneViolet);
+            EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 44, 12f, 32f, Visuals.Palette.AmuletRuby, Visuals.Palette.AmuletGold, lengthScale: 1.45f);
+            BroadcastLine("Now try keeping your eyes on me!", Visuals.Palette.ArcaneViolet);
             TransitionTo(BossPhaseState.Phase2_UnboundArcana);
         }
     }
 
     // =========================================================================
-    // 4. ФАЗА 2: Двойные рывки, серии ударов ладонью, узлы Axiom, пилы, мини-медитации
+    // 4. ФАЗА 2: ДВУХВОЛНОВЫЕ ОБМАНКИ, ДВОЙНЫЕ СКВОЗНЫЕ УДАРЫ, ОДИНОЧНЫЕ РЫВКИ НА КД
     // =========================================================================
     private void RunPhase2UnboundArcana(Player target)
     {
@@ -259,34 +290,40 @@ public sealed partial class MinaTheWitchBoss
             return;
         }
 
-        if (TickActiveDashOrPalm(target))
+        if (TickSharpDashEngine(target))
             return;
 
-        HoverFloat(target, horizontalOffset: 380f, verticalOffset: 190f, lerpFactor: 0.13f, maxSpeed: 21f);
+        HoverWithPeriodicSingleSnap(target, horizontalOffset: 380f, verticalOffset: 180f, lerpFactor: 0.13f, maxSpeed: 21f);
 
-        int cycle = ScaledTicks(230);
+        int cycle = ScaledTicks(190);
         int local = _stateTimer % cycle;
 
-        if (local == 15 || local == 72)
+        if (local == 8)
         {
-            StartSnapDash(target, minRadius: 260f, maxRadius: 430f, durationTicks: 15);
+            int pattern = _attackCycleIndex % 3;
+            if (pattern == 0)
+            {
+                // 1-2 рывка -> 1 сек пауза -> 2-3 рывка -> двойной сквозной удар!
+                StartSplitBaitDashChain(target, Main.rand.Next(1, 3), Main.rand.Next(50, 65), Main.rand.Next(2, 4), strikesAtEnd: 2);
+            }
+            else if (pattern == 1)
+            {
+                // Блеф из 2 рывков без удара -> сразу треугольник Axiom и пилы!
+                StartFeintChain(target, feintCount: 2, strikesAtEnd: 0);
+            }
+            else
+            {
+                StartFeintChain(target, feintCount: Main.rand.Next(2, 4), strikesAtEnd: 1);
+            }
         }
-        else if (local == 38)
-        {
-            StartPalmStrikeCombo(target, comboCount: _orbProfile.PalmComboCount, telegraphTicks: 19);
-        }
-        else if (local == 102)
+        else if (local == 104)
         {
             SpawnAxiomPrismTriangle(target);
-            FireAxiomSparkFan(target, count: _orbProfile.SparkFanCount + 2, spreadRad: 1.35f);
-        }
-        else if (local == 140)
-        {
             if (_orbProfile.UnlocksOmegaSawblades)
                 SpawnOmegaSawPair(target);
             FireMinaBlackHole(target);
         }
-        else if (local == 195 && _attackCycleIndex % 2 == 1)
+        else if (local == 172 && _attackCycleIndex % 2 == 1)
         {
             _miniMeditationActive = true;
             _miniMeditationTimer = 0;
@@ -323,12 +360,12 @@ public sealed partial class MinaTheWitchBoss
         if (_miniMeditationTimer >= Balance.MiniMeditationTicks)
         {
             _miniMeditationActive = false;
-            SetAnimState(MinaAnimState.Hover);
+            StartSplitBaitDashChain(target, firstWaveFeints: 1, baitPauseTicks: 48, secondWaveFeints: 2, strikesAtEnd: 1);
         }
     }
 
     // =========================================================================
-    // 5. ФАЗА 2.5 (6+ AXIOM ORBS): Axiom Schism
+    // 5. ФАЗА 2.5 (6+ AXIOM ORBS) & 6. ФИНАЛ (DESPERATE)
     // =========================================================================
     private void RunPhase25AxiomSchism(Player target)
     {
@@ -365,23 +402,18 @@ public sealed partial class MinaTheWitchBoss
         }
     }
 
-    // =========================================================================
-    // 6. ФИНАЛ (15% HP): Sampo Collapse -> 11+ Orbs: True Axiom Apotheosis
-    // =========================================================================
     private void RunDesperateSampoCollapse(Player target)
     {
         MinaAudio.PlayGated(ref _cueGate, MinaCue.DesperateStart, _stateTimer, 1, NPC.Center);
 
-        if (!TickActiveDashOrPalm(target))
+        if (!TickSharpDashEngine(target))
         {
-            HoverFloat(target, horizontalOffset: 340f, verticalOffset: 170f, lerpFactor: 0.15f, maxSpeed: 23f);
+            HoverWithPeriodicSingleSnap(target, horizontalOffset: 360f, verticalOffset: 170f, lerpFactor: 0.15f, maxSpeed: 23f);
 
             int mod = _stateTimer % 120;
-            if (mod == 10)
-                StartSnapDash(target, minRadius: 240f, maxRadius: 380f, durationTicks: 12);
-            else if (mod == 28)
-                StartPalmStrikeCombo(target, comboCount: 3, telegraphTicks: 16);
-            else if (mod == 90)
+            if (mod == 4)
+                StartSplitBaitDashChain(target, firstWaveFeints: 2, baitPauseTicks: 42, secondWaveFeints: 2, strikesAtEnd: 2);
+            else if (mod == 95)
             {
                 SpawnAxiomPrismTriangle(target);
                 FireMinaBlackHole(target);
@@ -451,9 +483,6 @@ public sealed partial class MinaTheWitchBoss
             TransitionTo(BossPhaseState.DeathSupernova);
     }
 
-    // =========================================================================
-    // 7. ФИНАЛЬНЫЙ ВЗРЫВ СВЕРХНОВОЙ
-    // =========================================================================
     private void RunDeathSupernova()
     {
         NPC.dontTakeDamage = true;
@@ -484,204 +513,352 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // ДВИЖЕНИЕ: Парение, резкий Snap-Dash и скоростной удар ладонью (Palm-Strike)
+    // ЯДРО РЕЗКОСТИ: ПЛАНИРОВЩИК РЫВКОВ + ПЕРЕИСПОЛЬЗУЕМЫЙ VFX-ЭМИТТЕР ДЛЯ ВСЕХ ФАЗ
     // =========================================================================
-    private void HoverFloat(Player target, float horizontalOffset, float verticalOffset, float lerpFactor, float maxSpeed)
-    {
-        SetAnimState(MinaAnimState.Hover);
-        float side = MathF.Sin(_stateTimer * 0.025f) >= 0f ? 1f : -1f;
-        Vector2 desired = target.Center + new Vector2(horizontalOffset * side, -verticalOffset + MathF.Cos(_stateTimer * 0.055f) * 38f);
-        Vector2 delta = desired - NPC.Center;
-        if (delta.Length() > maxSpeed)
-            delta = Vector2.Normalize(delta) * maxSpeed;
 
-        NPC.velocity = Vector2.Lerp(NPC.velocity, delta, lerpFactor);
+    /// <summary>
+    /// Запускает 2-волновую обманку: 1–2 рывка -> пауза ~1 сек -> 1–3 рывка -> удар (или блеф).
+    /// </summary>
+    public void StartSplitBaitDashChain(Player target, int firstWaveFeints, int baitPauseTicks, int secondWaveFeints, int strikesAtEnd)
+    {
+        _feintsRemaining = Math.Max(1, firstWaveFeints);
+        _baitPauseTicks = Math.Max(20, baitPauseTicks);
+        _secondWaveFeints = Math.Max(0, secondWaveFeints);
+        _strikeFollowupCount = Math.Max(0, strikesAtEnd);
+        _feintPauseTicks = 0;
+        _isFeintDashing = false;
+        _isSuddenStrikeActive = false;
+        LaunchNextFeintDash(target);
     }
 
-    private void StartSnapDash(Player target, float minRadius, float maxRadius, int durationTicks)
+    /// <summary>
+    /// Запускает простую цепочку из N обманных рывков с опциональным ударом в конце (strikesAtEnd = 0 -> чистый блеф).
+    /// </summary>
+    public void StartFeintChain(Player target, int feintCount, int strikesAtEnd)
     {
-        float ang = Main.rand.NextFloat(MathHelper.TwoPi);
-        float dist = Main.rand.NextFloat(minRadius, maxRadius);
-        Vector2 dest = target.Center + ang.ToRotationVector2() * dist;
-        if (dest.Y > target.Center.Y + 260f)
-            dest.Y = target.Center.Y - Main.rand.NextFloat(120f, 240f);
+        _feintsRemaining = Math.Max(1, feintCount);
+        _secondWaveFeints = 0;
+        _baitPauseTicks = 0;
+        _strikeFollowupCount = Math.Max(0, strikesAtEnd);
+        _feintPauseTicks = 0;
+        _isFeintDashing = false;
+        _isSuddenStrikeActive = false;
+        LaunchNextFeintDash(target);
+    }
 
-        _isSnapDashing = true;
-        _snapDashStart = NPC.Center;
-        _snapDashEnd = dest;
-        _snapDashTicks = 0;
-        _snapDashTotal = Math.Max(10, durationTicks);
+    /// <summary>
+    /// Одиночный резкий рывок (используется вместо обычного парения на КД и для тестов).
+    /// </summary>
+    public void StartSingleRepositionSnap(Player target)
+    {
+        StartFeintChain(target, feintCount: 1, strikesAtEnd: 0);
+    }
 
-        NPC.spriteDirection = dest.X >= NPC.Center.X ? 1 : -1;
-        SetAnimFrameDirect(MinaAnimState.SnapDash, 0);
-        MinaAudio.PlayOneShot(MinaCue.SnapDash, NPC.Center);
+    /// <summary>
+    /// Единая точка запуска визуала фирменного рывка Мины (переиспользуется в Phase1, Phase2 и Desperate!).
+    /// 2.5D пентаграмма + 3D гироскоп + гигантский глаз Mestari + 3-4 2.5D shockwave назад +
+    /// лавина ParallaxNeedle и Dust назад + PixelSort в сторону ОТ рывка!
+    /// </summary>
+    internal void EmitSignatureDashLaunchVfx(Vector2 originWorld, float dashAngle, bool isSuddenStrike)
+    {
+        Vector2 backward = -dashAngle.ToRotationVector2();
+        float backAngle = dashAngle + MathHelper.Pi;
+
+        MinaAudio.PlayOneShot(isSuddenStrike ? MinaCue.SuddenStrikeLaunch : MinaCue.FeintSnap, originWorld);
+        PulseCamera(originWorld, backward, strength: isSuddenStrike ? 17.5f : 9.5f, vibrationCps: 16f, frames: isSuddenStrike ? 15 : 9);
+
+        // 1-я волна: густые длинные фиолетово-рубиновые иглы строго НАЗАД
+        EffectDrawing.SpawnParallaxNeedleWave(
+            epicenterWorld: originWorld,
+            count: isSuddenStrike ? 48 : 34,
+            minSpeed: isSuddenStrike ? 14f : 11f,
+            maxSpeed: isSuddenStrike ? 42f : 32f,
+            glowColor: isSuddenStrike ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
+            coreColor: isSuddenStrike ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore,
+            drag: 0.89f,
+            minLife: 18,
+            maxLife: 34,
+            lengthScale: isSuddenStrike ? 1.48f : 1.20f,
+            coneAngle: backAngle,
+            coneSpread: isSuddenStrike ? 1.15f : 0.95f
+        );
+
+        // 2-я волна: короткие сверхбыстрые золотисто-рубиновые осколки шире по конусу
+        EffectDrawing.SpawnParallaxNeedleWave(
+            epicenterWorld: originWorld,
+            count: isSuddenStrike ? 26 : 18,
+            minSpeed: 8f,
+            maxSpeed: isSuddenStrike ? 28f : 22f,
+            glowColor: isSuddenStrike ? Visuals.Palette.AmuletGold : Visuals.Palette.AmuletRuby,
+            coreColor: Visuals.Palette.HotCore,
+            drag: 0.86f,
+            minLife: 14,
+            maxLife: 24,
+            lengthScale: isSuddenStrike ? 1.05f : 0.85f,
+            coneAngle: backAngle,
+            coneSpread: 1.55f
+        );
+
+        if (!Main.dedServ)
+        {
+            // PixelSort строго В СТОРОНУ ОТ РЫВКА (dashAngle + Pi)
+            ScreenPostProcessSystem.TriggerPixelSort(
+                worldCenter: originWorld,
+                strength: isSuddenStrike ? 1.0f : 0.78f,
+                angle: backAngle,
+                threshold: isSuddenStrike ? 0.12f : 0.16f,
+                streakLength: isSuddenStrike ? 0.27f : 0.18f,
+                decay: isSuddenStrike ? 0.16f : 0.22f
+            );
+            ScreenPostProcessSystem.TriggerFisheye(originWorld, strength: isSuddenStrike ? -0.38f : -0.22f, radius: isSuddenStrike ? 1.08f : 0.88f, decay: 0.16f);
+            ScreenPostProcessSystem.TriggerEdgeDepth(originWorld, strength: isSuddenStrike ? 0.56f : 0.30f, radius: 1.25f, decay: 0.16f);
+
+            if (isSuddenStrike)
+                ScreenPostProcessSystem.TriggerNuclearBw(originWorld, strength: 0.62f, contrast: 5.4f, flashBoost: 0.24f, decay: 0.28f);
+
+            // Густой поток светящихся частиц, выстреливающих из 2.5D-портала назад
+            int dustCount = isSuddenStrike ? 38 : 24;
+            for (int i = 0; i < dustCount; i++)
+            {
+                Vector2 sprayDir = backward.RotatedByRandom(isSuddenStrike ? 0.72f : 0.58f);
+                int dustId = (i % 3) switch
+                {
+                    0 => isSuddenStrike ? DustID.CrimsonTorch : DustID.PurpleTorch,
+                    1 => DustID.GoldFlame,
+                    _ => isSuddenStrike ? DustID.PurpleTorch : DustID.CrimsonTorch
+                };
+                Dust d = Dust.NewDustPerfect(
+                    originWorld + Main.rand.NextVector2Circular(18f, 18f),
+                    dustId,
+                    sprayDir * Main.rand.NextFloat(7f, isSuddenStrike ? 26f : 18f),
+                    Alpha: 20,
+                    Scale: Main.rand.NextFloat(1.4f, isSuddenStrike ? 2.5f : 2.1f)
+                );
+                d.noGravity = true;
+            }
+        }
 
         if (Main.netMode != NetmodeID.MultiplayerClient)
-            MinaTransientVfxProjectile.SpawnBlinkRift(NPC.GetSource_FromAI(), _snapDashStart, _snapDashEnd);
+            MinaTransientVfxProjectile.SpawnDashLaunchPortal(NPC.GetSource_FromAI(), originWorld, dashAngle, isSuddenStrike);
+    }
 
+    private void LaunchNextFeintDash(Player target)
+    {
+        _feintsRemaining--;
+
+        int slot = Main.rand.Next(TacticalRingDirections.Length);
+        if (slot == _lastFeintSlot)
+            slot = (slot + 2 + Main.rand.Next(TacticalRingDirections.Length - 3)) % TacticalRingDirections.Length;
+        _lastFeintSlot = slot;
+
+        Vector2 slotDir = TacticalRingDirections[slot].RotatedBy(Main.rand.NextFloat(-0.16f, 0.16f));
+        float ringDist = Main.rand.NextFloat(Balance.FeintRingMinDistancePx, Balance.FeintRingMaxDistancePx);
+        Vector2 dest = target.Center + slotDir * ringDist;
+
+        _feintStartPos = NPC.Center;
+        _feintEndPos = dest;
+        Vector2 delta = _feintEndPos - _feintStartPos;
+        _feintAngle = delta.LengthSquared() > 4f ? delta.ToRotation() : (target.Center - NPC.Center).ToRotation();
+
+        _isFeintDashing = true;
+        _feintDashTicks = 0;
+        _feintDashTotal = Math.Max(8, Balance.FeintDashDurationTicks - (_state == BossPhaseState.Desperate_SampoCollapse ? 2 : 0));
+
+        NPC.spriteDirection = delta.X >= 0f ? 1 : -1;
+        NPC.damage = Balance.BaseContactDamage;
+        SetAnimFrameDirect(MinaAnimState.SnapDash, 1);
+
+        EmitSignatureDashLaunchVfx(_feintStartPos, _feintAngle, isSuddenStrike: false);
         NPC.netUpdate = true;
     }
 
-    private void StartPalmStrikeCombo(Player target, int comboCount, int telegraphTicks)
+    public void LaunchSuddenPalmStrike(Player target)
     {
-        _palmStrikeRemainingInCombo = Math.Max(0, comboCount - 1);
-        BeginSinglePalmStrike(target, telegraphTicks);
-    }
+        Vector2 origin = NPC.Center;
+        Vector2 toTarget = target.Center - origin;
+        float dist = toTarget.Length();
+        _strikeDir = dist > 2f ? toTarget / dist : Vector2.UnitX;
+        _strikeAngle = _strikeDir.ToRotation();
 
-    private void BeginSinglePalmStrike(Player target, int telegraphTicks)
-    {
-        _palmTelegraphTicks = Math.Max(10, telegraphTicks);
-        _palmTelegraphTotal = _palmTelegraphTicks;
-        _isPalmStrikeActive = false;
-        _palmStrikeTicks = 0;
+        int reactionTicks = _orbProfile.StrikeReactionTicks;
+        _strikeSpeed = Math.Clamp(dist / Math.Max(10, reactionTicks), Balance.StrikeMinSpeed, Balance.StrikeMaxSpeed);
+        _strikeRushTicks = reactionTicks + Balance.StrikeOvershootTicks;
+        _strikeTotalTicks = _strikeRushTicks + 11;
 
-        Vector2 predicted = target.Center + target.velocity * 10f;
-        _palmDashDir = (predicted - NPC.Center).SafeNormalize(Vector2.UnitX);
-        _palmDashAngle = _palmDashDir.ToRotation();
-        NPC.spriteDirection = _palmDashDir.X >= 0f ? 1 : -1;
-        NPC.velocity *= 0.2f;
+        _isSuddenStrikeActive = true;
+        _strikeTicks = 0;
 
-        SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
-        MinaAudio.PlayOneShot(MinaCue.PalmWindup, NPC.Center);
+        NPC.velocity = _strikeDir * _strikeSpeed;
+        NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
+        NPC.damage = Balance.BasePalmStrikeDamage;
+        SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
+
+        EmitSignatureDashLaunchVfx(origin, _strikeAngle, isSuddenStrike: true);
         NPC.netUpdate = true;
     }
 
-    private bool TickActiveDashOrPalm(Player target)
+    private bool TickSharpDashEngine(Player target)
     {
-        // 1. Обработка резкого рывка (SnapDash)
-        if (_isSnapDashing)
+        // 1. Активный обманный / одиночный рывок
+        if (_isFeintDashing)
         {
-            _snapDashTicks++;
-            float t = Math.Clamp(_snapDashTicks / (float)_snapDashTotal, 0f, 1f);
+            _feintDashTicks++;
+            float t = Math.Clamp(_feintDashTicks / (float)Math.Max(1, _feintDashTotal), 0f, 1f);
+            float prevT = Math.Clamp((_feintDashTicks - 1) / (float)Math.Max(1, _feintDashTotal), 0f, 1f);
 
-            // Очень резкая кривая перемещения: пауза-замах -> молниеносный перелёт -> жёсткое торможение
-            if (t < 0.20f)
-            {
-                SetAnimFrameDirect(MinaAnimState.SnapDash, 0);
-                NPC.velocity *= 0.65f;
-            }
-            else if (t < 0.72f)
-            {
-                float moveT = (t - 0.20f) / 0.52f;
-                float ease = 1f - MathF.Pow(1f - moveT, 4f);
-                NPC.Center = Vector2.Lerp(_snapDashStart, _snapDashEnd, ease);
-                SetAnimFrameDirect(MinaAnimState.SnapDash, moveT < 0.35f ? 1 : 2);
-                NPC.rotation = MathHelper.Clamp((_snapDashEnd.X - _snapDashStart.X) * 0.0005f, -0.25f, 0.25f);
-            }
+            float ease = 1f - MathF.Pow(1f - t, 4f);
+            float prevEase = 1f - MathF.Pow(1f - prevT, 4f);
+
+            Vector2 prevPos = Vector2.Lerp(_feintStartPos, _feintEndPos, prevEase);
+            Vector2 nextPos = Vector2.Lerp(_feintStartPos, _feintEndPos, ease);
+            NPC.velocity = nextPos - prevPos;
+            NPC.Center = nextPos;
+
+            if (t < 0.25f)
+                SetAnimFrameDirect(MinaAnimState.SnapDash, 1);
+            else if (t < 0.78f)
+                SetAnimFrameDirect(MinaAnimState.SnapDash, 2);
             else
-            {
                 SetAnimFrameDirect(MinaAnimState.SnapDash, 3);
-                NPC.velocity *= 0.5f;
-                NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.35f);
-            }
 
-            if (_snapDashTicks >= _snapDashTotal)
+            float tilt = NPC.spriteDirection == 1 ? _feintAngle : MathHelper.WrapAngle(_feintAngle - MathHelper.Pi);
+            NPC.rotation = MathHelper.Clamp(tilt * 0.28f, -0.32f, 0.32f) * (1f - t * 0.6f);
+
+            if (_feintDashTicks >= _feintDashTotal)
             {
-                _isSnapDashing = false;
+                _isFeintDashing = false;
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
-                EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 16, 8f, 18f, Visuals.Palette.ArcaneViolet, Visuals.Palette.HotCore, lengthScale: 0.9f);
-                SetAnimState(MinaAnimState.Hover);
+
+                bool instantChain = Main.rand.NextFloat() < (_state == BossPhaseState.Phase1_HexWaltz ? 0.42f : 0.58f);
+
+                // Если остались рывки в текущей волне -> либо 0 тиков, либо микро-пауза 5..13 тиков
+                if (_feintsRemaining > 0)
+                {
+                    if (instantChain)
+                        LaunchNextFeintDash(target);
+                    else
+                    {
+                        _feintPauseTicks = Main.rand.Next(5, 14);
+                        SetAnimState(MinaAnimState.Hover);
+                    }
+                }
+                // Если запланирована 2-я волна после ~1-секундной паузы-приманки
+                else if (_secondWaveFeints > 0)
+                {
+                    _feintPauseTicks = Math.Max(30, _baitPauseTicks);
+                    _feintsRemaining = _secondWaveFeints;
+                    _secondWaveFeints = 0;
+                    _baitPauseTicks = 0;
+                    SetAnimState(MinaAnimState.Hover);
+                }
+                // Если в финале цепочки запланирован удар в игрока (~230ms)
+                else if (_strikeFollowupCount > 0)
+                {
+                    if (instantChain)
+                    {
+                        _strikeFollowupCount--;
+                        LaunchSuddenPalmStrike(target);
+                    }
+                    else
+                    {
+                        _feintPauseTicks = 3;
+                        SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
+                    }
+                }
+                else
+                {
+                    // Завершился блеф или одиночный рывок — возвращаемся в парение с обновлённым таймером одиночного рывка
+                    _idleSnapCooldown = Main.rand.Next(Balance.IdleSnapCooldownMinTicks, Balance.IdleSnapCooldownMaxTicks);
+                    SetAnimState(MinaAnimState.Hover);
+                }
             }
             return true;
         }
 
-        // 2. Телеграф перед рывком с атакой ладонью (подстраивается только в первую половину телеграфа)
-        if (_palmTelegraphTicks > 0)
+        // 2. Пауза между рывками (либо 5..13 тиков, либо ~1 сек пауза-приманка между 1-й и 2-й волной)
+        if (_feintPauseTicks > 0)
         {
-            _palmTelegraphTicks--;
-            float chargeT = 1f - _palmTelegraphTicks / (float)Math.Max(1, _palmTelegraphTotal);
+            _feintPauseTicks--;
+            // Во время длинной 1-секундной паузы она мягко покачивается в воздухе, сбивая игрока с толку
+            NPC.velocity = new Vector2(NPC.velocity.X * 0.78f, MathF.Sin(_stateTimer * 0.12f) * 1.4f);
+            NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
 
-            if (chargeT < 0.55f)
+            if (_feintPauseTicks == 0)
             {
-                Vector2 predicted = target.Center + target.velocity * 8f;
-                _palmDashDir = (predicted - NPC.Center).SafeNormalize(Vector2.UnitX);
-                _palmDashAngle = _palmDashDir.ToRotation();
-                NPC.spriteDirection = _palmDashDir.X >= 0f ? 1 : -1;
+                if (_feintsRemaining > 0)
+                    LaunchNextFeintDash(target);
+                else if (_strikeFollowupCount > 0)
+                {
+                    _strikeFollowupCount--;
+                    LaunchSuddenPalmStrike(target);
+                }
             }
+            return true;
+        }
 
-            // Небольшой отход назад перед броском (squash/anticipation)
-            NPC.velocity = -_palmDashDir * (1.8f * (1f - chargeT));
-            SetAnimFrameDirect(MinaAnimState.PalmStrike, chargeT < 0.65f ? 0 : 1);
+        // 3. Активный ВНЕЗАПНЫЙ удар ладонью сквозь игрока (~230ms до цели)
+        if (_isSuddenStrikeActive)
+        {
+            _strikeTicks++;
 
-            if (_palmTelegraphTicks == 0)
+            if (_strikeTicks <= _strikeRushTicks)
             {
-                _isPalmStrikeActive = true;
-                _palmStrikeTicks = 0;
-                float speed = 44f * _orbProfile.DashSpeedMultiplier;
-                NPC.velocity = _palmDashDir * speed;
-                NPC.damage = Balance.BasePalmStrikeDamage;
+                NPC.velocity = _strikeDir * _strikeSpeed;
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
 
-                MinaAudio.PlayOneShot(MinaCue.PalmImpact, NPC.Center);
-                PulseCamera(NPC.Center, _palmDashDir, 18f, 16f, 18);
-                EffectDrawing.SpawnParallaxNeedleWave(NPC.Center, 28, 12f, 34f, Visuals.Palette.AmuletRuby, Visuals.Palette.AmuletGold, lengthScale: 1.35f, coneAngle: _palmDashAngle + MathHelper.Pi, coneSpread: 0.9f);
+                float tilt = NPC.spriteDirection == 1 ? _strikeAngle : MathHelper.WrapAngle(_strikeAngle - MathHelper.Pi);
+                NPC.rotation = MathHelper.Clamp(tilt * 0.42f, -0.52f, 0.52f);
 
                 if (!Main.dedServ)
                 {
-                    ScreenPostProcessSystem.TriggerFisheye(NPC.Center, strength: -0.36f, radius: 1.05f, decay: 0.14f);
-                    ScreenPostProcessSystem.TriggerEdgeDepth(NPC.Center, strength: 0.55f, radius: 1.2f, decay: 0.16f);
-                    ScreenPostProcessSystem.TriggerPixelSort(NPC.Center, strength: 0.92f, angle: _palmDashAngle, threshold: 0.14f, streakLength: 0.24f, decay: 0.18f);
-                    ScreenPostProcessSystem.TriggerNuclearBw(NPC.Center, strength: 0.72f, contrast: 5.5f, flashBoost: 0.26f, decay: 0.28f);
-                }
+                    // Лёгкий направленный MotionBlur экрана на полёте ведьмы к игроку
+                    Vector2 velUv = Vector2.Clamp(-_strikeDir * 0.016f, new Vector2(-0.022f), new Vector2(0.022f));
+                    ScreenPostProcessSystem.RequestNineLivesPostProcess(new NineLivesPostProcessParams
+                    {
+                        Active = true,
+                        PlayerWorldCenter = NPC.Center,
+                        VelocityUv = velUv,
+                        MotionBlurStrength = 0.22f
+                    });
 
-                if (Main.netMode != NetmodeID.MultiplayerClient)
-                    MinaTransientVfxProjectile.SpawnPalmRiftSlash(NPC.GetSource_FromAI(), NPC.Center + _palmDashDir * 140f, _palmDashAngle, lengthPx: 620f);
-            }
-            return true;
-        }
-
-        // 3. Активный полёт рывком ладонью вперёд
-        if (_isPalmStrikeActive)
-        {
-            _palmStrikeTicks++;
-            const int rushEnd = 16;
-            const int recoverEnd = 28;
-
-            if (_palmStrikeTicks <= rushEnd)
-            {
-                SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
-                // Оставляет тонкий наклон по оси атаки (зеркалим для направления вправо/влево)
-                float tilt = NPC.spriteDirection == 1 ? _palmDashAngle : MathHelper.WrapAngle(_palmDashAngle - MathHelper.Pi);
-                NPC.rotation = MathHelper.Clamp(tilt * 0.45f, -0.55f, 0.55f);
-
-                if (_palmStrikeTicks % 3 == 0 && !Main.dedServ)
-                {
-                    Dust d = Dust.NewDustPerfect(NPC.Center + Main.rand.NextVector2Circular(26f, 26f),
-                        DustID.PurpleTorch, -_palmDashDir * Main.rand.NextFloat(4f, 10f), Alpha: 25, Scale: 1.8f);
-                    d.noGravity = true;
+                    if (_strikeTicks % 4 == 0 && _strikeTicks <= _strikeRushTicks - 3)
+                    {
+                        ScreenPostProcessSystem.TriggerPixelSort(
+                            worldCenter: NPC.Center,
+                            strength: 0.52f,
+                            angle: _strikeAngle + MathHelper.Pi,
+                            threshold: 0.20f,
+                            streakLength: 0.16f,
+                            decay: 0.26f
+                        );
+                    }
                 }
             }
             else
             {
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 3);
-                NPC.velocity *= 0.74f;
-                NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.30f);
-
-                if (_palmStrikeTicks == rushEnd + 1)
-                {
+                NPC.velocity *= 0.68f;
+                NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.35f);
+                if (_strikeTicks == _strikeRushTicks + 1)
                     NPC.damage = Balance.BaseContactDamage;
-                    // Финальная вспышка-взрыв от торможения после удара ладонью
-                    if (Main.netMode != NetmodeID.MultiplayerClient)
-                        MinaTransientVfxProjectile.SpawnRubyExplosion(NPC.GetSource_FromAI(), NPC.Center + _palmDashDir * 36f, 160f);
-                    if (!Main.dedServ && _palmStrikeRemainingInCombo == 0)
-                        ScreenPostProcessSystem.TriggerBlackFlash(NPC.Center, _palmDashAngle, 0.85f, 14);
-                }
             }
 
-            if (_palmStrikeTicks >= recoverEnd)
+            if (_strikeTicks >= _strikeTotalTicks)
             {
-                _isPalmStrikeActive = false;
-                NPC.damage = Balance.BaseContactDamage;
+                _isSuddenStrikeActive = false;
+                NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
+                NPC.damage = Balance.BaseContactDamage;
 
-                if (_palmStrikeRemainingInCombo > 0)
+                if (_strikeFollowupCount > 0)
                 {
-                    _palmStrikeRemainingInCombo--;
-                    BeginSinglePalmStrike(target, telegraphTicks: _state == BossPhaseState.Desperate_SampoCollapse ? 14 : 17);
+                    _feintsRemaining = 1;
+                    LaunchNextFeintDash(target);
                 }
                 else
                 {
+                    _idleSnapCooldown = Main.rand.Next(Balance.IdleSnapCooldownMinTicks, Balance.IdleSnapCooldownMaxTicks);
                     SetAnimState(MinaAnimState.Hover);
                 }
             }
@@ -691,38 +868,35 @@ public sealed partial class MinaTheWitchBoss
         return false;
     }
 
-    private void DrawPalmStrikeTelegraph(SpriteBatch sb, Vector2 screenPos)
+    /// <summary>
+    /// Пока комбо с рывками в КД, Мина не просто нудно летает за игроком, а периодически
+    /// делает по 1 резкому рывку в сторону / вверх / вниз!
+    /// </summary>
+    private void HoverWithPeriodicSingleSnap(Player target, float horizontalOffset, float verticalOffset, float lerpFactor, float maxSpeed)
     {
-        float charge = 1f - _palmTelegraphTicks / (float)Math.Max(1, _palmTelegraphTotal);
-        Vector2 startScreen = NPC.Center - screenPos;
-        Vector2 perp = new(-_palmDashDir.Y, _palmDashDir.X);
-        float len = 1050f;
-        float halfW = MathHelper.Lerp(42f, 22f, charge);
-        float pulse = 0.75f + 0.25f * MathF.Sin(Main.GlobalTimeWrappedHourly * 40f);
-
-        Texture2D ribbon = EffectDrawing.SoftBeamRibbon;
-        Texture2D ray = EffectDrawing.ElongatedNeedleRay;
-        Vector2 rayOrig = new(0f, ray.Height * 0.5f);
-
-        sb.Draw(ribbon, startScreen, null, EffectDrawing.Emission(Visuals.Palette.AmuletRuby, (0.16f + 0.24f * charge) * pulse),
-            _palmDashAngle, new Vector2(0f, ribbon.Height * 0.5f), new Vector2(len / ribbon.Width, (halfW * 2.2f) / ribbon.Height), SpriteEffects.None, 0f);
-
-        for (int s = -1; s <= 1; s += 2)
+        if (--_idleSnapCooldown <= 0)
         {
-            Vector2 railPos = startScreen + perp * (s * halfW);
-            sb.Draw(ray, railPos, null, EffectDrawing.Emission(Visuals.Palette.AmuletGold, (0.55f + 0.45f * charge) * pulse),
-                _palmDashAngle, rayOrig, new Vector2(len / ray.Width, 6f / ray.Height), SpriteEffects.None, 0f);
+            _idleSnapCooldown = Main.rand.Next(Balance.IdleSnapCooldownMinTicks, Balance.IdleSnapCooldownMaxTicks);
+            StartSingleRepositionSnap(target);
+            return;
         }
+
+        SetAnimState(MinaAnimState.Hover);
+        float side = MathF.Sin(_stateTimer * 0.03f) >= 0f ? 1f : -1f;
+        Vector2 desired = target.Center + new Vector2(horizontalOffset * side, -verticalOffset + MathF.Cos(_stateTimer * 0.06f) * 34f);
+        Vector2 delta = desired - NPC.Center;
+        if (delta.Length() > maxSpeed)
+            delta = Vector2.Normalize(delta) * maxSpeed;
+
+        NPC.velocity = Vector2.Lerp(NPC.velocity, delta, lerpFactor);
     }
 
     // =========================================================================
-    // СПАВНЕРЫ СНАРЯДОВ (Noita + намек на Axiom Orb)
+    // СПАВНЕРЫ СНАРЯДОВ
     // =========================================================================
     private void SpawnAmuletWardOrbs()
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
-
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
         int type = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
         for (int i = 0; i < _orbProfile.AmuletWardCount; i++)
             Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, Vector2.Zero, type, 0, 0f, Main.myPlayer, NPC.whoAmI, i);
@@ -730,9 +904,7 @@ public sealed partial class MinaTheWitchBoss
 
     private void FireAxiomSparkFan(Player target, int count, float spreadRad)
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
-
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
         Vector2 baseDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         float speed = 11.5f * _orbProfile.ProjectileSpeedMultiplier;
         int dmg = GetScaledProjectileDamage(0.95f);
@@ -748,9 +920,7 @@ public sealed partial class MinaTheWitchBoss
 
     private void FireSparkRingWithGap(Player target, int count, int gapCount, float speed)
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
-
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
         int safeStart = Main.rand.Next(0, count);
         float baseAngle = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX).ToRotation();
         int dmg = GetScaledProjectileDamage(0.95f);
@@ -759,9 +929,7 @@ public sealed partial class MinaTheWitchBoss
         for (int i = 0; i < count; i++)
         {
             int dist = (i - safeStart + count) % count;
-            if (dist < gapCount)
-                continue;
-
+            if (dist < gapCount) continue;
             float ang = baseAngle + i * (MathHelper.TwoPi / count);
             Projectile.NewProjectile(NPC.GetSource_FromAI(), NPC.Center, ang.ToRotationVector2() * speed, type, dmg, 0f, Main.myPlayer, ai0: i % 2);
         }
@@ -770,8 +938,7 @@ public sealed partial class MinaTheWitchBoss
     private void FireMinaBlackHole(Player target)
     {
         MinaAudio.PlayOneShot(MinaCue.BlackHoleCast, NPC.Center);
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
 
         Vector2 dir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         int count = _orbProfile.UnlocksRecursiveSplit ? 2 : 1;
@@ -788,8 +955,7 @@ public sealed partial class MinaTheWitchBoss
     private void SpawnAxiomPrismTriangle(Player target)
     {
         MinaAudio.PlayOneShot(MinaCue.AxiomNodeLock, NPC.Center);
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
 
         int type = ModContent.ProjectileType<MinaAxiomPrismNodeProjectile>();
         int dmg = GetScaledProjectileDamage(1.25f);
@@ -800,7 +966,6 @@ public sealed partial class MinaTheWitchBoss
         Vector2 p1 = target.Center + (baseRot + MathHelper.TwoPi / 3f).ToRotationVector2() * r;
         Vector2 p2 = target.Center + (baseRot + MathHelper.TwoPi * 2f / 3f).ToRotationVector2() * r;
 
-        // Каждый узел целится в следующий по часовой стрелке — собирается треугольный лазерный приговор
         Projectile.NewProjectile(NPC.GetSource_FromAI(), p0, Vector2.Zero, type, dmg, 0f, Main.myPlayer, p1.X, p1.Y, _orbProfile.OrbCount);
         Projectile.NewProjectile(NPC.GetSource_FromAI(), p1, Vector2.Zero, type, dmg, 0f, Main.myPlayer, p2.X, p2.Y, _orbProfile.OrbCount);
         Projectile.NewProjectile(NPC.GetSource_FromAI(), p2, Vector2.Zero, type, dmg, 0f, Main.myPlayer, p0.X, p0.Y, _orbProfile.OrbCount);
@@ -828,9 +993,7 @@ public sealed partial class MinaTheWitchBoss
 
     private void SpawnOmegaSawPair(Player target)
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-            return;
-
+        if (Main.netMode == NetmodeID.MultiplayerClient) return;
         int type = ModContent.ProjectileType<MinaOmegaSawProjectile>();
         int dmg = GetScaledProjectileDamage(1.30f);
         for (int side = -1; side <= 1; side += 2)

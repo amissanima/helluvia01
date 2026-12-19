@@ -13,10 +13,6 @@ using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-/// <summary>
-/// Контракт для снарядов MinaTheWitchBoss, которые рисуются в цветном проходе
-/// MinaScenePass поверх полноэкранного ЧБ / пересвета / тумана.
-/// </summary>
 public interface IMinaDeferredColoredVisual
 {
     int ColoredDrawOrder { get; }
@@ -217,7 +213,6 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             targetTransform
         );
 
-        // 1. Фоновые круги / арены (ColoredDrawOrder < 10)
         int split = 0;
         while (split < count && entries[split].Order < 10)
         {
@@ -226,14 +221,12 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             split++;
         }
 
-        // 2. Передний план: лазеры, глаза, узлы Axiom (ColoredDrawOrder >= 10)
         for (int i = split; i < count; i++)
         {
             if (Main.projectile[entries[i].ProjIndex].ModProjectile is IMinaDeferredColoredVisual fg)
                 fg.DrawColoredPass(sb, targetTransform);
         }
 
-        // 3. Поверх ЧБ-слоя во время 11+ Orbs Apotheosis — подсознательные вспышки текста
         if (TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetSubliminalAxiomText(out string flashText))
         {
             sb.End();
@@ -262,7 +255,6 @@ public sealed class MinaFlightBuffPlayer : ModPlayer
 {
     public override void PreUpdateMovement()
     {
-        // Как у MestarienMestari: даём бесконечное время крыльев, чтобы бой оставался честным и динамичным
         if (MinaScenePass.IsBossFightActive)
         {
             if (Player.wingTimeMax > 0)
