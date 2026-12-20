@@ -6899,6 +6899,11 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
 
             // Вектор видимой скорости (учитывает и движение в XY, и перспективный разлёт на зрителя)
             Vector2 apparentVel = p.Velocity * p.DepthZ + (worldPos - cameraWorldCenter) * p.VelocityZ * 0.55f;
+            if (MinaGravityWake.Active)
+            {
+                screenPos += MinaGravityWake.Offset(screenPos + Main.screenPosition, out Vector2 wake);
+                apparentVel += wake * 0.43f;
+            }
             float rot = apparentVel.LengthSquared() > 0.001f ? apparentVel.ToRotation() : p.Offset.ToRotation();
             float speedMag = apparentVel.Length();
 

@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using helluvia01.Content.Particles;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
@@ -61,6 +62,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float end = Gather - 6f - 24f * distance - 4f * depth;
             float t = Unit((recall - start) / (end - start));
             float twist = 0.84f + 0.45f * MathF.Sin(angle * 1.7f);
+            if (MinaGravityWake.Active)
+                goal += MinaGravityWake.Offset(goal + Main.screenPosition, out _) * (0.35f + depth * 0.4f);
             Vector2 delta = (goal - origin) * open;
             Vector2 p = points[i] = origin + FarOrbit(delta, t, twist);
             float fade = visibility[i] = open * (1f - MathHelper.SmoothStep(0f, 1f, Unit((t - 0.83f) / 0.17f)));

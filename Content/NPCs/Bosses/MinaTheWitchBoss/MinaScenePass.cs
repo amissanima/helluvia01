@@ -173,7 +173,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         // Terraria кэширует Main.backgroundTarget на несколько кадров и между обновлениями
         // сдвигает кэш со 100% скоростью камеры, а при перерисовке откидывает параллакс назад!
         // Принудительно обновляем фоновый таргет каждый кадр, пока открыто живое космическое небо.
-        bool liveSky = hasBoss && (boss!.StarsOpen || boss.VoidSkyActive || boss.IvorySkyActive);
+        bool liveSky = hasBoss && (MinaGravityWake.Active || boss!.StarsOpen || boss.VoidSkyActive || boss.IvorySkyActive);
         // Refresh once more on exit to retire the last cached sky.
         if (liveSky || _liveSkyLastFrame)
             Main.renderNow = true;
