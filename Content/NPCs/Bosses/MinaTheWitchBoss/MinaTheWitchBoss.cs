@@ -280,7 +280,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             }
         }
 
-        if (!Main.dedServ) TickDashFeedback();
+        if (!Main.dedServ)
+        {
+            TickWardResonance();
+            TickDashFeedback();
+        }
         // Once launched, finish the short pursuit before another encounter script can reset it.
         if (!PalmPursuing && HoldForRuby()) return;
         if (HoldWardGesture()) return;
@@ -634,7 +638,10 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 origin = frameRect.Size() * 0.5f;
         float scale = GetDrawScale(frameRect);
         Vector2 drawCenter = NPC.Center - screenPos;
-        DrawDashFeedback(spriteBatch, tex, screenPos);
+        var resonance = ResonantPalette();
+        Texture2D? resonanceMask = _resonance[1] > 0.01f || _resonance[2] > 0.01f
+            ? MinaResonanceArt.Mask(tex) : null;
+        DrawDashFeedback(spriteBatch, tex, screenPos, resonance);
         float time = Main.GlobalTimeWrappedHourly;
 
         float introAlpha = _state == BossPhaseState.IntroRitual
@@ -695,17 +702,22 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
+        if (_resonance[0] + _resonance[1] + _resonance[2] > 0.01f)
+            DrawResonanceAura(spriteBatch, drawCenter,
+                GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos, time);
+
         // 4. Короткие остаточные силуэты на рывке
         if (introAlpha >= 0.99f)
         {
             _afterimages.Draw(
                 spriteBatch, tex, origin,
-                darkColor: Visuals.Palette.ObsidianVoid,
-                primaryColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
-                coreColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore,
+                darkColor: resonance.ObsidianVoid,
+                primaryColor: _isSuddenStrikeActive ? resonance.AmuletRuby : resonance.ArcaneViolet,
+                coreColor: _isSuddenStrikeActive ? resonance.AmuletGold : resonance.HotCore,
                 maxAgeSeconds: 0.16f,
                 opacity: _isSuddenStrikeActive ? 0.72f : 0.48f,
-                chromaSpreadPx: _isSuddenStrikeActive ? 5.5f : 2.8f
+                chromaSpreadPx: _isSuddenStrikeActive ? 5.5f : 2.8f,
+                silhouette: resonanceMask, umbra: _resonance[1], prism: _resonance[2]
             );
         }
 
@@ -724,9 +736,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 effects: CurrentSpriteEffects,
                 blurStrength: _spriteBlurIntensity,
                 isSuddenStrike: _isSuddenStrikeActive,
-                palette: Visuals.Palette
+                palette: resonance
             );
         }
+
+        DrawResonanceContour(spriteBatch, resonanceMask, drawCenter, frameRect, origin, scale);
 
         // 6. Основной спрайт ведьмочки
         float dissolve = _state == BossPhaseState.IntroRitual ? Math.Clamp(1f - introAlpha, 0f, 1f) : 0f;
@@ -734,7 +748,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             texture: tex,
             screenPos: drawCenter,
             sourceRect: frameRect,
-            baseTint: drawColor * introAlpha,
+            baseTint: Color.Lerp(Color.Lerp(drawColor, new Color(142, 137, 165), 0.45f * _resonance[1]),
+                Color.White, 0.35f * _resonance[2]) * introAlpha,
             rotation: NPC.rotation,
             origin: origin,
             scale: new Vector2(scale),
@@ -749,7 +764,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         {
             float pulse = 0.85f + 0.15f * MathF.Sin(time * 8f);
             spriteBatch.Draw(_glowTexture.Value, drawCenter, frameRect,
-                EffectDrawing.Emission(Visuals.Palette.HotCore, pulse * introAlpha),
+                EffectDrawing.Emission(resonance.HotCore, pulse * introAlpha),
                 NPC.rotation, origin, scale, CurrentSpriteEffects, 0f);
         }
 
@@ -757,7 +772,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 eyeL = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX - anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
         Vector2 eyeR = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX + anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
         Vector2 amulet = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos;
-        EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, Visuals.Palette);
+        EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, resonance);
 
         DrawWardGesture(spriteBatch, screenPos);
 

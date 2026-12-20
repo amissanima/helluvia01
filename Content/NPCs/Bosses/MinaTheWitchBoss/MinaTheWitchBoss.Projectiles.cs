@@ -322,6 +322,9 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
         else if (SlotIndex == 2) TickWhite(boss, orbit);
         else Projectile.Center = orbit;
 
+        if (!Main.dedServ && (WardCasting || Age > 0))
+            boss.ObserveWardResonance(SlotIndex, WardCasting ? 0.65f : 1f);
+
         if (!WardCasting && Age > 0 && Age <= 9)
             boss.PublishWardGesture(SlotIndex, 1, (Age - 1f) / 9f);
 

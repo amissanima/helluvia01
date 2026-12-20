@@ -115,7 +115,7 @@ public sealed partial class MinaTheWitchBoss
 
     internal void StartCounter(Player target)
     {
-        if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
+        if (_isFeintDashing) ResonantNeedlePath(_feintStartPos, NPC.Center, false);
         ResetAttackTransientState();
         _counterTarget = target.whoAmI;
         _palmOrigin = NPC.Center;
@@ -171,7 +171,7 @@ public sealed partial class MinaTheWitchBoss
         MinaRupture.Trace(_palmOrigin, NPC.Center, true);
         if (_counterTick >= Pursuit + FollowThrough)
         {
-            NeedlePath(_palmOrigin, NPC.Center, true);
+            ResonantNeedlePath(_palmOrigin, NPC.Center, true);
             NPC.velocity = Vector2.Zero;
             NPC.damage = Balance.BaseContactDamage;
             _counterTarget = -1;
@@ -207,19 +207,20 @@ public sealed partial class MinaTheWitchBoss
         TriggerThroughPierceEruption(player, direction, confirmedDashHit: true);
     }
 
-    private static void MovingNeedles(Vector2 from, Vector2 to, bool palm)
+    private void MovingNeedles(Vector2 from, Vector2 to, bool palm)
     {
         if (Main.dedServ || Vector2.DistanceSquared(from, to) < 25f) return;
         Vector2 movement = to - from;
+        var palette = ResonantPalette();
         int count = Math.Clamp((int)(movement.Length() / 26f), 1, 10);
         for (int i = 0; i < count; i++)
             EffectDrawing.SpawnParallaxNeedleWave(from + movement * ((i + 0.5f) / count),
-                1, 8f, palm ? 24f : 16f, palm ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
-                Visuals.Palette.HotCore, drag: 0.89f, minLife: 8, maxLife: 15,
+                1, 8f, palm ? 24f : 16f, palm ? palette.AmuletRuby : palette.ArcaneViolet,
+                palette.HotCore, drag: 0.89f, minLife: 8, maxLife: 15,
                 lengthScale: 1.22f, coneAngle: movement.ToRotation(), coneSpread: 0.08f);
     }
 
-    internal static void NeedlePath(Vector2 from, Vector2 to, bool palm, bool orb = false)
+    internal static void NeedlePath(Vector2 from, Vector2 to, bool palm, bool orb = false, EffectDrawing.MinaBossPalette? palette = null)
     {
         if (Main.dedServ) return;
         Vector2 delta = to - from;
@@ -228,8 +229,10 @@ public sealed partial class MinaTheWitchBoss
         float angle = delta.ToRotation();
         Vector2 side = new Vector2(-delta.Y, delta.X) / length;
         int count = Math.Clamp((int)(length / (orb ? 45f : 26f)), 5, orb ? 20 : 40);
-        Color glow = palm ? new Color(248, 12, 52) : Visuals.Palette.ArcaneViolet;
-        Color core = orb ? new Color(255, 125, 128) : palm ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore;
+        Color glow = palette != null ? (palm ? palette.AmuletRuby : palette.ArcaneViolet) :
+            palm ? new Color(248, 12, 52) : Visuals.Palette.ArcaneViolet;
+        Color core = orb ? new Color(255, 125, 128) :
+            palm ? (palette ?? Visuals.Palette).AmuletGold : (palette ?? Visuals.Palette).HotCore;
         for (int i = 0; i < count; i++)
         {
             Vector2 position = from + delta * ((i + 0.5f) / count) + side * Main.rand.NextFloat(-7f, 7f);
