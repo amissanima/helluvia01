@@ -200,17 +200,11 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
         }
         else if (Mode == 1)
         {
-            Vector2 playerHitOrigin = ConfirmedDashHit
-                ? _dashHitOrigin
-                : (Projectile.Center - Angle.ToRotationVector2() * 32f);
-            var blackFlameV = EffectDrawing.BlackFlameVBurstProfile.MinaDashPierce with { Seed = seed };
-
             DrawPalmFracture(sb, progress);
             if (ConfirmedDashHit && Age < EffectDrawing.MinaDashHitRayTicks)
                 EffectDrawing.DrawMinaDashHitRays(sb, _dashHitOrigin, Angle, Age);
             if (Age < ImpactCharge)
             {
-                EffectDrawing.DrawBlackFlameVBurst(sb, playerHitOrigin, Angle, progress, blackFlameV, opacity: 1f, transformMatrix: targetTransform);
                 DrawCompression(sb);
                 return;
             }
@@ -223,8 +217,6 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
                 seed: seed,
                 transformMatrix: targetTransform
             );
-            // V-образные чёрные огненные языки поверх вспышки прорыва (расходятся от игрока под +-44° по направлению удара!)
-            EffectDrawing.DrawBlackFlameVBurst(sb, playerHitOrigin, Angle, progress, blackFlameV, opacity: 1.05f, transformMatrix: targetTransform);
         }
         else
         {

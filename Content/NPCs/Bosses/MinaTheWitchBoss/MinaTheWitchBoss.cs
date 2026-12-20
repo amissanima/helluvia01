@@ -368,7 +368,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Lighting.AddLight(NPC.Center, light);
     }
 
-    public override bool CanHitPlayer(Player target, ref int cooldownSlot) => !_isSuddenStrikeActive;
+    // Body overlap is harmless in every phase; the palm and projectiles resolve their own damage.
+    public override bool CanHitPlayer(Player target, ref int cooldownSlot) => false;
 
     internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir, bool confirmedDashHit = false)
     {
