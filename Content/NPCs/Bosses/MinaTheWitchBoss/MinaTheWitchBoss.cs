@@ -727,6 +727,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
+        DrawWardThreads(spriteBatch, screenPos, introAlpha, front: false);
+
         // 6. Основной спрайт ведьмочки
         float dissolve = _state == BossPhaseState.IntroRitual ? Math.Clamp(1f - introAlpha, 0f, 1f) : 0f;
         EffectDrawing.DrawErosionDissolve(
@@ -751,6 +753,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 EffectDrawing.Emission(Visuals.Palette.HotCore, pulse * introAlpha),
                 NPC.rotation, origin, scale, CurrentSpriteEffects, 0f);
         }
+
+        DrawWardThreads(spriteBatch, screenPos, introAlpha, front: true);
 
         // 7. Точное покадровое свечение глаз и амулета (привязано к реальной позе кадра 4×4!)
         Vector2 eyeL = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX - anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
