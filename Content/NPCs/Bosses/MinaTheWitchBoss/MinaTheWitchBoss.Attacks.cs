@@ -794,7 +794,7 @@ public sealed partial class MinaTheWitchBoss
         if (_palmAge >= MaxPalmGap - PalmStarLeadTicks && !StarsOpen &&
             !_isSuddenStrikeActive && _charge == 0 && !PalmFollowupPause)
         {
-            if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
+            if (_isFeintDashing) ResonantNeedlePath(_feintStartPos, NPC.Center, false);
             _isFeintDashing = false;
             _feintsRemaining = _secondWaveFeints = _feintPauseTicks = _strikeFollowupCount = 0;
             BeginPalmCharge(PalmStarLeadTicks, fallback: true);
@@ -845,7 +845,7 @@ public sealed partial class MinaTheWitchBoss
 
             if (_feintDashTicks >= _feintDashTotal)
             {
-                NeedlePath(_feintStartPos, _feintEndPos, false);
+                ResonantNeedlePath(_feintStartPos, _feintEndPos, false);
                 _isFeintDashing = false;
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
@@ -996,7 +996,7 @@ public sealed partial class MinaTheWitchBoss
 
             if (_strikeTicks >= PalmPursuitTicks + PalmRecoveryTicks)
             {
-                NeedlePath(_palmOrigin, NPC.Center, true);
+                ResonantNeedlePath(_palmOrigin, NPC.Center, true);
                 _isSuddenStrikeActive = false;
                 _strikeTarget = -1;
                 _strikeVictim = null;

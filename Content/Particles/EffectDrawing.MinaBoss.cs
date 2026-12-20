@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Particles;
 
@@ -668,6 +669,8 @@ public static partial class EffectDrawing
         Vector2 span = new(bounds.Width, bounds.Height);
         Vector2 camera = Main.screenPosition;
         float time = Main.GlobalTimeWrappedHourly;
+        Matrix inverseView = Matrix.Invert(Main.GameViewMatrix.TransformationMatrix);
+        Vector2 padding = MinaGravityWake.Padding();
         Color tint = new(246, 247, 255);
         Texture2D diamond = SoftSharpDiamond, bloom = SoftBloomCircle;
         Vector2 diamondOrigin = diamond.Size() * 0.5f, bloomOrigin = bloom.Size() * 0.5f;
@@ -679,6 +682,7 @@ public static partial class EffectDrawing
                 relative.X - MathF.Floor(relative.X / span.X) * span.X,
                 relative.Y - MathF.Floor(relative.Y / span.Y) * span.Y);
 
+            MinaGravityWake.WarpStar(sb, ref p, padding, inverseView, tint, intensity);
             bool accent = i % 3 == 0;
             if (flare > 0f)
             {
@@ -737,6 +741,8 @@ public static partial class EffectDrawing
         Rectangle bounds = GetFullViewportRect(transform, minPaddingPx: 0);
         float spanW = Math.Max(1f, bounds.Width);
         float spanH = Math.Max(1f, bounds.Height);
+        Matrix inverseView = Matrix.Invert(Main.GameViewMatrix.TransformationMatrix);
+        Vector2 padding = beginEndBatch ? Vector2.Zero : MinaGravityWake.Padding();
 
         if (beginEndBatch)
         {
@@ -756,6 +762,7 @@ public static partial class EffectDrawing
             float size = 15f * s.Scale * (0.72f + 0.38f * twinkle);
             Color starCol = s.ColorKind == 1 ? p.AmuletGold : (s.ColorKind == 2 ? p.AmuletRuby : p.ArcaneViolet);
 
+            MinaGravityWake.WarpStar(sb, ref pos, padding, inverseView, starCol, alpha);
             sb.Draw(bloom, pos, null, Emission(starCol, 0.48f * alpha),
                 0f, bloom.Size() * 0.5f, (size * 1.75f) / bloom.Width, SpriteEffects.None, 0f);
             sb.Draw(flare, pos, null, Emission(starCol, 0.94f * alpha),

@@ -14,7 +14,7 @@ public sealed record MinaBalanceProfile
 {
     public int BaseMaxLife { get; init; } = 280_000;
     public int BaseDefense { get; init; } = 38;
-    public int BaseContactDamage { get; init; } = 90;
+    public int BaseContactDamage { get; init; } = 0;
     public int BasePalmStrikeDamage { get; init; } = 145;
     public int BaseProjectileDamage { get; init; } = 105;
 

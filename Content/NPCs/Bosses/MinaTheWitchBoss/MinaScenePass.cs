@@ -44,7 +44,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     private bool _liveSkyLastFrame;
 
     public int Priority => 55;
-    public bool IsActive => BlackSky || VoidSky || IvorySky || IsDrawingColored || _eclipseFade > 0.01f ||
+    public bool IsActive => MinaCommittedPalmPlayer.LocalEvadeCueActive || BlackSky || VoidSky || IvorySky || IsDrawingColored || _eclipseFade > 0.01f ||
         (TryGetActiveBoss(out var boss) && (boss.PalmStarFlare > 0f || boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None));
 
     public static bool IsDeferredToColoredPass =>
@@ -388,7 +388,8 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         }
 
         bool drawingColored = IsDrawingColored;
-        if (!drawingColored && refuge is null && blackSpectacle is null && whiteSpectacle is null)
+        if (!drawingColored && refuge is null && blackSpectacle is null && whiteSpectacle is null &&
+            !MinaCommittedPalmPlayer.LocalEvadeCueActive)
             return;
 
         _lastColoredFrame = Main.GameUpdateCount;
@@ -440,6 +441,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         refuge?.DrawRefugeSpectacle(sb, targetTransform, AccentStretch(refuge) > 0f);
         blackSpectacle?.DrawBlackSpectacle(sb, targetTransform, canvasWidth, canvasHeight, _voidAbyssActive);
         whiteSpectacle?.DrawWhiteSpectacle(sb, targetTransform);
+        MinaCommittedPalmPlayer.DrawLocalEvadeCue(sb);
 
         if (TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetSubliminalAxiomText(out string flashText))
         {

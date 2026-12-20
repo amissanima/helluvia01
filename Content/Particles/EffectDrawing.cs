@@ -4712,7 +4712,8 @@ private static Effect? GetAcidBeamShader()
             Color coreColor,
             float maxAgeSeconds = 0.24f,
             float opacity = 0.85f,
-            float chromaSpreadPx = 3.5f)
+            float chromaSpreadPx = 3.5f,
+            Texture2D? silhouette = null, float umbra = 0f, float prism = 0f)
         {
             if (Main.dedServ || texture == null || opacity <= 0.01f)
                 return;
@@ -4736,6 +4737,34 @@ private static Effect? GetAcidBeamShader()
                 float alpha = life * life * opacity;
                 Vector2 screenPos = s.WorldPos - Main.screenPosition;
                 Vector2 shift = s.Rotation.ToRotationVector2() * (chromaSpreadPx * (1f - life));
+
+                if (silhouette != null && umbra > 0.01f)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Vector2 rim = (k * MathHelper.PiOver2).ToRotationVector2() * (2f + 1.5f * life);
+                        sb.Draw(silhouette, screenPos + rim, s.SourceRect,
+                            Emission(new Color(226, 230, 255), alpha * umbra * 0.75f),
+                            s.Rotation, origin, s.Scale, s.Effects, 0f);
+                    }
+                    sb.Draw(silhouette, screenPos, s.SourceRect, Surface(Color.Black, alpha * umbra * 0.95f),
+                        s.Rotation, origin, s.Scale, s.Effects, 0f);
+                }
+                if (silhouette != null && prism > 0.01f)
+                {
+                    Vector2 chroma = new Vector2(3.2f + 3.8f * (1f - life), 0f).RotatedBy(s.Rotation);
+                    sb.Draw(silhouette, screenPos - chroma, s.SourceRect,
+                        Emission(new Color(126, 214, 255), alpha * prism * 0.43f),
+                        s.Rotation, origin, s.Scale, s.Effects, 0f);
+                    sb.Draw(silhouette, screenPos + chroma, s.SourceRect,
+                        Emission(new Color(255, 160, 216), alpha * prism * 0.38f),
+                        s.Rotation, origin, s.Scale, s.Effects, 0f);
+                    sb.Draw(silhouette, screenPos, s.SourceRect,
+                        Emission(Color.White, alpha * prism * 0.38f),
+                        s.Rotation, origin, s.Scale, s.Effects, 0f);
+                }
+                if (silhouette != null)
+                    alpha *= 1f - 0.80f * Math.Clamp(Math.Max(umbra, prism), 0f, 1f);
 
                 // 1. Тёмная обсидиановая тень фантома
                 sb.Draw(texture, screenPos - shift, s.SourceRect, Surface(darkColor, alpha * 0.75f),
@@ -6899,6 +6928,11 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
 
             // Вектор видимой скорости (учитывает и движение в XY, и перспективный разлёт на зрителя)
             Vector2 apparentVel = p.Velocity * p.DepthZ + (worldPos - cameraWorldCenter) * p.VelocityZ * 0.55f;
+            if (MinaGravityWake.Active)
+            {
+                screenPos += MinaGravityWake.Offset(screenPos + Main.screenPosition, out Vector2 wake);
+                apparentVel += wake * 0.43f;
+            }
             float rot = apparentVel.LengthSquared() > 0.001f ? apparentVel.ToRotation() : p.Offset.ToRotation();
             float speedMag = apparentVel.Length();
 

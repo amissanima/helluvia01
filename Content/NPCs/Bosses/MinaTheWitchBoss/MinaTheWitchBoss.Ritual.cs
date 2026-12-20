@@ -86,7 +86,7 @@ public sealed partial class MinaTheWitchBoss
             new Vector2(d.Length() / pixel.Width, width / pixel.Height), SpriteEffects.None, 0f);
     }
 
-    private void DrawDashFeedback(SpriteBatch sb, Texture2D tex, Vector2 screen)
+    private void DrawDashFeedback(SpriteBatch sb, Texture2D tex, Vector2 screen, EffectDrawing.MinaBossPalette resonance)
     {
         Color gold = new Color(255, 185, 72, 0);
         Color hot = new Color(255, 245, 214, 0);
@@ -107,7 +107,7 @@ public sealed partial class MinaTheWitchBoss
                     new Vector2(frame.Width * 0.5f, 0f), e.Scale, e.Flip, 0f);
             }
             EffectDrawing.DrawMinaAmuletAndEyes(sb, e.Left - screen, e.Right - screen, e.Jewel - screen,
-                0.85f, Main.GlobalTimeWrappedHourly, 1f - decay, Visuals.Palette);
+                0.85f, Main.GlobalTimeWrappedHourly, 1f - decay, resonance);
         }
         DrawEcho(_older);
         DrawEcho(_recent);

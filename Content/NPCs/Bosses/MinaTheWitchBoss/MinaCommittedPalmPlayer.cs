@@ -6,6 +6,9 @@ using Microsoft.Xna.Framework;
 using MonoMod.RuntimeDetour;
 using Terraria;
 using Terraria.DataStructures;
+using Terraria.Audio;
+using Microsoft.Xna.Framework.Graphics;
+using helluvia01.Content.Particles;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
@@ -51,7 +54,55 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         return orig(player, source, slot, dodgeable);
     }
 
-    public override void OnEnterWorld() => _windows.Clear();
+    private const int EvadeCueTicks = 17;
+    private bool _evadeCue;
+    private ulong _evadeCueBirth;
+    private Vector2 _evadeOrigin, _evadeAxis;
+
+    public override void OnEnterWorld()
+    {
+        _windows.Clear();
+        _evadeCue = false;
+    }
+
+    private bool EvadeCueActive => _evadeCue && Main.GameUpdateCount - _evadeCueBirth < EvadeCueTicks &&
+        Player.active && !Player.dead;
+
+    internal static bool LocalEvadeCueActive => !Main.dedServ && !Main.gameMenu &&
+        Main.LocalPlayer.GetModPlayer<MinaCommittedPalmPlayer>().EvadeCueActive;
+
+    private void PlayEvadeCue()
+    {
+        if (Main.dedServ || Player.whoAmI != Main.myPlayer || Player.dead) return;
+        _evadeCueBirth = Main.GameUpdateCount;
+        _evadeCue = true;
+        _evadeOrigin = Player.Center;
+        _evadeAxis = Player.velocity.SafeNormalize(new Vector2(Player.direction, 0f));
+        Color pearl = new(181, 221, 255);
+        EffectDrawing.SpawnParallaxNeedleWave(_evadeOrigin, 10, 3f, 14f, pearl, Color.White,
+            drag: 0.87f, minLife: 8, maxLife: 17, lengthScale: 0.78f,
+            coneAngle: _evadeAxis.ToRotation() + MathHelper.Pi, coneSpread: 0.62f);
+        SoundEngine.PlaySound(SoundID.Item29 with { Volume = 0.30f, Pitch = 0.55f }, _evadeOrigin);
+    }
+
+    internal static void DrawLocalEvadeCue(SpriteBatch sb)
+    {
+        if (!LocalEvadeCueActive) return;
+        var cue = Main.LocalPlayer.GetModPlayer<MinaCommittedPalmPlayer>();
+        float t = (Main.GameUpdateCount - cue._evadeCueBirth) / (float)EvadeCueTicks;
+        float ease = 1f - (1f - t) * (1f - t);
+        float fade = (1f - t) * (1f - t);
+        Vector2 p = cue._evadeOrigin - Main.screenPosition + cue._evadeAxis * (16f * ease);
+        float angle = cue._evadeAxis.ToRotation();
+        Texture2D ring = EffectDrawing.SoftShockwaveRing;
+        Color pearl = new(190, 229, 255);
+        float diameter = 26f + 94f * ease;
+        sb.Draw(ring, p, null, EffectDrawing.Emission(pearl, 0.55f * fade),
+            angle, ring.Size() * 0.5f, new Vector2(diameter * 0.35f / ring.Width, diameter / ring.Height),
+            SpriteEffects.None, 0f);
+        EffectDrawing.DrawSharpCrossFlare(p, angle, 0.16f + 0.68f * t, 78f, 5f,
+            new Color(30, 42, 72), pearl, Color.White, fade * 0.85f, 0.35f);
+    }
 
     internal static ulong Begin(MinaTheWitchBoss boss, Player victim)
     {
@@ -127,6 +178,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
     internal bool ObserveDash(bool started)
     {
         bool usedForPalm = false;
+        bool newEvade = false;
         foreach (var entry in _windows)
         {
             DashWindow window = entry.Value;
@@ -139,10 +191,14 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
                 continue;
             }
             if (started && !Player.dead)
+            {
+                newEvade |= !window.Evaded;
                 window.Evaded = usedForPalm = true;
+            }
             if (--window.Remaining == 0 && window.ResultReceived && !window.Evaded)
                 Apply(window.Boss, window.Angle);
         }
+        if (newEvade) PlayEvadeCue();
         return usedForPalm;
     }
 

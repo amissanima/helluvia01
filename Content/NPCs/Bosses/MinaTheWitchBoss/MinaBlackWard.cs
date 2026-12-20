@@ -144,13 +144,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
             if (_voidSortIntensity < 0.004f) _voidSortIntensity = 0f;
         }
 
-        if (Age <= 0)
-        {
-            Projectile.Center = orbit;
-            if (Age < 0) { Projectile.ai[2]++; return; }
-            if (!boss.CanSendWard(1) || Main.netMode == NetmodeID.MultiplayerClient) return;
-            boss.ClaimWardSlot(1);
-        }
+        if (Age <= 0 && !PrepareWardLaunch(boss, orbit)) return;
 
         Projectile.ai[2]++;
 
@@ -328,7 +322,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float back = (Age - BlackDockAt) / (float)BlackDock;
         if (Age == BlackDockAt)
             _fracture = Projectile.Center;
-        Projectile.Center = Vector2.SmoothStep(_fracture, orbit, Math.Clamp(back, 0f, 1f));
+        Projectile.Center = WardDockPosition(boss, orbit, back);
         if (back >= 1f)
         {
             Projectile.ai[2] = -BlackCooldown;

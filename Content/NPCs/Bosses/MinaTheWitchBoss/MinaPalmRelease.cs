@@ -54,8 +54,8 @@ public sealed partial class MinaTransientVfxProjectile
         if (tick is 0 or 5 or 11)
         {
             Vector2 focus = at + axis * (24f + tick * 28f);
-            ScreenPostProcessSystem.TriggerPixelSort(focus, tick == 0 ? 1.25f : 0.95f, Angle,
-                threshold: 0.065f, streakLength: tick == 0 ? 0.46f : 0.33f, decay: 0.16f);
+            ScreenPostProcessSystem.TriggerPixelSort(focus, tick == 0 ? 1.0f : 0.76f, Angle,
+                threshold: 0.065f, streakLength: tick == 0 ? 0.39f : 0.28f, decay: 0.16f);
             if (tick > 0)
                 EffectDrawing.SpawnParallaxNeedleWave(focus, 20, 18f, 64f, palette.AmuletRuby, Color.White,
                     minLife: 10, maxLife: 21, lengthScale: 1.9f, coneAngle: Angle, coneSpread: 0.91f);

@@ -44,7 +44,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private Vector2 _from, _to, _fracture;
     private Vector2 _returnMotion;
     private float _aim;
-    private int Age => (int)Projectile.ai[2];
+    private int Age => WardCasting ? 0 : (int)Projectile.ai[2];
     private int Step => (Age - 1) % Cycle;
     private bool Hunting => SlotIndex == 0 && Age > 0 && Age <= Shots * Cycle;
     private bool Firing => Hunting && Step >= Jump + Telegraph;
@@ -105,13 +105,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private void TickRuby(MinaTheWitchBoss boss, Vector2 orbit)
     {
-        if (Age <= 0)
-        {
-            Projectile.Center = orbit;
-            if (Age < 0) { Projectile.ai[2]++; return; }
-            if (!boss.CanSendWard(0) || Main.netMode == NetmodeID.MultiplayerClient) return;
-            boss.ClaimWardSlot(0);
-        }
+        if (Age <= 0 && !PrepareWardLaunch(boss, orbit)) return;
         Projectile.ai[2]++;
         if (Hunting)
         {
@@ -249,7 +243,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
         float back = (Age - DockAt) / (float)Dock;
         Vector2 lastCenter = Projectile.Center;
-        Projectile.Center = Vector2.SmoothStep(_fracture, orbit, Math.Clamp(back, 0f, 1f));
+        Projectile.Center = WardDockPosition(boss, orbit, back);
         _returnMotion = Projectile.Center - lastCenter;
         if (back >= 1f)
         {

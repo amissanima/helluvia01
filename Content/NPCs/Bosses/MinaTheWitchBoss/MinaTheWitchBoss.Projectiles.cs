@@ -200,17 +200,11 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
         }
         else if (Mode == 1)
         {
-            Vector2 playerHitOrigin = ConfirmedDashHit
-                ? _dashHitOrigin
-                : (Projectile.Center - Angle.ToRotationVector2() * 32f);
-            var blackFlameV = EffectDrawing.BlackFlameVBurstProfile.MinaDashPierce with { Seed = seed };
-
             DrawPalmFracture(sb, progress);
             if (ConfirmedDashHit && Age < EffectDrawing.MinaDashHitRayTicks)
                 EffectDrawing.DrawMinaDashHitRays(sb, _dashHitOrigin, Angle, Age);
             if (Age < ImpactCharge)
             {
-                EffectDrawing.DrawBlackFlameVBurst(sb, playerHitOrigin, Angle, progress, blackFlameV, opacity: 1f, transformMatrix: targetTransform);
                 DrawCompression(sb);
                 return;
             }
@@ -223,8 +217,6 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
                 seed: seed,
                 transformMatrix: targetTransform
             );
-            // V-образные чёрные огненные языки поверх вспышки прорыва (расходятся от игрока под +-44° по направлению удара!)
-            EffectDrawing.DrawBlackFlameVBurst(sb, playerHitOrigin, Angle, progress, blackFlameV, opacity: 1.05f, transformMatrix: targetTransform);
         }
         else
         {
@@ -321,6 +313,12 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
         else if (SlotIndex == 1) TickBlack(boss, orbit);
         else if (SlotIndex == 2) TickWhite(boss, orbit);
         else Projectile.Center = orbit;
+
+        if (!Main.dedServ && (WardCasting || Age > 0))
+            boss.ObserveWardResonance(SlotIndex, WardCasting ? 0.65f : 1f);
+
+        if (!WardCasting && Age > 0 && Age <= 9)
+            boss.PublishWardGesture(SlotIndex, 1, (Age - 1f) / 9f);
 
         if (!Scattered && !BlackFieldActive && !WhiteFieldActive)
             Lighting.AddLight(Projectile.Center, SlotIndex switch

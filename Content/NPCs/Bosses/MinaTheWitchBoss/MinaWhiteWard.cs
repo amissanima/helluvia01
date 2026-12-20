@@ -85,13 +85,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private void TickWhite(MinaTheWitchBoss boss, Vector2 orbit)
     {
-        if (Age <= 0)
-        {
-            Projectile.Center = orbit;
-            if (Age < 0) { Projectile.ai[2]++; return; }
-            if (!boss.CanSendWard(2) || Main.netMode == NetmodeID.MultiplayerClient) return;
-            boss.ClaimWardSlot(2);
-        }
+        if (Age <= 0 && !PrepareWardLaunch(boss, orbit)) return;
 
         Projectile.ai[2]++;
 
@@ -260,7 +254,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
 
         float back = (Age - WhiteDockAt) / (float)WhiteDock;
-        Projectile.Center = Vector2.SmoothStep(_fracture, orbit, Math.Clamp(back, 0f, 1f));
+        Projectile.Center = WardDockPosition(boss, orbit, back);
         if (back >= 1f)
         {
             Projectile.ai[2] = -WhiteCooldown;
