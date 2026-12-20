@@ -37,7 +37,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
     internal float RefugePresence => Age < BlastAt ? 1f : 1f - Unit((Age - BlastAt) / (float)(DockAt - BlastAt));
     internal float Reform => _fieldAnchored && SlotIndex == 0
         ? MathHelper.SmoothStep(0f, 1f, Unit((Age - BlastAt - 9f) / (DockAt - BlastAt - 9f))) : 0f;
-    private const int StarCount = 34;
+    private const int InnerStars = 40, OuterStars = 8;
+    private const int StarCount = InnerStars + OuterStars;
     private static readonly Color Ruby = new(246, 9, 39);
     private static readonly Color Blood = new(34, 0, 7);
     private Vector2 _from, _to, _fracture;
@@ -201,6 +202,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
             if (!Main.dedServ)
             {
+                ScreenPostProcessSystem.TriggerFisheye(Main.LocalPlayer.Center, -0.15f, 1.18f, 0.14f);
                 float pre = PreCollapseProgress;
                 if (pre > 0f)
                 {

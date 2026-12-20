@@ -52,8 +52,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
         for (int i = 0; i < StarCount; i++)
         {
             float phase = i * 2.399963f + Projectile.identity * 0.27f;
-            float radius = MathF.Sqrt((i + 0.5f) / StarCount);
-            Vector2 point = _from + phase.ToRotationVector2() * _to * radius;
+            bool outer = i >= InnerStars;
+            float radius = outer ? 1f : MathF.Sqrt((i + 0.5f) / InnerStars);
+            if (outer)
+                phase = Projectile.identity * 0.27f + (i - InnerStars) * MathHelper.TwoPi / OuterStars;
+            Vector2 extent = outer ? _to + new Vector2(880f) : _to;
+            Vector2 point = _from + phase.ToRotationVector2() * extent * radius;
             float hDepth = MathF.Abs(MathF.Sin(phase * 3.71f + i * 1.13f));
             float depth = (i % 3) switch
             {
@@ -582,7 +586,10 @@ public sealed partial class MinaAmuletWardOrbProjectile
             order[j + 1] = key;
         }
 
-        DrawLivingThreads(sb, nodes, stars, order, age, recall);
+        DrawDistantSky(sb, age, recall);
+        Span<float> sparks = stackalloc float[StarCount];
+        sparks.Clear();
+        DrawLivingThreads(sb, nodes, stars, order, age, recall, sparks);
         for (int k = 0; k < StarCount; k++)
         {
             int i = order[k];
@@ -637,7 +644,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 screenCenter: p,
                 depth: liveDepth,
                 pulse: pulse,
-                ignitionFlash: hit,
+                ignitionFlash: Math.Max(hit, sparks[i]),
                 lit: contact.Lit,
                 phase: n.Phase,
                 time: time,
