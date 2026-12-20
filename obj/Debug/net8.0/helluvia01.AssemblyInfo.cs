@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("helluvia01")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+50878ba2976317d5adfd910b987b506a50a0c819")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e0ac7dfaf5a0860d7b2bef2d7d724d1f84ccda82")]
 [assembly: System.Reflection.AssemblyProductAttribute("helluvia01")]
 [assembly: System.Reflection.AssemblyTitleAttribute("helluvia01")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

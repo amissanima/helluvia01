@@ -7,6 +7,7 @@ using ReLogic.Graphics;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.Graphics;
+using Terraria.Graphics.Effects;
 using Terraria.ModLoader;
 using helluvia01.Content.Configs;
 using helluvia01.Content.Graphics;
@@ -93,13 +94,19 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     public override void Load()
     {
         if (!Main.dedServ)
+        {
             ScreenPostProcessSystem.RegisterScenePass(this);
+            On_OverlayManager.Draw += DrawLegacyRubyBackground;
+        }
     }
 
     public override void Unload()
     {
         if (!Main.dedServ)
+        {
+            On_OverlayManager.Draw -= DrawLegacyRubyBackground;
             ScreenPostProcessSystem.UnregisterScenePass(this);
+        }
 
         var rubyRay = _rubyRay;
         var irisDisc = _irisDisc;
@@ -169,12 +176,11 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
             Main.renderNow = true;
         }
 
-        // КРИТИЧЕСКИЙ ФИКС ТРЯСКИ И МЫЛА ЗВЁЗД ПРИ ДВИЖЕНИИ:
-        // Terraria кэширует Main.backgroundTarget на несколько кадров и между обновлениями
-        // сдвигает кэш со 100% скоростью камеры, а при перерисовке откидывает параллакс назад!
-        // Принудительно обновляем фоновый таргет каждый кадр, пока открыто живое космическое небо.
-        bool liveSky = hasBoss && (boss!.StarsOpen || boss.VoidSkyActive || boss.IvorySkyActive);
-        // Refresh once more on exit to retire the last cached sky.
+        // Cached skies need refreshing as the engine scrolls the background target with the camera.
+        // Forcing all targets to refresh resets renderCount; legacy lighting needs its
+        // normal cycle to publish updated light, so its Ruby sky is drawn live instead.
+        bool liveSky = hasBoss && (boss!.StarsOpen ? Lighting.UsingNewLighting : boss.VoidSkyActive || boss.IvorySkyActive);
+        // Retire the previous cached sky on the first frame after leaving it.
         if (liveSky || _liveSkyLastFrame)
             Main.renderNow = true;
         _liveSkyLastFrame = liveSky;
@@ -283,7 +289,10 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
             return;
         }
         if (mina.StarsOpen)
+        {
+            if (!Lighting.UsingNewLighting) return;
             DrawRubySky(sb, mina.RubyWard);
+        }
         else if (mina.VoidSkyActive)
             DrawEclipse();
         else if (mina.IvorySkyActive)
@@ -298,6 +307,25 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
             if (_eclipseFade > 0.01f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
                 EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, _eclipseFade);
         }
+    }
+
+    private void DrawLegacyRubyBackground(On_OverlayManager.orig_Draw orig, OverlayManager self, SpriteBatch sb,
+        RenderLayers layer, bool beginSpriteBatch)
+    {
+        // The live world batch, after Terraria draws its background and before tiles or walls.
+        if (!beginSpriteBatch && layer == RenderLayers.Background && ReferenceEquals(self, Overlays.Scene) &&
+            !Lighting.UsingNewLighting && TryGetActiveBoss(out var mina) && mina.StarsOpen)
+        {
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+                DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
+            DrawRubySky(sb, mina.RubyWard);
+            EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare);
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
+                DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+        }
+        orig(self, sb, layer, beginSpriteBatch);
     }
 
     private void DrawRubySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)

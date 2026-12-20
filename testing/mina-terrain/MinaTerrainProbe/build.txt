@@ -1,0 +1,5 @@
+displayName = Mina Terrain Probe
+author = Helluvia integration tests
+version = 1.0
+modReferences = helluvia01
+side = Client
