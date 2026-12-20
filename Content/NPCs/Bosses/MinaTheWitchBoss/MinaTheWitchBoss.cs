@@ -283,6 +283,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         if (!Main.dedServ) TickDashFeedback();
         // Once launched, finish the short pursuit before another encounter script can reset it.
         if (!PalmPursuing && HoldForRuby()) return;
+        if (HoldWardGesture()) return;
 
         if (!IsMotionLockedToVelocity)
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
@@ -757,6 +758,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 eyeR = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX + anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
         Vector2 amulet = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos;
         EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, Visuals.Palette);
+
+        DrawWardGesture(spriteBatch, screenPos);
 
         // 8. Ударная аура на вытянутой ладони в полёте
         if (_palmAuraIntensity > 0.04f)

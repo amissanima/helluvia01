@@ -322,6 +322,9 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
         else if (SlotIndex == 2) TickWhite(boss, orbit);
         else Projectile.Center = orbit;
 
+        if (!WardCasting && Age > 0 && Age <= 9)
+            boss.PublishWardGesture(SlotIndex, 1, (Age - 1f) / 9f);
+
         if (!Scattered && !BlackFieldActive && !WhiteFieldActive)
             Lighting.AddLight(Projectile.Center, SlotIndex switch
             {
