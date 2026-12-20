@@ -40,6 +40,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     private static Vector2 _lockedCenter;
     private static uint _lastColoredFrame;
     private bool _palmBackdropLit;
+    private bool _liveSkyLastFrame;
 
     public int Priority => 55;
     public bool IsActive => BlackSky || VoidSky || IvorySky || IsDrawingColored || _eclipseFade > 0.01f ||
@@ -140,6 +141,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
         _palmBackdropLit = false;
+        _liveSkyLastFrame = false;
     }
 
     public override void PostUpdateEverything()
@@ -171,8 +173,11 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         // Terraria кэширует Main.backgroundTarget на несколько кадров и между обновлениями
         // сдвигает кэш со 100% скоростью камеры, а при перерисовке откидывает параллакс назад!
         // Принудительно обновляем фоновый таргет каждый кадр, пока открыто живое космическое небо.
-        if (hasBoss && (boss!.StarsOpen || boss.VoidSkyActive || boss.IvorySkyActive))
+        bool liveSky = hasBoss && (boss!.StarsOpen || boss.VoidSkyActive || boss.IvorySkyActive);
+        // Refresh once more on exit to retire the last cached sky.
+        if (liveSky || _liveSkyLastFrame)
             Main.renderNow = true;
+        _liveSkyLastFrame = liveSky;
 
         bool hasLock = hasBoss && boss!.TryGetCameraFocusLock(out _lockedCenter);
         _cameraLockBlend = hasLock
@@ -207,12 +212,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
 
         if (MathF.Abs(_cameraZoom - 1f) > 0.001f)
             transform.Zoom *= _cameraZoom;
-    }
-
-    public override void ModifySunLightColor(ref Color tileColor, ref Color backgroundColor)
-    {
-        if (_eclipseFade > 0.01f)
-            backgroundColor = Color.Lerp(backgroundColor, new Color(8, 2, 16), _eclipseFade);
     }
 
     private static Texture2D? _rubyRay;
@@ -274,6 +273,8 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         return true;
     }
 
+    // Keep eclipse tint in the sky pass only. Modifying engine sunlight
+    // also darkens the world's background lighting after the ruby attack.
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
         if (!TryGetActiveBoss(out var mina))

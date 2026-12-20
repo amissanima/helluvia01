@@ -13,8 +13,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const float ThreadSpring = 0.12f;
     private const float ThreadDamping = 0.78f;
     private const int DistantCount = 64;
-    private const float FarThreadLight = 0.16f;
-    private const float FarStarLight = 0.24f;
+    private const float FarThreadLight = 0.16f * 0.88f;
+    private const float FarStarLight = 0.24f * 0.88f;
     private const int SparkTicks = 15;
 
     // These points live only in the draw pass. No hit tests or recall counters.
