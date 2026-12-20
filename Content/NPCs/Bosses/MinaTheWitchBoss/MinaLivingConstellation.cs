@@ -13,17 +13,22 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const float ThreadSpring = 0.12f;
     private const float ThreadDamping = 0.78f;
     private const int DistantCount = 64;
-    private const float FarThreadLight = 0.16f * 0.88f;
-    private const float FarStarLight = 0.24f * 0.88f;
+    private const float FarThreadLight = 0.123904f;
+    private const float FarStarLight = 0.185856f;
     private const int SparkTicks = 15;
+
+    private static Vector2 FarOrbit(Vector2 delta, float t, float twist)
+    {
+        float fall = t * t;
+        return delta.RotatedBy(twist * fall) * (1f - fall * (0.65f + 0.35f * t));
+    }
 
     // These points live only in the draw pass. No hit tests or recall counters.
     private void DrawDistantSky(SpriteBatch sb, int age, int recall)
     {
         float open = MathHelper.SmoothStep(0f, 1f, Unit((age - 8f) / 64f));
-        float close = MathHelper.SmoothStep(0f, 1f, Unit((recall - ThreadTicks) / (Gather - ThreadTicks - 12f)));
-        float opacity = open * (1f - close);
-        if (opacity < 0.01f) return;
+        if (open < 0.01f || recall >= Gather - 6) return;
+        Span<float> visibility = stackalloc float[DistantCount];
         Vector2 half = new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
         Vector2 zoom = Main.GameViewMatrix.Zoom;
         Vector2 camera = Main.screenPosition + half;
@@ -49,7 +54,25 @@ public sealed partial class MinaAmuletWardOrbProjectile
             Vector2 drift = new Vector2(MathF.Sin(angle + age * 0.012f),
                 MathF.Cos(angle * 1.7f + age * 0.009f)) * (6f + depth * 9f);
             Vector2 goal = half + rest[i] * extent - travel * rate + drift / zoom;
-            Vector2 p = points[i] = Vector2.Lerp(origin, goal, opacity);
+            // Keep the departure schedule independent of camera movement.
+            float distance = Unit((_from - _fracture + rest[i] * _to).Length() /
+                Math.Max(1f, Math.Max(_to.X, _to.Y) + Vector2.Distance(_from, _fracture)));
+            float start = ThreadTicks + 61f * (1f - distance) + 5f * depth;
+            float end = Gather - 6f - 24f * distance - 4f * depth;
+            float t = Unit((recall - start) / (end - start));
+            float twist = 0.84f + 0.45f * MathF.Sin(angle * 1.7f);
+            Vector2 delta = (goal - origin) * open;
+            Vector2 p = points[i] = origin + FarOrbit(delta, t, twist);
+            float fade = visibility[i] = open * (1f - MathHelper.SmoothStep(0f, 1f, Unit((t - 0.83f) / 0.17f)));
+            if (fade < 0.01f) continue;
+            if (t > 0f)
+            {
+                Vector2 tail = origin + FarOrbit(delta, Unit(t - 2f / (end - start)), twist) - p;
+                sb.Draw(beam, p, null, EffectDrawing.Emission(ice, FarStarLight * fade * t),
+                    tail.ToRotation(), new Vector2(0f, beam.Height * 0.5f),
+                    new Vector2(Math.Min(tail.Length(), 80f * scale) / beam.Width,
+                        4f * scale / beam.Height), SpriteEffects.None, 0f);
+            }
             int parent = -1;
             float best = float.MaxValue;
             for (int j = 0; j < i; j++)
@@ -57,7 +80,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 float d = Vector2.DistanceSquared(rest[i], rest[j]);
                 if (d < best) { parent = j; best = d; }
             }
-            if (parent < 0) continue;
+            if (parent < 0 || visibility[parent] < 0.01f) continue;
             Vector2 a = points[parent];
             if (Math.Max(a.X, p.X) < view.Left || Math.Min(a.X, p.X) > view.Right ||
                 Math.Max(a.Y, p.Y) < view.Top || Math.Min(a.Y, p.Y) > view.Bottom) continue;
@@ -66,7 +89,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float rotation = axis.ToRotation();
             float span = axis.Length() / beam.Width;
             Vector2 pivot = new(0f, beam.Height * 0.5f);
-            float light = FarThreadLight * opacity * (0.89f + 0.11f * MathF.Sin(age * 0.04f + angle));
+            float light = FarThreadLight * Math.Min(fade, visibility[parent]) * (0.89f + 0.11f * MathF.Sin(age * 0.04f + angle));
             sb.Draw(beam, a, null, EffectDrawing.Emission(ice, 0.18f * light), rotation,
                 pivot, new Vector2(span, 8f * scale / beam.Height), SpriteEffects.None, 0f);
             sb.Draw(beam, a, null, EffectDrawing.Emission(pearl, 0.48f * light), rotation,
@@ -77,6 +100,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         // even when a thin flare falls between pixels.
         for (int i = 0; i < DistantCount; i++)
         {
+            float opacity = visibility[i];
+            if (opacity < 0.01f) continue;
             Vector2 p = points[i];
             if (!view.Contains((int)p.X, (int)p.Y)) continue;
             float pulse = 0.5f + 0.5f * MathF.Sin(age * 0.047f + i * 2.399963f);
