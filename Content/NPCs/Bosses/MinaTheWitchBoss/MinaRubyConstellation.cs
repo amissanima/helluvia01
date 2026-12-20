@@ -19,7 +19,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         public Vector2 Goal;
         public int Parent, ArrivalTick;
         public float Phase, Distance, LinkStart, LinkEnd, PullAt, Duration;
-        public float Depth, ArcBow, ArcDepthDip;
+        public float Depth, ArcDepthDip;
     }
     private Node[]? _nodes;
     private bool StarsArmed => Scattered && Age >= BreakAt + 48;
@@ -61,7 +61,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 1 => MathHelper.Lerp(0.48f, 0.74f, hDepth),
                 _ => MathHelper.Lerp(0.78f, 1.00f, hDepth)
             };
-            float arcBow = MathF.Sin(phase * 5.3f + i * 2.1f);
             float arcDip = MathF.Cos(phase * 4.1f - i * 1.7f) * 0.48f;
             nodes[i] = new Node
             {
@@ -69,7 +68,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 Phase = phase,
                 Distance = Vector2.Distance(point, _fracture),
                 Depth = depth,
-                ArcBow = arcBow,
                 ArcDepthDip = arcDip
             };
         }
@@ -102,82 +100,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
     }
 
     private static float Unit(float t) => Math.Clamp(t, 0f, 1f);
-
-    // Background-only branches. Never include these in EnsureNodes: that array
-    // supplies hit tests, white contact cues, iris travel and the recall charge.
-    private const int CanopyRoots = 8, CanopyBranchSize = 4;
-    private readonly record struct CanopyNode(Vector2 Goal, int Anchor, int Parent, float Bow);
-    private CanopyNode[]? _visualCanopy;
-    private Node[]? _canopyAnchors;
-
-    private CanopyNode[] EnsureCanopy(Node[] anchors)
-    {
-        if (_visualCanopy is not null && ReferenceEquals(_canopyAnchors, anchors))
-            return _visualCanopy;
-
-        CanopyNode[] canopy = new CanopyNode[CanopyRoots * CanopyBranchSize];
-        Vector2 ellipse = Vector2.Max(_to, Vector2.One);
-        float offset = 0.18f + 0.12f * MathF.Sin(Projectile.identity * 0.82f);
-        for (int i = 0; i < CanopyRoots; i++)
-        {
-            float phase = offset + i * (MathHelper.TwoPi / CanopyRoots) + 0.14f * MathF.Sin(i * 2.73f);
-            Vector2 direction = phase.ToRotationVector2();
-            Vector2 start = direction * 0.33f;
-            int anchor = 0;
-            float nearest = float.MaxValue;
-            for (int k = 0; k < anchors.Length; k++)
-            {
-                float error = Vector2.DistanceSquared((anchors[k].Goal - _from) / ellipse, start);
-                if (error >= nearest) continue;
-                nearest = error;
-                anchor = k;
-            }
-
-            float bend = (i % 2 == 0 ? 1f : -1f) * (0.13f + 0.10f * MathF.Abs(MathF.Sin(i * 2.05f)));
-            Vector2 Goal(float turn, float radius) => _from + direction.RotatedBy(turn) * radius * ellipse;
-            int j = i * CanopyBranchSize;
-            canopy[j] = new(Goal(bend * 0.44f, 0.43f + 0.10f * MathF.Sin(i * 1.85f)), anchor, -1, -bend * 2.8f);
-            canopy[j + 1] = new(Goal(bend, 0.76f + 0.10f * MathF.Cos(i * 1.57f)), anchor, j, bend * 2.4f);
-            canopy[j + 2] = new(Goal(bend * 1.37f, 1.21f + 0.14f * MathF.Sin(i * 1.19f)), anchor, j + 1, -bend * 2.1f);
-            canopy[j + 3] = new(Goal(-bend * 1.48f, 0.61f + 0.10f * MathF.Sin(i * 2.19f)), anchor, j, -bend * 3.8f);
-        }
-
-        _canopyAnchors = anchors;
-        return _visualCanopy = canopy;
-    }
-
-    private Vector2 CanopyPoint(CanopyNode n, Node anchor, Vector2 anchorAt, int age, int recall)
-    {
-        float open = MathHelper.SmoothStep(0f, 1f, Unit((age - 6f) / 44f));
-        return anchorAt + (n.Goal - anchor.Goal) * (open * Remaining(anchor, recall));
-    }
-
-    private void DrawCanopy(SpriteBatch sb, Matrix transform, Node[] anchors, ReadOnlySpan<Vector2> anchorPoints,
-        int age, int recall)
-    {
-        float presence = MathHelper.SmoothStep(0f, 1f, Unit((age - 14f) / 42f));
-        if (presence <= 0.01f) return;
-
-        CanopyNode[] canopy = EnsureCanopy(anchors);
-        Span<Vector2> points = stackalloc Vector2[CanopyRoots * CanopyBranchSize];
-        Rectangle visible = EffectDrawing.GetFullViewportRect(transform, minPaddingPx: 34);
-        for (int i = 0; i < canopy.Length; i++)
-        {
-            CanopyNode n = canopy[i];
-            Node anchor = anchors[n.Anchor];
-            Vector2 start = n.Parent < 0 ? anchorPoints[n.Anchor] : points[n.Parent];
-            Vector2 end = points[i] = CanopyPoint(n, anchor, anchorPoints[n.Anchor], age, recall);
-            // All branches attached to this star recede with its real pull.
-            // They have no independent flash, contact, wake or damaging core.
-            float clear = 1f - MathHelper.SmoothStep(0f, 1f, Unit(Pull(anchor, recall) * 1.65f));
-            float opacity = presence * clear * (i % CanopyBranchSize == 2 ? 0.74f : 1f);
-            if (opacity <= 0.01f) continue;
-
-            EffectDrawing.DrawMinaRubyCanopyThread(sb, start, end, n.Bow, opacity, visible);
-            if (visible.Contains((int)end.X, (int)end.Y))
-                EffectDrawing.DrawMinaRubyCanopyNode(sb, end, opacity);
-        }
-    }
 
     private static float Pull(Node n, float recall) => Unit((recall - n.PullAt) / n.Duration);
     private static float LinkReach(Node n, int recall) => Unit((recall - n.LinkStart) / (n.LinkEnd - n.LinkStart));
@@ -625,56 +547,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
         RecallCross flare = RecallFlare(recall);
         float whitening = recall >= Gather - 8 ? 1f : flare.Fill;
 
-        Node[] nodes = EnsureNodes();
-        Span<Vector2> points = stackalloc Vector2[StarCount];
-        Span<int> order = stackalloc int[StarCount];
-        for (int i = 0; i < StarCount; i++)
-        {
-            points[i] = StarPoint(nodes[i], age) - Main.screenPosition;
-            order[i] = i;
-        }
-
-        DrawCanopy(sb, transform, nodes, points, age, recall);
-
-        if (recall > 0)
-        {
-            for (int i = 1; i < StarCount; i++)
-            {
-                int key = order[i];
-                float keyZ = nodes[key].Parent < 0
-                    ? (0.85f + nodes[key].Depth) * 0.5f
-                    : (nodes[nodes[key].Parent].Depth + nodes[key].Depth) * 0.5f;
-                int j = i - 1;
-                while (j >= 0)
-                {
-                    int other = order[j];
-                    float otherZ = nodes[other].Parent < 0
-                        ? (0.85f + nodes[other].Depth) * 0.5f
-                        : (nodes[nodes[other].Parent].Depth + nodes[other].Depth) * 0.5f;
-                    if (otherZ <= keyZ) break;
-                    order[j + 1] = order[j];
-                    j--;
-                }
-                order[j + 1] = key;
-            }
-
-            for (int k = 0; k < StarCount; k++)
-            {
-                int idx = order[k];
-                Node n = nodes[idx];
-                float t = Pull(n, recall);
-                if (t >= 1f) continue;
-
-                Vector2 a = n.Parent < 0 ? origin : points[n.Parent];
-                float depthA = n.Parent < 0 ? 0.90f : nodes[n.Parent].Depth;
-                float reach = LinkReach(n, recall);
-                EffectDrawing.DrawMinaDepthFilament(
-                    sb, a, points[idx], depthA, n.Depth,
-                    n.ArcBow, n.ArcDepthDip, reach, n.Phase, 1f - t * t
-                );
-            }
-        }
-
         if (Inhale > 0f) DrawInhale(sb, origin, Inhale, whitening);
         if (whitening < 1f)
             DrawRupture(sb, origin, age, flare.Collected / (float)StarCount, transform, silhouette, whitening);
@@ -691,7 +563,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
         Node[] nodes = EnsureNodes();
 
         Span<int> order = stackalloc int[StarCount];
-        for (int i = 0; i < StarCount; i++) order[i] = i;
+        Span<Vector2> stars = stackalloc Vector2[StarCount];
+        for (int i = 0; i < StarCount; i++)
+        {
+            order[i] = i;
+            stars[i] = StarPoint(nodes[i], age);
+        }
         for (int i = 1; i < StarCount; i++)
         {
             int key = order[i];
@@ -705,6 +582,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
             order[j + 1] = key;
         }
 
+        DrawLivingThreads(sb, nodes, stars, order, age, recall);
         for (int k = 0; k < StarCount; k++)
         {
             int i = order[k];
@@ -713,7 +591,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
             if (t >= 1f) continue;
 
             float liveDepth = MathHelper.Lerp(n.Depth, 1.0f, t * t);
-            Vector2 worldPt = StarPoint(n, age);
+            Vector2 worldPt = stars[i];
             Vector2 p = worldPt - Main.screenPosition;
             float distCore = Vector2.Distance(worldPt, _fracture);
 

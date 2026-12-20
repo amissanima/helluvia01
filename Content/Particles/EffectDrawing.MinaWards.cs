@@ -1133,7 +1133,8 @@ public static partial class EffectDrawing
         float arcDepthDip,
         float reach,
         float phase,
-        float alpha)
+        float alpha,
+        float midpointBend = 0f)
     {
         if (Main.dedServ || alpha <= 0.01f || reach <= 0.005f)
             return;
@@ -1146,7 +1147,7 @@ public static partial class EffectDrawing
         Vector2 dir = chord / straightLen;
         Vector2 perp = new(-dir.Y, dir.X);
         float bowPx = Math.Clamp(straightLen * 0.085f, 8f, 44f) * arcBow;
-        Vector2 ctrl = (a + b) * 0.5f + perp * bowPx;
+        Vector2 ctrl = (a + b) * 0.5f + perp * (bowPx + 2f * midpointBend);
 
         Texture2D ribbon = SoftBeamRibbon;
         Texture2D bloom = SoftBloomCircle;
@@ -1198,14 +1199,14 @@ public static partial class EffectDrawing
                 float coreW = MathHelper.Lerp(1.2f, 3.6f, zEase);
 
                 sb.Draw(ribbon, prevPt, null, Emission(outerCol, 0.24f * depthAlpha),
-                    rot, ribOrig, new Vector2((segLen * 1.12f) / ribbon.Width, outerW / ribbon.Height), SpriteEffects.None, 0f);
+                    rot, ribOrig, new Vector2((s == segments ? segLen : segLen * 1.12f) / ribbon.Width, outerW / ribbon.Height), SpriteEffects.None, 0f);
                 sb.Draw(ribbon, prevPt, null, Emission(midCol, 0.52f * depthAlpha),
-                    rot, ribOrig, new Vector2((segLen * 1.08f) / ribbon.Width, midW / ribbon.Height), SpriteEffects.None, 0f);
+                    rot, ribOrig, new Vector2((s == segments ? segLen : segLen * 1.08f) / ribbon.Width, midW / ribbon.Height), SpriteEffects.None, 0f);
                 if (zNorm > 0.24f)
                 {
                     float corePow = MathHelper.SmoothStep(0.18f, 1.0f, zNorm);
                     sb.Draw(ribbon, prevPt, null, Emission(pureCore, 0.96f * corePow * depthAlpha),
-                        rot, ribOrig, new Vector2((segLen * 1.04f) / ribbon.Width, coreW / ribbon.Height), SpriteEffects.None, 0f);
+                        rot, ribOrig, new Vector2((s == segments ? segLen : segLen * 1.04f) / ribbon.Width, coreW / ribbon.Height), SpriteEffects.None, 0f);
                 }
             }
             prevPt = curPt;
