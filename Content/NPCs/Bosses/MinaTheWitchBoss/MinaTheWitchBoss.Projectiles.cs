@@ -19,6 +19,10 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
     private int Mode => (int)Projectile.ai[0];
     private float Angle => Projectile.ai[1];
     private bool IsSuddenStrike => Projectile.ai[2] > 0.5f;
+    // Pierce mode packs victim + 1 and confirmation into the existing synchronized AI slot.
+    private bool ConfirmedDashHit => Projectile.ai[2] < 0f;
+    private int PierceVictim => Math.Abs((int)Projectile.ai[2]) - 1;
+    private Vector2 _dashHitOrigin;
 
     private int MaxLife => Mode switch
     {
@@ -39,7 +43,8 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
         );
     }
 
-    public static void SpawnThroughPierceEruption(IEntitySource source, Vector2 exitWorldPos, float exitAngle, int victim = -1)
+    public static void SpawnThroughPierceEruption(IEntitySource source, Vector2 exitWorldPos, float exitAngle, int victim = -1,
+        bool confirmedDashHit = false)
     {
         // OnHitPlayer runs on the victim's client; let that client own the visual.
         if (Main.netMode == NetmodeID.MultiplayerClient && victim != Main.myPlayer) return;
@@ -47,7 +52,7 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
             source, exitWorldPos, Vector2.Zero,
             ModContent.ProjectileType<MinaTransientVfxProjectile>(),
             0, 0f, Main.myPlayer,
-            ai0: 1f, ai1: exitAngle, ai2: victim + 1
+            ai0: 1f, ai1: exitAngle, ai2: confirmedDashHit ? -(victim + 1) : victim + 1
         );
     }
 
@@ -125,6 +130,8 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
             Projectile.localAI[0] = 1f;
             Projectile.localAI[1] = Main.rand.NextFloat(100f);
             Projectile.timeLeft = MaxLife;
+            if (Mode == 1 && ConfirmedDashHit)
+                _dashHitOrigin = Projectile.Center - Angle.ToRotationVector2() * 32f;
         }
 
         if (Mode == 1)
@@ -198,6 +205,8 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
         else if (Mode == 1)
         {
             DrawPalmFracture(sb, progress);
+            if (ConfirmedDashHit && Age < EffectDrawing.MinaDashHitRayTicks)
+                EffectDrawing.DrawMinaDashHitRays(sb, _dashHitOrigin, Angle, Age);
             if (Age < ImpactCharge)
             {
                 DrawCompression(sb);

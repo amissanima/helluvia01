@@ -5567,15 +5567,25 @@ private static Texture2D CreateSapphireRayBurstTexture(int size)
         float coreRadius = 0.16f,
         Matrix? transformMatrix = null)
     {
-        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
         const string shaderPath = "helluvia01/Content/Effects/RadialRays";
-        if (ModContent.HasAsset(shaderPath))
+        Effect? shader = ModContent.HasAsset(shaderPath)
+            ? ModContent.Request<Effect>(shaderPath, AssetRequestMode.ImmediateLoad).Value : null;
+        DrawSapphireRaysCore(sb, screenPos, diameterPx, rotation, outerColor, innerColor, coreColor,
+            intensity, rayDensity, coreRadius, transformMatrix, shader, 0f);
+    }
+
+    private static void DrawSapphireRaysCore(SpriteBatch sb, Vector2 screenPos, float diameterPx, float rotation,
+        Color outerColor, Color innerColor, Color coreColor, float intensity, float rayDensity, float coreRadius,
+        Matrix? transformMatrix, Effect? fx, float innerHole)
+    {
+        Matrix activeTransform = transformMatrix ?? Main.GameViewMatrix.TransformationMatrix;
+        if (fx != null)
         {
-            Effect fx = ModContent.Request<Effect>(shaderPath, ReLogic.Content.AssetRequestMode.ImmediateLoad).Value;
             fx.Parameters["uTime"]?.SetValue(Main.GlobalTimeWrappedHourly);
             fx.Parameters["uIntensity"]?.SetValue(intensity);
             fx.Parameters["uRayDensity"]?.SetValue(rayDensity);
             fx.Parameters["uCoreRadius"]?.SetValue(coreRadius);
+            fx.Parameters["uInnerHole"]?.SetValue(innerHole);
             fx.Parameters["uOuterColor"]?.SetValue(outerColor.ToVector4());
             fx.Parameters["uInnerColor"]?.SetValue(innerColor.ToVector4());
             fx.Parameters["uCoreColor"]?.SetValue(coreColor.ToVector4());

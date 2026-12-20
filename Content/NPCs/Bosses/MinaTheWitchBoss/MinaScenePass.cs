@@ -19,7 +19,7 @@ public interface IMinaDeferredColoredVisual
     void DrawColoredPass(SpriteBatch sb, Matrix targetTransform);
 }
 
-public sealed class MinaScenePass : ModSystem, ICinematicScenePass
+public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
 {
     private readonly struct DeferredEntry
     {
@@ -38,9 +38,11 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
     private static float _cameraLockBlend;
     private static Vector2 _lockedCenter;
     private static uint _lastColoredFrame;
+    private bool _palmBackdropLit;
 
     public int Priority => 55;
-    public bool IsActive => BlackSky || IsDrawingColored || _eclipseFade > 0.01f;
+    public bool IsActive => BlackSky || IsDrawingColored || _eclipseFade > 0.01f ||
+        (TryGetActiveBoss(out var boss) && (boss.PalmStarFlare > 0f || boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None));
 
     public static bool IsDeferredToColoredPass =>
         IsDrawingColored && (Main.GameUpdateCount - _lastColoredFrame <= 2);
@@ -97,13 +99,32 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (!Main.dedServ)
             ScreenPostProcessSystem.UnregisterScenePass(this);
 
-        _rubyRay?.Dispose();
+        // tML unloads on a worker thread; detach these owned resources before queuing disposal.
+        var rubyRay = _rubyRay;
+        var irisDisc = _irisDisc;
+        var rubyInk = _rubyInk;
+        var refugeWorld = _refugeWorld;
+        var refugeMaskBlend = _refugeMaskBlend;
         _rubyRay = null;
-        _irisDisc?.Dispose();
         _irisDisc = null;
+        _rubyInk = null;
+        _refugeWorld = null;
+        _refugeMaskBlend = null;
         _eclipseFade = 0f;
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
+
+        if (rubyRay != null || irisDisc != null || rubyInk != null || refugeWorld != null || refugeMaskBlend != null)
+        {
+            Main.QueueMainThreadAction(() =>
+            {
+                rubyRay?.Dispose();
+                irisDisc?.Dispose();
+                rubyInk?.Dispose();
+                refugeWorld?.Dispose();
+                refugeMaskBlend?.Dispose();
+            });
+        }
     }
 
     public override void OnWorldUnload()
@@ -111,6 +132,7 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         _eclipseFade = 0f;
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
+        _palmBackdropLit = false;
     }
 
     public override void PostUpdateEverything()
@@ -130,7 +152,16 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (Main.dedServ)
             return;
 
-        bool hasLock = TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetCameraFocusLock(out _lockedCenter);
+        bool hasBoss = TryGetActiveBoss(out var boss);
+        bool palmBackdropLit = hasBoss && boss!.PalmStarFlare > 0f;
+        if (_palmBackdropLit != palmBackdropLit)
+        {
+            _palmBackdropLit = palmBackdropLit;
+            // The sky target otherwise refreshes only on its normal multi-frame cadence.
+            Main.renderNow = true;
+        }
+
+        bool hasLock = hasBoss && boss!.TryGetCameraFocusLock(out _lockedCenter);
         _cameraLockBlend = hasLock
             ? Math.Min(1f, _cameraLockBlend + 0.12f)
             : Math.Max(0f, _cameraLockBlend - 0.08f);
@@ -194,6 +225,10 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         return _rubyRay;
     }
 
+    private Texture2D? _rubyInk;
+    private Texture2D RubyInk() => _rubyInk is { IsDisposed: false } ? _rubyInk
+        : _rubyInk = EffectDrawing.CreateMinaRubyInk(Main.instance.GraphicsDevice);
+
     private Texture2D? _irisDisc;
     private Texture2D IrisDisc()
     {
@@ -214,40 +249,67 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
 
     private static bool BlackSky => TryGetActiveBoss(out var boss) && boss.StarsOpen;
 
+    internal bool TryGetRecallBlur(out Vector2 origin, out float strength)
+    {
+        origin = Vector2.Zero;
+        strength = 0f;
+        if (FindRefuge() is not { RecallBlur: > 0f } ward) return false;
+        origin = ward.Core;
+        strength = ward.RecallBlur;
+        return true;
+    }
+
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
-        if (BlackSky)
+        if (!TryGetActiveBoss(out var mina))
         {
-            if (TryGetActiveBoss(out var mina) && mina.RubyWard is { Iris: > 0f } ward)
-            {
-                // Keep the violet stars behind the closing mask.
-                EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, 1f);
-                EffectDrawing.DrawMinaVioletStarfield(sb, Matrix.Identity, 1f, beginEndBatch: false);
-                float t = ward.Iris;
-                if (t >= 1f) return;
-                Vector2 p = Vector2.Transform(ward.Core - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
-                Vector2 size = new(Main.screenWidth, Main.screenHeight);
-                float far = new Vector2(Math.Max(Math.Abs(p.X), Math.Abs(size.X - p.X)),
-                    Math.Max(Math.Abs(p.Y), Math.Abs(size.Y - p.Y))).Length();
-                // Background targets include a border for off-screen tiles. Convert
-                // from visible screen pixels into the active background viewport.
-                var viewport = Main.instance.GraphicsDevice.Viewport;
-                Vector2 padding = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
-                p += padding;
-                float radius = ward.IrisRadius(far);
-                var disc = IrisDisc();
-                sb.Draw(disc, p, null, Color.White, 0f, disc.Size() * 0.5f, radius * 2f / disc.Width, SpriteEffects.None, 0f);
-                return;
-            }
-            // Prepare the two cached textures while the field is still dark.
-            if (_irisDisc == null) IrisDisc();
-            else if (_rubyRay == null) RubyRay();
-            sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(-Main.screenWidth, -Main.screenHeight,
-                3 * Main.screenWidth, 3 * Main.screenHeight), Color.Black);
+            DrawEclipse();
             return;
         }
-        if (_eclipseFade > 0.01f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
-            EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, _eclipseFade);
+        if (mina.StarsOpen)
+            DrawRubySky(sb, mina.RubyWard);
+        else
+            DrawEclipse();
+
+        EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare);
+
+        void DrawEclipse()
+        {
+            if (_eclipseFade > 0.01f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
+                EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, _eclipseFade);
+        }
+    }
+
+    private void DrawRubySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
+    {
+        if (ward is { Iris: > 0f })
+        {
+            // Keep the violet stars behind the closing mask.
+            EffectDrawing.DrawMinaVioletEclipseBackdrop(sb, 1f);
+            EffectDrawing.DrawMinaVioletStarfield(sb, Matrix.Identity, 1f, beginEndBatch: false);
+            if (ward.Iris >= 1f) return;
+            Vector2 p = Vector2.Transform(ward.Core - Main.screenPosition, Main.GameViewMatrix.TransformationMatrix);
+            Vector2 size = new(Main.screenWidth, Main.screenHeight);
+            float far = new Vector2(Math.Max(Math.Abs(p.X), Math.Abs(size.X - p.X)),
+                Math.Max(Math.Abs(p.Y), Math.Abs(size.Y - p.Y))).Length();
+            // Background targets include a border for off-screen tiles. Convert
+            // from visible screen pixels into the active background viewport.
+            var viewport = Main.instance.GraphicsDevice.Viewport;
+            Vector2 padding = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
+            p += padding;
+            float radius = ward.IrisRadius(far);
+            // Only the cinematic sky occluder is ink. The restored refuge still uses the round mask.
+            var ink = RubyInk();
+            sb.Draw(ink, p, null, Color.White, 0.19f * ward.Iris * ward.Iris, ink.Size() * 0.5f,
+                radius * 2f / (ink.Width * EffectDrawing.MinaRubyInkNominalRadius), SpriteEffects.None, 0f);
+            return;
+        }
+        // Warm one cached texture per frame while the field is still dark.
+        if (_irisDisc == null) IrisDisc();
+        else if (_rubyInk == null) RubyInk();
+        else if (_rubyRay == null) RubyRay();
+        sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(-Main.screenWidth, -Main.screenHeight,
+            3 * Main.screenWidth, 3 * Main.screenHeight), Color.Black);
     }
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
@@ -255,7 +317,9 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         if (!BlackSky && _eclipseFade > 0.03f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawMinaVioletStarfield(sb, screenOffset, _eclipseFade);
 
-        if (!IsDrawingColored)
+        MinaAmuletWardOrbProjectile? refuge = FindRefuge();
+        bool drawingColored = IsDrawingColored;
+        if (!drawingColored && refuge is null)
             return;
 
         _lastColoredFrame = Main.GameUpdateCount;
@@ -266,7 +330,7 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
-            if (p.active && p.ModProjectile is IMinaDeferredColoredVisual visual && count < entries.Length)
+            if (drawingColored && p.active && p.ModProjectile is IMinaDeferredColoredVisual visual && count < entries.Length)
             {
                 DeferredEntry e = new(visual.ColoredDrawOrder, i);
                 int j = count - 1;
@@ -303,6 +367,8 @@ public sealed class MinaScenePass : ModSystem, ICinematicScenePass
             if (Main.projectile[entries[i].ProjIndex].ModProjectile is IMinaDeferredColoredVisual fg)
                 fg.DrawColoredPass(sb, targetTransform);
         }
+
+        refuge?.DrawRefugeSpectacle(sb, targetTransform, AccentStretch(refuge) > 0f);
 
         if (TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetSubliminalAxiomText(out string flashText))
         {

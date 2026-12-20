@@ -29,17 +29,46 @@ public sealed partial class MinaTheWitchBoss
 
     private bool _isSuddenStrikeActive;
     private int _strikeTicks;
-    private int _strikeRushTicks;
-    private int _strikeTotalTicks;
+    private int _strikeTarget = -1;
+    private ulong _strikeSequence;
+    private Player? _strikeVictim;
     private Vector2 _strikeDir;
     private float _strikeAngle;
-    private float _strikeSpeed;
     private int _strikeFollowupCount;
+    private bool _palmFallbackCharging;
+    private const int FinalPalmPauseTicks = 3;
+    private const int PalmStarLeadTicks = 21; // 350 ms at 60 updates/s, including the final pause if used.
+    internal const int PalmPursuitTicks = 6;
+    private const int PalmRecoveryTicks = 11;
+    private bool PalmPursuing => _isSuddenStrikeActive && _strikeTicks < PalmPursuitTicks;
 
     private bool _miniMeditationActive;
     private int _miniMeditationTimer;
 
     private bool IsMotionLockedToVelocity => _isFeintDashing || _isSuddenStrikeActive || _counterTarget >= 0;
+
+    internal enum DashTell : byte { None, Feint, Palm }
+    internal DashTell CurrentDashTell => _charge > 0 || (_isSuddenStrikeActive && _strikeTicks <= PalmPursuitTicks) || CounterPursuing
+        ? DashTell.Palm : _isFeintDashing ? DashTell.Feint : DashTell.None;
+
+    // Read the committed countdown, not a predicted feint/attack schedule.
+    // The reactive counter has no wind-up and keeps its existing local tell.
+    private bool PalmFollowupPause => !_isFeintDashing && _strikeFollowupCount > 0 && _feintsRemaining == 0 &&
+        _feintPauseTicks is > 0 and <= FinalPalmPauseTicks;
+
+    internal float PalmStarFlare
+    {
+        get
+        {
+            int untilLaunch = PalmFollowupPause ? _feintPauseTicks + PalmStarLeadTicks - FinalPalmPauseTicks : _charge;
+            if (untilLaunch > 0)
+                return MathHelper.SmoothStep(0.50f, 1f, 1f - untilLaunch / (float)PalmStarLeadTicks);
+            // One pulse: build from a readable red onset to launch, then immediately decay.
+            return _isSuddenStrikeActive
+                ? 1f - MathHelper.SmoothStep(0f, 1f, _strikeTicks / 15f)
+                : 0f;
+        }
+    }
 
     private static readonly Vector2[] TacticalRingDirections =
     [
@@ -58,6 +87,7 @@ public sealed partial class MinaTheWitchBoss
         _counterTarget = -1;
         _counterTick = 0;
         _charge = _sealCount = 0;
+        _palmFallbackCharging = false;
         _weaving = false;
         _feintsRemaining = 0;
         _secondWaveFeints = 0;
@@ -68,6 +98,8 @@ public sealed partial class MinaTheWitchBoss
         _feintDashTicks = 0;
         _isSuddenStrikeActive = false;
         _strikeTicks = 0;
+        _strikeTarget = -1;
+        _strikeVictim = null;
         _strikeFollowupCount = 0;
         _miniMeditationActive = false;
         _miniMeditationTimer = 0;
@@ -81,6 +113,7 @@ public sealed partial class MinaTheWitchBoss
         writer.Write(_counterTick);
         writer.WriteVector2(_palmOrigin);
         writer.Write(_charge);
+        writer.Write(_palmFallbackCharging);
         writer.WriteVector2(_feintStartPos);
         writer.Write(_feintsRemaining);
         writer.Write(_secondWaveFeints);
@@ -97,9 +130,8 @@ public sealed partial class MinaTheWitchBoss
         writer.Write(_feintAngle);
         writer.Write(_isSuddenStrikeActive);
         writer.Write(_strikeTicks);
-        writer.Write(_strikeRushTicks);
+        writer.Write(_strikeTarget);
         writer.Write(_strikeAngle);
-        writer.Write(_strikeSpeed);
         writer.Write(_miniMeditationActive);
         writer.Write(_miniMeditationTimer);
     }
@@ -109,9 +141,9 @@ public sealed partial class MinaTheWitchBoss
         _palmAge = reader.ReadInt32();
         _counterTarget = reader.ReadInt32();
         _counterTick = reader.ReadInt32();
-        Vector2 oldOrigin = _palmOrigin;
         _palmOrigin = reader.ReadVector2();
         _charge = reader.ReadInt32();
+        _palmFallbackCharging = reader.ReadBoolean();
         _feintStartPos = reader.ReadVector2();
         _feintsRemaining = reader.ReadInt32();
         _secondWaveFeints = reader.ReadInt32();
@@ -128,16 +160,9 @@ public sealed partial class MinaTheWitchBoss
         _feintAngle = reader.ReadSingle();
         _isSuddenStrikeActive = reader.ReadBoolean();
         _strikeTicks = reader.ReadInt32();
-        _strikeRushTicks = reader.ReadInt32();
-        _strikeTotalTicks = _strikeRushTicks + 11;
-        if (!Main.dedServ && _isSuddenStrikeActive && oldOrigin != _palmOrigin)
-        {
-            _previousRelative = NPC.Center - Main.LocalPlayer.Center;
-            _crossed = _pendingMiss = false;
-        }
+        _strikeTarget = reader.ReadInt32();
         _strikeAngle = reader.ReadSingle();
         _strikeDir = _strikeAngle.ToRotationVector2();
-        _strikeSpeed = reader.ReadSingle();
         _miniMeditationActive = reader.ReadBoolean();
         _miniMeditationTimer = reader.ReadInt32();
     }
@@ -189,32 +214,30 @@ public sealed partial class MinaTheWitchBoss
         if (TickSharpDashEngine(target))
             return;
 
-        // Пока комбо в КД — вместо обычного нудного полёта периодически делает одиночный резкий рывок!
-        HoverWithPeriodicSingleSnap(target, horizontalOffset: 430f, verticalOffset: 210f, lerpFactor: 0.11f, maxSpeed: 17f);
-
         int cycle = ScaledTicks(195);
         int local = _stateTimer % cycle;
+        HoverWithPeriodicReposition(target, 430f, 210f, 0.11f, 17f, allowChain: local != 10);
 
         if (local == 10)
         {
             // Чередуем 3 непредсказуемых типа паттерна:
-            // 0: 1-2 рывка -> пауза ~1 сек -> 1-3 рывка -> удар в игрока (~230ms)
-            // 1: чистый блеф (1-2 рывка БЕЗ удара в игрока + магический залп)
+            // 0: 2-3 рывка -> пауза ~1 сек -> 2-3 рывка -> удар в игрока (~230ms)
+            // 1: чистый блеф (2-4 рывка БЕЗ удара в игрока + магический залп)
             // 2: быстрая серия (2-3 рывка -> сразу удар в игрока ~230ms)
             int roll = (_attackCycleIndex + Main.rand.Next(0, 2)) % 3;
             if (roll == 0)
             {
                 StartSplitBaitDashChain(
                     target,
-                    firstWaveFeints: Main.rand.Next(1, 3),
+                    firstWaveFeints: Main.rand.Next(2, 4),
                     baitPauseTicks: Main.rand.Next(52, 68),
-                    secondWaveFeints: Main.rand.Next(1, 4),
+                    secondWaveFeints: Main.rand.Next(2, 4),
                     strikesAtEnd: 1
                 );
             }
             else if (roll == 1)
             {
-                StartFeintChain(target, feintCount: Main.rand.Next(1, 3), strikesAtEnd: 0);
+                StartFeintChain(target, feintCount: Main.rand.Next(2, 5), strikesAtEnd: 0);
             }
             else
             {
@@ -332,18 +355,17 @@ public sealed partial class MinaTheWitchBoss
         if (TickSharpDashEngine(target))
             return;
 
-        HoverWithPeriodicSingleSnap(target, horizontalOffset: 380f, verticalOffset: 180f, lerpFactor: 0.13f, maxSpeed: 21f);
-
         int cycle = ScaledTicks(190);
         int local = _stateTimer % cycle;
+        HoverWithPeriodicReposition(target, 380f, 180f, 0.13f, 21f, allowChain: local != 8);
 
         if (local == 8)
         {
             int pattern = _attackCycleIndex % 3;
             if (pattern == 0)
             {
-                // 1-2 рывка -> 1 сек пауза -> 2-3 рывка -> двойной сквозной удар!
-                StartSplitBaitDashChain(target, Main.rand.Next(1, 3), Main.rand.Next(50, 65), Main.rand.Next(2, 4), strikesAtEnd: 2);
+                // 2-3 рывка -> 1 сек пауза -> 2-3 рывка -> двойной сквозной удар!
+                StartSplitBaitDashChain(target, Main.rand.Next(2, 4), Main.rand.Next(50, 65), Main.rand.Next(2, 4), strikesAtEnd: 2);
             }
             else if (pattern == 1)
             {
@@ -399,7 +421,7 @@ public sealed partial class MinaTheWitchBoss
         if (_miniMeditationTimer >= Balance.MiniMeditationTicks)
         {
             _miniMeditationActive = false;
-            StartSplitBaitDashChain(target, firstWaveFeints: 1, baitPauseTicks: 48, secondWaveFeints: 2, strikesAtEnd: 1);
+            StartSplitBaitDashChain(target, firstWaveFeints: 2, baitPauseTicks: 48, secondWaveFeints: 2, strikesAtEnd: 1);
         }
     }
 
@@ -447,9 +469,8 @@ public sealed partial class MinaTheWitchBoss
 
         if (!TickSharpDashEngine(target))
         {
-            HoverWithPeriodicSingleSnap(target, horizontalOffset: 360f, verticalOffset: 170f, lerpFactor: 0.15f, maxSpeed: 23f);
-
             int mod = _stateTimer % 120;
+            HoverWithPeriodicReposition(target, 360f, 170f, 0.15f, 23f, allowChain: mod != 4);
             if (mod == 4)
                 StartSplitBaitDashChain(target, firstWaveFeints: 2, baitPauseTicks: 42, secondWaveFeints: 2, strikesAtEnd: 2);
             else if (mod == 95)
@@ -561,6 +582,7 @@ public sealed partial class MinaTheWitchBoss
     public void StartSplitBaitDashChain(Player target, int firstWaveFeints, int baitPauseTicks, int secondWaveFeints, int strikesAtEnd)
     {
         _charge = _sealCount = 0;
+        _palmFallbackCharging = false;
         _weaving = strikesAtEnd > 0 && firstWaveFeints + secondWaveFeints >= 3;
         _feintsRemaining = Math.Max(1, firstWaveFeints);
         _baitPauseTicks = Math.Max(20, baitPauseTicks);
@@ -578,6 +600,7 @@ public sealed partial class MinaTheWitchBoss
     public void StartFeintChain(Player target, int feintCount, int strikesAtEnd)
     {
         _charge = _sealCount = 0;
+        _palmFallbackCharging = false;
         _weaving = false;
         _feintsRemaining = Math.Max(1, feintCount);
         _secondWaveFeints = 0;
@@ -649,7 +672,7 @@ public sealed partial class MinaTheWitchBoss
             // PixelSort строго В СТОРОНУ ОТ РЫВКА (dashAngle + Pi)
             ScreenPostProcessSystem.TriggerPixelSort(
                 worldCenter: originWorld,
-                strength: isSuddenStrike ? 1.0f : 0.78f,
+                strength: isSuddenStrike ? 0.88f : 0.69f,
                 angle: backAngle,
                 threshold: isSuddenStrike ? 0.12f : 0.16f,
                 streakLength: isSuddenStrike ? 0.27f : 0.18f,
@@ -717,9 +740,12 @@ public sealed partial class MinaTheWitchBoss
         NPC.netUpdate = true;
     }
 
-    public void LaunchSuddenPalmStrike(Player target)
+    public void LaunchSuddenPalmStrike(Player target) => BeginPalmCharge(PalmStarLeadTicks);
+
+    private void BeginPalmCharge(int ticks, bool fallback = false)
     {
-        _charge = ChargeTicks;
+        _charge = ticks;
+        _palmFallbackCharging = fallback;
         NPC.damage = 0;
         NPC.velocity = Vector2.Zero;
         SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
@@ -730,49 +756,62 @@ public sealed partial class MinaTheWitchBoss
     {
         Vector2 origin = NPC.Center;
         _palmAge = 0;
+        _palmFallbackCharging = false;
         _palmOrigin = origin;
-        _previousRelative = Main.dedServ ? Vector2.Zero : origin - Main.LocalPlayer.Center;
-        _crossed = _pendingMiss = false;
+        _strikeTarget = target.whoAmI;
+        _strikeVictim = target;
         Vector2 toTarget = target.Center - origin;
-        float dist = toTarget.Length();
-        _strikeDir = dist > 2f ? toTarget / dist : Vector2.UnitX;
+        _strikeDir = toTarget.SafeNormalize(Vector2.UnitX);
         _strikeAngle = _strikeDir.ToRotation();
-
-        int reactionTicks = _orbProfile.StrikeReactionTicks;
-        _strikeSpeed = Math.Clamp(dist / Math.Max(10, reactionTicks), Balance.StrikeMinSpeed, Balance.StrikeMaxSpeed);
-        _strikeRushTicks = reactionTicks + Balance.StrikeOvershootTicks;
-        _strikeTotalTicks = _strikeRushTicks + 11;
 
         _isSuddenStrikeActive = true;
         _strikeTicks = 0;
 
-        NPC.velocity = _strikeDir * _strikeSpeed;
+        NPC.velocity = toTarget / PalmPursuitTicks;
         NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
-        NPC.damage = Balance.BasePalmStrikeDamage;
+        NPC.damage = 0;
         SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
 
         EmitSignatureDashLaunchVfx(origin, _strikeAngle, isSuddenStrike: true);
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+            _strikeSequence = MinaCommittedPalmPlayer.Begin(this, target);
         NPC.netUpdate = true;
     }
 
     private bool TickSharpDashEngine(Player target)
     {
         if (_counterTarget >= 0) return TickCounter();
-        _palmAge++;
-        if (_palmAge >= MaxPalmGap - ChargeTicks && !_isSuddenStrikeActive && _charge == 0)
+        if (_palmFallbackCharging && StarsOpen)
+        {
+            // The refuge can open after commitment but before the actual launch.
+            // Withdraw that tell without paying off the watchdog.
+            ResetAttackTransientState();
+            NPC.netUpdate = true;
+            return true;
+        }
+        // Start on the first legal tick, reserving the full warning even if Ruby or
+        // a cinematic held Mina past the deadline. Don't spend the onset tick.
+        if (_palmAge >= MaxPalmGap - PalmStarLeadTicks && !StarsOpen &&
+            !_isSuddenStrikeActive && _charge == 0 && !PalmFollowupPause)
         {
             if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
             _isFeintDashing = false;
             _feintsRemaining = _secondWaveFeints = _feintPauseTicks = _strikeFollowupCount = 0;
-            LaunchSuddenPalmStrike(target);
+            BeginPalmCharge(PalmStarLeadTicks, fallback: true);
+            return true;
         }
         if (_charge > 0)
         {
             NPC.velocity = Vector2.Zero;
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
-            SetAnimFrameDirect(MinaAnimState.PalmStrike, 1);
-            if (!Main.dedServ)
-                ScreenPostProcessSystem.RequestFocusWarp(NPC.Center, 0.9f, powerScale: 0.21f, maxRadius: 0.16f);
+            // The added tell is a harmless hold; the existing local snap and lens
+            // stay on the final six ticks before the real rush.
+            if (_charge <= ChargeTicks)
+            {
+                SetAnimFrameDirect(MinaAnimState.PalmStrike, 1);
+                if (!Main.dedServ)
+                    ScreenPostProcessSystem.RequestFocusWarp(NPC.Center, 0.9f, powerScale: 0.21f, maxRadius: 0.16f);
+            }
             if (--_charge == 0) ReleasePalm(target);
             return true;
         }
@@ -843,8 +882,10 @@ public sealed partial class MinaTheWitchBoss
                     }
                     else
                     {
-                        _feintPauseTicks = 3;
+                        // The follow-up is now committed; use the existing pause for its red star tell.
+                        _feintPauseTicks = FinalPalmPauseTicks;
                         SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
+                        NPC.netUpdate = true;
                     }
                 }
                 else
@@ -872,22 +913,49 @@ public sealed partial class MinaTheWitchBoss
                 else if (_strikeFollowupCount > 0)
                 {
                     _strikeFollowupCount--;
-                    LaunchSuddenPalmStrike(target);
+                    BeginPalmCharge(PalmStarLeadTicks - FinalPalmPauseTicks);
                 }
             }
             return true;
         }
 
-        // 3. Активный ВНЕЗАПНЫЙ удар ладонью сквозь игрока (~230ms до цели)
+        // 3. Committed Palm pursuit; NPC contact never resolves this strike.
         if (_isSuddenStrikeActive)
         {
+            NPC.damage = 0;
             _strikeTicks++;
-            if (!Main.dedServ && _strikeTicks <= _strikeRushTicks + 1)
-                TrackPass();
+            if (!Main.dedServ && _strikeTicks <= PalmPursuitTicks + 1)
+                MinaRupture.Trace(_palmOrigin, NPC.Center, true);
 
-            if (_strikeTicks <= _strikeRushTicks)
+            if (_strikeTicks <= PalmPursuitTicks)
             {
-                NPC.velocity = _strikeDir * _strikeSpeed;
+                if ((uint)_strikeTarget < Main.maxPlayers)
+                {
+                    Player victim = Main.player[_strikeTarget];
+                    if (victim.active && !victim.dead &&
+                        (Main.netMode == NetmodeID.MultiplayerClient || ReferenceEquals(victim, _strikeVictim)))
+                    {
+                        Vector2 delta = victim.Center - NPC.Center;
+                        _strikeDir = delta.SafeNormalize(_strikeDir);
+                        _strikeAngle = _strikeDir.ToRotation();
+                        if (_strikeTicks == PalmPursuitTicks)
+                        {
+                            MovingNeedles(NPC.Center, victim.Center, true);
+                            NPC.Center = victim.Center;
+                            NPC.velocity = _strikeDir * 48f;
+                            if (Main.netMode != NetmodeID.MultiplayerClient)
+                            {
+                                MinaCommittedPalmPlayer.Resolve(this, victim, _strikeSequence, _strikeAngle);
+                                NPC.netUpdate = true;
+                            }
+                        }
+                        else
+                            NPC.velocity = delta / (PalmPursuitTicks - _strikeTicks);
+                    }
+                    else
+                        _strikeTarget = -1; // Drop a dead/disconnected victim without ever retargeting.
+                }
+                NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
                 MovingNeedles(NPC.Center, NPC.Center + NPC.velocity, true);
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
 
@@ -906,11 +974,11 @@ public sealed partial class MinaTheWitchBoss
                         MotionBlurStrength = 0.22f
                     });
 
-                    if (_strikeTicks % 4 == 0 && _strikeTicks <= _strikeRushTicks - 3)
+                    if (_strikeTicks == 2)
                     {
                         ScreenPostProcessSystem.TriggerPixelSort(
                             worldCenter: NPC.Center,
-                            strength: 0.52f,
+                            strength: 0.46f,
                             angle: _strikeAngle + MathHelper.Pi,
                             threshold: 0.20f,
                             streakLength: 0.16f,
@@ -924,14 +992,14 @@ public sealed partial class MinaTheWitchBoss
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 3);
                 NPC.velocity *= 0.68f;
                 NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.35f);
-                if (_strikeTicks == _strikeRushTicks + 1)
-                    NPC.damage = Balance.BaseContactDamage;
             }
 
-            if (_strikeTicks >= _strikeTotalTicks)
+            if (_strikeTicks >= PalmPursuitTicks + PalmRecoveryTicks)
             {
                 NeedlePath(_palmOrigin, NPC.Center, true);
                 _isSuddenStrikeActive = false;
+                _strikeTarget = -1;
+                _strikeVictim = null;
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
                 NPC.damage = Balance.BaseContactDamage;
@@ -954,15 +1022,15 @@ public sealed partial class MinaTheWitchBoss
     }
 
     /// <summary>
-    /// Пока комбо с рывками в КД, Мина не просто нудно летает за игроком, а периодически
-    /// делает по 1 резкому рывку в сторону / вверх / вниз!
+    /// Cooldown repositioning stays a bluff; Phase 1 favors short series instead of lone snaps.
     /// </summary>
-    private void HoverWithPeriodicSingleSnap(Player target, float horizontalOffset, float verticalOffset, float lerpFactor, float maxSpeed)
+    private void HoverWithPeriodicReposition(Player target, float horizontalOffset, float verticalOffset, float lerpFactor, float maxSpeed, bool allowChain)
     {
-        if (--_idleSnapCooldown <= 0)
+        if (allowChain && --_idleSnapCooldown <= 0)
         {
             _idleSnapCooldown = Main.rand.Next(Balance.IdleSnapCooldownMinTicks, Balance.IdleSnapCooldownMaxTicks);
-            StartSingleRepositionSnap(target);
+            int count = _state == BossPhaseState.Phase1_HexWaltz ? Main.rand.Next(2, 4) : Main.rand.Next(1, 3);
+            StartFeintChain(target, count, strikesAtEnd: 0);
             return;
         }
 

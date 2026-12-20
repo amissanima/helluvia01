@@ -68,7 +68,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     private const int WardDuration = 600;
     private int _wardProtection;
     private int _wardRebuildTimer;
-    private int _pierceImpactCooldown;
     private float _sanctumRotation;
     private float _amuletPower;
     private float _palmAuraIntensity;
@@ -262,12 +261,19 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _initialized = true;
         }
 
+        // Only a real attacking movement pays off the encounter watchdog.
+        _palmAge = Math.Min(MaxPalmGap, _palmAge + 1);
         if (_state != BossPhaseState.DeathSupernova && (!target.active || target.dead))
         {
             NPC.TargetClosest(faceTarget: false);
             target = Main.player[NPC.target];
             if (!target.active || target.dead)
             {
+                if (_charge > 0 || PalmFollowupPause || _isSuddenStrikeActive)
+                {
+                    ResetAttackTransientState();
+                    NPC.netUpdate = true;
+                }
                 NPC.velocity.Y -= 0.5f;
                 NPC.EncourageDespawn(20);
                 return;
@@ -275,9 +281,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         }
 
         if (!Main.dedServ) TickDashFeedback();
-        if (HoldForRuby()) return;
-        if (_pierceImpactCooldown > 0)
-            _pierceImpactCooldown--;
+        // Once launched, finish the short pursuit before another encounter script can reset it.
+        if (!PalmPursuing && HoldForRuby()) return;
 
         if (!IsMotionLockedToVelocity)
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
@@ -317,7 +322,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         if (!_readyToDie && NPC.life < floor)
             NPC.life = floor;
 
-        EvaluateHealthTransitions(target);
+        if (!PalmPursuing) EvaluateHealthTransitions(target);
 
         _stateTimer++;
 
@@ -358,30 +363,15 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Lighting.AddLight(NPC.Center, light);
     }
 
-    public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
-    {
-        if (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks) return;
-        if (target.whoAmI == Main.myPlayer && hurtInfo.Damage > 0)
-            ScreenPostProcessSystem.MinaImpact(false);
-        if (_pierceImpactCooldown > 0)
-            return;
-        if (target.whoAmI == Main.myPlayer) _crossed = true;
+    public override bool CanHitPlayer(Player target, ref int cooldownSlot) => !_isSuddenStrikeActive;
 
-        _pierceImpactCooldown = 12;
-        Vector2 exitDir = NPC.velocity.LengthSquared() > 2f
-            ? Vector2.Normalize(NPC.velocity)
-            : (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
-
-        TriggerThroughPierceEruption(target, exitDir);
-    }
-
-    internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir)
+    internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir, bool confirmedDashHit = false)
     {
         // Keep the axis of the incoming blow even when Mina has crossed the victim.
         Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
         if (Main.netMode != NetmodeID.MultiplayerClient || target.whoAmI == Main.myPlayer)
             MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(),
-                target.Center + dir * 32f, dir.ToRotation(), target.whoAmI);
+                target.Center + dir * 32f, dir.ToRotation(), target.whoAmI, confirmedDashHit);
     }
 
     private void InitializeEncounter(Player target)
@@ -467,7 +457,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         ClearTransientAttackProjectiles(includeWards: next is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis or BossPhaseState.DeathSupernova);
         _state = next;
         _stateTimer = 0;
-        _palmAge = 0;
         _attackCycleIndex = 0;
         ResetAttackTransientState();
         if (CanSendRuby && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
@@ -777,6 +766,19 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         }
 
         return false;
+    }
+
+    internal void DrawDashTell(SpriteBatch spriteBatch)
+    {
+        DashTell tell = CurrentDashTell;
+        if (tell == DashTell.None || _state == BossPhaseState.DeathSupernova) return;
+        Texture2D texture = TextureAssets.Npc[Type].Value;
+        Rectangle frame = GetFrameRect(texture, _currentFrameIndex);
+        MinaFrameAnchors anchors = Visuals.FrameAnchors[Math.Clamp(_currentFrameIndex, 0, Visuals.FrameAnchors.Length - 1)];
+        Vector2 at = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frame, GetDrawScale(frame));
+        Vector2 axis = tell == DashTell.Feint ? _feintAngle.ToRotationVector2() :
+            _charge > 0 ? new Vector2(NPC.spriteDirection, 0f) : _strikeDir;
+        EffectDrawing.DrawMinaDashTell(spriteBatch, at - Main.screenPosition - new Vector2(0f, 8f), axis, tell == DashTell.Palm);
     }
 
     private Vector2 GetLocalAnchorWorld(Vector2 normalizedInFrame, Rectangle frameRect, float scale)

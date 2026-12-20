@@ -20,7 +20,10 @@ namespace helluvia01
         Witness = 4,
         Tower = 5,
         PactSeal = 6,
-        MinaDash = 7
+        MinaDash = 7,
+        MinaRefugeHit = 8,
+        MinaCommittedPalm = 9,
+        MinaPalmLaunch = 10
     }
 
     public class helluvia01 : Mod
@@ -52,6 +55,15 @@ namespace helluvia01
             {
                 case ModPacketType.MinaDash:
                     global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer.Receive(reader, whoAmI);
+                    break;
+                case ModPacketType.MinaRefugeHit:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaRefugeHitPlayer.Receive(reader);
+                    break;
+                case ModPacketType.MinaCommittedPalm:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaCommittedPalmPlayer.Receive(reader, launch: false);
+                    break;
+                case ModPacketType.MinaPalmLaunch:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaCommittedPalmPlayer.Receive(reader, launch: true);
                     break;
                 case ModPacketType.Witness:
                     if (Main.netMode == NetmodeID.Server)

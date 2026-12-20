@@ -16,7 +16,7 @@ public sealed partial class MinaTransientVfxProjectile
 
     private void TickPierce()
     {
-        int victim = (int)Projectile.ai[2] - 1;
+        int victim = PierceVictim;
         Vector2 axis = Angle.ToRotationVector2();
         if (Age <= ImpactCharge && victim >= 0 && victim < Main.maxPlayers)
         {

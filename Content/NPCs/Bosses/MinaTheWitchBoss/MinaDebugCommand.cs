@@ -112,7 +112,7 @@ public sealed class MinaDebugCommand : ModCommand
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.NPC.Center = caller.Player.Center + new Vector2(470f * (caller.Player.direction >= 0 ? 1f : -1f), -90f);
             boss.LaunchSuddenPalmStrike(caller.Player);
-            caller.Reply("Mina -> 6-tick implosion -> Palm Strike!", Color.Crimson);
+            caller.Reply("Mina -> red star warning -> Palm Strike!", Color.Crimson);
             return;
         }
 

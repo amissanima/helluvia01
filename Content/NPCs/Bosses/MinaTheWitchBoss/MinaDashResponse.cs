@@ -17,7 +17,9 @@ public sealed partial class MinaDashPlayer : ModPlayer
     public override void PostUpdate()
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
-        if (!DashEdge() || Player.dead) return;
+        bool dashStarted = DashEdge();
+        // Spend this edge on evasion before it can request the separate reactive counter.
+        if (Player.GetModPlayer<MinaCommittedPalmPlayer>().ObserveDash(dashStarted) || !dashStarted || Player.dead) return;
         foreach (NPC npc in Main.ActiveNPCs)
         {
             if (npc.ModNPC is not MinaTheWitchBoss boss || !boss.CanCounter(Player)) continue;
@@ -50,8 +52,9 @@ public sealed partial class MinaDashPlayer : ModPlayer
 
 public sealed partial class MinaTheWitchBoss
 {
-    private const int MaxPalmGap = 144, Pursuit = 6, FollowThrough = 8;
+    private const int MaxPalmGap = 300, Pursuit = 6, FollowThrough = 8;
     private int _palmAge, _counterTick, _counterTarget = -1;
+    private bool CounterPursuing => _counterTarget >= 0 && _counterTick <= Pursuit;
     private ulong _starsUntil;
     internal bool RubySkyRevealed { get; private set; }
     internal bool StarsOpen => Main.GameUpdateCount < _starsUntil;
@@ -93,7 +96,6 @@ public sealed partial class MinaTheWitchBoss
             _waitingForRuby = true;
             ResetAttackTransientState();
             ClearTransientAttackProjectiles(includeWards: false);
-            _palmAge = 0;
             SetAnimState(MinaAnimState.Hover, forceRestart: true);
             NPC.netUpdate = true;
         }
@@ -108,8 +110,8 @@ public sealed partial class MinaTheWitchBoss
 
     internal bool CanCounter(Player player) =>
         (CanSendRuby || _state == BossPhaseState.Desperate_SampoCollapse) &&
-        !_miniMeditationActive && !StarsOpen && _charge == 0 && _counterTarget < 0 &&
-        (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks) &&
+        !_miniMeditationActive && !StarsOpen && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
+        (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;
 
     internal void StartCounter(Player target)
@@ -117,7 +119,6 @@ public sealed partial class MinaTheWitchBoss
         if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
         ResetAttackTransientState();
         _counterTarget = target.whoAmI;
-        _palmAge = 0;
         _palmOrigin = NPC.Center;
         _strikeDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         _strikeAngle = _strikeDir.ToRotation();
@@ -141,7 +142,7 @@ public sealed partial class MinaTheWitchBoss
         }
         NPC.damage = 0; // Only the locked target takes one explicit hit.
         _counterTick++;
-        _palmAge++;
+        if (_counterTick == 1) _palmAge = 0; // Count the start of pursuit, not the counter request.
         if (_counterTick <= Pursuit)
         {
             Vector2 delta = target.Center - NPC.Center;
@@ -204,7 +205,7 @@ public sealed partial class MinaTheWitchBoss
         }
         if (damage <= 0) return;
         ScreenPostProcessSystem.MinaImpact(false);
-        TriggerThroughPierceEruption(player, direction);
+        TriggerThroughPierceEruption(player, direction, confirmedDashHit: true);
     }
 
     private static void MovingNeedles(Vector2 from, Vector2 to, bool palm)

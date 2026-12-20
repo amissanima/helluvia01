@@ -1,0 +1,178 @@
+using System;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Terraria;
+using Terraria.GameContent;
+
+namespace helluvia01.Content.Particles;
+
+public static partial class EffectDrawing
+{
+    private static void MinaTellStroke(SpriteBatch sb, Vector2 a, Vector2 b, float width, Color color)
+    {
+        Vector2 delta = b - a;
+        Texture2D pixel = TextureAssets.MagicPixel.Value;
+        sb.Draw(pixel, a, null, color, delta.ToRotation(), new Vector2(0f, pixel.Height * 0.5f),
+            new Vector2(delta.Length() / pixel.Width, width / pixel.Height), SpriteEffects.None, 0f);
+    }
+
+    internal const int MinaDashHitRayTicks = 13;
+
+    // Relative to the blow: lead with longer rays, counterweight with shorter reverse splinters.
+    private static readonly (float Angle, float Length, bool Forked)[] MinaDashHitRays =
+    [
+        (-0.43f, 228f, false), (0.54f, 206f, true), (0.13f, 179f, false),
+        (-1.08f, 150f, true), (1.23f, 126f, false), (-1.97f, 92f, false),
+        (2.34f, 130f, true), (-2.82f, 118f, false), (2.95f, 81f, false)
+    ];
+
+    internal static void DrawMinaDashHitRays(SpriteBatch sb, Vector2 center, float angle, int age)
+    {
+        float t = age / (float)MinaDashHitRayTicks;
+        float alpha = 1f - MathHelper.SmoothStep(0f, 1f, t);
+        float extent = MathHelper.SmoothStep(0.72f, 1f, Math.Min(age / 4f, 1f));
+        Vector2 origin = center - Main.screenPosition;
+        Color ink = Surface(new Color(40, 4, 26), alpha * 0.94f);
+        Color ruby = Surface(new Color(255, 61, 105), alpha * 0.95f);
+        Color core = Surface(new Color(255, 238, 222), alpha);
+        float root = 24f + 42f * t * t; // Leave the victim legible as the fragments fly out.
+
+        void LightningSegment(Vector2 a, Vector2 b, float width)
+        {
+            MinaTellStroke(sb, a, b, width + 1.8f, ink);
+            MinaTellStroke(sb, a, b, width, core);
+        }
+
+        foreach (var ray in MinaDashHitRays)
+        {
+            Vector2 axis = (angle + ray.Angle).ToRotationVector2();
+            Vector2 start = origin + axis * root;
+            Vector2 end = origin + axis * (ray.Length * extent + 38f * t);
+            if (!ray.Forked)
+            {
+                DrawBeamSegment(sb, start, end, 4.3f, ink);
+                DrawBeamSegment(sb, start, end, 2.9f, ruby);
+                DrawBeamSegment(sb, start, Vector2.Lerp(start, end, 0.86f), 1.65f, core);
+                continue;
+            }
+
+            Vector2 normal = new(-axis.Y, axis.X);
+            float side = MathF.Sign(ray.Angle);
+            Vector2 a = Vector2.Lerp(start, end, 0.33f) + normal * (8f * side);
+            Vector2 b = Vector2.Lerp(start, end, 0.55f) - normal * (5f * side);
+            Vector2 c = Vector2.Lerp(start, end, 0.78f) + normal * (5f * side);
+            LightningSegment(start, a, 2.15f);
+            LightningSegment(a, b, 1.9f);
+            LightningSegment(b, c, 1.65f);
+            LightningSegment(c, end, 1.2f);
+            Vector2 fork = a + axis * 19f + normal * (17f * side);
+            LightningSegment(a, fork, 1.25f);
+            MinaTellStroke(sb, fork, fork + axis * 16f + normal * (9f * side), 1.25f, ruby);
+        }
+    }
+
+    internal static void DrawMinaDashTell(SpriteBatch sb, Vector2 at, Vector2 axis, bool palm)
+    {
+        Color ink = Surface(new Color(16, 9, 24), 0.74f);
+        if (palm)
+        {
+            Color gold = Surface(new Color(255, 226, 163), 0.85f);
+            Texture2D diamond = SoftSharpDiamond;
+            Vector2 origin = diamond.Size() * 0.5f;
+            float angle = axis.ToRotation();
+            sb.Draw(diamond, at, null, ink, angle, origin, new Vector2(11f, 8f) / diamond.Size(), SpriteEffects.None, 0f);
+            sb.Draw(diamond, at, null, gold, angle, origin, new Vector2(8f, 5f) / diamond.Size(), SpriteEffects.None, 0f);
+        }
+        else
+        {
+            Color lilac = Surface(new Color(202, 168, 235), 0.72f);
+            MinaTellStroke(sb, at - axis * 5f, at - axis * 2f, 2.8f, ink);
+            MinaTellStroke(sb, at + axis * 2f, at + axis * 5f, 2.8f, ink);
+            MinaTellStroke(sb, at - axis * 5f, at - axis * 2f, 1.2f, lilac);
+            MinaTellStroke(sb, at + axis * 2f, at + axis * 5f, 1.2f, lilac);
+        }
+    }
+
+    // Stroke pairs in local pixel coordinates; authored to hold their shapes at native size.
+    private static readonly Vector4[][] MinaRefugeMarks =
+    {
+        new Vector4[] { new(-6, 4, 0, -7), new(0, -7, 6, 4), new(6, 4, -6, 4), new(0, 1, 0, 8) },
+        new Vector4[] { new(0, -8, 0, 7), new(-6, -5, -3, 0), new(-3, 0, 3, 0), new(3, 0, 6, -5) },
+        new Vector4[] { new(-6, 1, 0, -5), new(0, -5, 6, 1), new(6, 1, 0, 6), new(0, 6, -6, 1), new(0, -1, 0, 3) },
+        new Vector4[] { new(5, -6, -2, -6), new(-2, -6, -6, 0), new(-6, 0, -2, 6), new(-2, 6, 5, 6), new(-2, 0, 5, 0) },
+        new Vector4[] { new(-5, -6, 5, -6), new(-5, 6, 5, 6), new(-5, -6, 4, 6), new(5, -6, -4, 6) },
+        new Vector4[] { new(-5, -7, -5, 7), new(-5, -1, 5, -7), new(-5, 3, 5, -3), new(5, -7, 5, 4) },
+        new Vector4[] { new(-6, -2, 0, -7), new(0, -7, 6, -2), new(-6, 4, 0, -1), new(0, -1, 6, 4), new(0, 2, 0, 8) },
+        new Vector4[] { new(-6, -6, 6, 6), new(6, -6, -6, 6), new(0, -8, 0, 8), new(-4, 0, 4, 0) }
+    };
+
+    internal static void DrawMinaRefugeGlyphs(SpriteBatch sb, Vector2 center, float radius, int age, float presence)
+    {
+        for (int i = 0; i < MinaRefugeMarks.Length; i++)
+        {
+            float phase = ((age + i * 47) % 128) / 128f;
+            float glow = MathF.Max(0f, MathF.Sin(MathHelper.Pi * Math.Clamp((phase - 0.10f) / 0.80f, 0f, 1f)));
+            float alpha = glow * glow * presence;
+            if (alpha < 0.025f) continue;
+
+            float angle = 0.19f + i * MathHelper.TwoPi / MinaRefugeMarks.Length + age * 0.0036f;
+            float distance = radius * 1.65f + 9f * MathF.Sin(i * 2.4f + age * 0.021f);
+            Vector2 point = center + angle.ToRotationVector2() * distance;
+            Vector2 axis = (0.24f * MathF.Sin(angle)).ToRotationVector2();
+            Vector2 vertical = new(-axis.Y, axis.X);
+            foreach (Vector4 stroke in MinaRefugeMarks[i])
+            {
+                Vector2 a = point + axis * stroke.X + vertical * stroke.Y;
+                Vector2 b = point + axis * stroke.Z + vertical * stroke.W;
+                MinaTellStroke(sb, a, b, 3.2f, Emission(Color.White, 0.13f * alpha));
+                MinaTellStroke(sb, a, b, 1.3f, Surface(Color.White, 0.86f * alpha));
+            }
+        }
+    }
+
+    internal static void DrawMinaRefugeRim(SpriteBatch sb, Vector2 center, float radius, float urgency, float presence)
+    {
+        if (presence <= 0.01f) return;
+        float width = MathHelper.Lerp(1.35f, 2.25f, urgency);
+        Color ink = Surface(new Color(18, 8, 20), presence * MathHelper.Lerp(0.65f, 0.98f, urgency));
+        Color chalk = Surface(Color.White, presence * MathHelper.Lerp(0.72f, 1f, urgency));
+        const int segments = 112;
+        Vector2 previous = center + new Vector2(radius, 0f);
+        for (int i = 1; i <= segments; i++)
+        {
+            Vector2 next = center + (i * MathHelper.TwoPi / segments).ToRotationVector2() * radius;
+            // A small overlap keeps the corners connected at reduced zoom.
+            Vector2 overlap = (next - previous).SafeNormalize(Vector2.UnitX) * 0.5f;
+            MinaTellStroke(sb, previous - overlap, next + overlap, width + 2.8f, ink);
+            previous = next;
+        }
+        previous = center + new Vector2(radius, 0f);
+        for (int i = 1; i <= segments; i++)
+        {
+            Vector2 next = center + (i * MathHelper.TwoPi / segments).ToRotationVector2() * radius;
+            Vector2 overlap = (next - previous).SafeNormalize(Vector2.UnitX) * 0.5f;
+            MinaTellStroke(sb, previous - overlap, next + overlap, width, chalk);
+            previous = next;
+        }
+
+        // Engraving is on the danger side and points into the quiet side. Never draw a second boundary.
+        for (int i = 0; i < 8; i++)
+        {
+            Vector2 outward = ((i + 0.5f) * MathHelper.PiOver4).ToRotationVector2();
+            Vector2 tip = center + outward * (radius + 5f);
+            DrawMinaRefugeChevron(sb, tip, -outward, 6f + 3f * urgency, presence * (0.48f + 0.40f * urgency));
+        }
+    }
+
+    internal static void DrawMinaRefugeChevron(SpriteBatch sb, Vector2 tip, Vector2 direction, float length, float alpha)
+    {
+        Color outline = Surface(new Color(18, 8, 20), 0.94f * alpha);
+        Color white = Surface(Color.White, alpha);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            Vector2 tail = tip - direction.RotatedBy(0.53f * i) * length;
+            MinaTellStroke(sb, tail, tip, 4.4f, outline);
+            MinaTellStroke(sb, tail, tip, 1.8f, white);
+        }
+    }
+}

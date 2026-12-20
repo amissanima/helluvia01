@@ -242,6 +242,15 @@ Items: {
 Sakura.ParticleDiagnostics: Sakura   {0} active   +{1}/frame   {2} skipped   update {3} ms   draw {4} ms
 
 Configs: {
+	MinaVisualConfig: {
+		DisplayName: Mina Visual Effects
+
+		ReduceFlashes: {
+			Label: Disable Ruby Monochrome Flash
+			Tooltip: Skips the brief black-and-white pulses and their edge stretch during Mina’s Ruby constellation. The refuge and its warning remain visible.
+		}
+	}
+
 	WitnessVisualSettings: {
 		DisplayName: Witness Visual Settings
 

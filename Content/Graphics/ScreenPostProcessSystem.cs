@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -519,10 +520,12 @@ namespace helluvia01.Content.Graphics
 
         private static int _minaPulseTicks;
         private static bool _minaShatter;
-        internal static void MinaImpact(bool shatter)
+        private static bool _minaMonochromeShatter;
+        internal static void MinaImpact(bool shatter, bool monochromeShatter = false)
         {
             if (Main.dedServ || (!shatter && _minaShatter && _minaPulseTicks > 0)) return;
             _minaShatter = shatter;
+            _minaMonochromeShatter = monochromeShatter;
             _minaPulseTicks = shatter ? RubyFlashTicks : 14;
         }
 
@@ -1089,6 +1092,12 @@ namespace helluvia01.Content.Graphics
             GraphicsDevice gd = Main.graphics.GraphicsDevice;
             SpriteBatch sb = Main.spriteBatch;
 
+            MinaScenePass? mina = null;
+            foreach (var scene in ScenePasses)
+                if (scene is MinaScenePass activeMina && activeMina.IsActive) { mina = activeMina; break; }
+            Rectangle refugeCrop = mina?.PreserveRefugeWorld(sb, screenTarget1) ?? Rectangle.Empty;
+            float rubyAccentStretch = mina?.RubyAccentStretch ?? 0f;
+
             // Локальный хелпер для чистого ping-pong переключения буферов без копипасты
             RenderTarget2D currentSource = screenTarget1;
             RenderTarget2D currentDest = screenTarget2;
@@ -1198,7 +1207,8 @@ namespace helluvia01.Content.Graphics
             }
 
             // 5a. Радиальная линза / обратный фишай (FisheyeWarp.fxb)
-            float effectiveFisheye = _fisheyeIntensity;
+            // The Ruby accent replaces its ambient lens with a tunnel that leaves the player's center intact.
+            float effectiveFisheye = rubyAccentStretch > 0f ? 0f : _fisheyeIntensity;
             Vector2 effectiveFisheyeCenter = _fisheyeWorldCenter;
             float effectiveFisheyeRadius = _fisheyeRadius;
 
@@ -1221,7 +1231,7 @@ namespace helluvia01.Content.Graphics
             }
 
             // 5b. Туннельное растяжение краёв (EdgeDepthWarp.fxb)
-            if (_edgeDepthIntensity > 0.004f)
+            if (_edgeDepthIntensity > 0.004f && rubyAccentStretch <= 0f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyEdgeDepthPass(
                     source: src,
@@ -1303,6 +1313,14 @@ namespace helluvia01.Content.Graphics
                     velocityUV: Vector2.Clamp(velocity, new Vector2(-0.022f), new Vector2(0.022f)),
                     motionStrength: 0.17f * impulse, radialStrength: 0.105f * impulse,
                     clearWorldCenter: _rubyOrigin, clearRadius: 0.055f));
+            }
+            else if (mina is not null && mina.TryGetRecallBlur(out Vector2 recallOrigin, out float recallStrength))
+            {
+                // A short inward pull before release, with the shared refuge restored afterward.
+                TryRunPass((src, dst) => EffectDrawing.ApplyMotionBlurPass(
+                    source: src, destination: dst, worldCenter: recallOrigin,
+                    velocityUV: Vector2.Zero, motionStrength: 0f, radialStrength: recallStrength,
+                    clearWorldCenter: recallOrigin, clearRadius: 0.055f));
             }
 
             // 5f. MotionBlur
@@ -1442,9 +1460,11 @@ namespace helluvia01.Content.Graphics
                 if (_minaShatter)
                 {
                     // Four ticks per silhouette, two clear ticks between hits.
-                    Color background = age / 6 == 1 ? Color.White : Color.Black;
+                    Color background = !_minaMonochromeShatter && age / 6 == 1 ? Color.White : Color.Black;
                     float weight = (age % 6) switch { 0 or 1 or 2 => 1f, 3 => 0.55f, _ => 0f };
-                    mask = MaskedBwParams.FullScreenSilhouette(background, red, weight);
+                    mask = _minaMonochromeShatter
+                        ? MaskedBwParams.FullScreenSilhouette(Color.Black, Color.White, weight, threshold: 0.23f, contrast: 22f)
+                        : MaskedBwParams.FullScreenSilhouette(background, red, weight);
                 }
                 else
                 {
@@ -1453,7 +1473,22 @@ namespace helluvia01.Content.Graphics
                     mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
                         hot ? Color.White : red, weight);
                 }
-                TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask));
+                if (TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask)) &&
+                    _minaMonochromeShatter && mask.Intensity > 0f)
+                    refugeCrop = Rectangle.Empty;
+            }
+
+            if (rubyAccentStretch > 0f)
+            {
+                // Convert rendered world/colored effects together; HUD and exact refuge guides draw later.
+                var accent = MaskedBwParams.FullScreenSilhouette(Color.Black, Color.White,
+                    threshold: 0.12f, contrast: 22f);
+                if (TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, accent)))
+                {
+                    refugeCrop = Rectangle.Empty; // Don't paste the ungraded color crop over the silhouettes.
+                    TryRunPass((src, dst) => EffectDrawing.ApplyEdgeDepthPass(src, dst,
+                        Main.LocalPlayer.Center, rubyAccentStretch, radius: 0.78f));
+                }
             }
 
             // 7. Финальный вывод на экран
@@ -1465,6 +1500,14 @@ namespace helluvia01.Content.Graphics
             int outH = finalTexture?.Height ?? gd.PresentationParameters.BackBufferHeight;
             sb.Draw(currentSource, new Rectangle(0, 0, outW, outH), Color.White);
             sb.End();
+
+            if (mina is not null)
+            {
+                Matrix outputScale = Matrix.CreateScale(outW / (float)currentSource.Width, outH / (float)currentSource.Height, 1f);
+                Vector2 scale = new(outputScale.M11, outputScale.M22);
+                mina.DrawBattleGuides(sb, refugeCrop, targetTransform * outputScale, outputScale,
+                    new Vector2(padX, padY) * scale, new Vector2(Main.screenWidth, Main.screenHeight) * scale);
+            }
         }
         private static void DrawBlindspotVignette(SpriteBatch sb, int canvasWidth, int canvasHeight)
         {

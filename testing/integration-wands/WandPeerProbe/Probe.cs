@@ -34,8 +34,20 @@ public sealed class Probe : ModSystem
         wand.RebuildEngine(); return wand;
     }
     public override void Load() => Main.OnPostDraw += Frame;
-    public override void Unload() => Main.OnPostDraw -= Frame;
+    public override void Unload() {
+        Main.OnPostDraw -= Frame;
+        MinaRefuge.ClearWarpProbe();
+    }
+    public override void ModifyScreenPosition() {
+        if (Ready && Scenario=="mina-refuge") MinaRefuge.CenterDashCamera();
+        if (Ready && Scenario=="mina-palm") MinaPalm.Camera();
+    }
     static void Frame(GameTime _) {
+        if (Root!=null && Scenario is ("mina-refuge" or "mina-palm") && !Main.dedServ) {
+            ArmorMotion.KeepPrivateClientUpdating();
+            if (Ready && Scenario=="mina-refuge") MinaRefuge.Draw();
+            if (Ready && Scenario=="mina-palm") MinaPalm.Draw();
+        }
         if (Scenario=="stress" && Ready) Stress.Draw();
         if (Scenario=="preview" && Ready && Role=="owner") Preview.Draw();
         if (Root!=null && ArmorMotion.Selected && Role=="owner") {
@@ -76,6 +88,7 @@ public sealed class Probe : ModSystem
         if (loadedPath==null || !Same(loadedPath,Path.Combine(Main.SavePath,"Mods","helluvia01.tmod"))) throw new IOException("Unexpected loaded package: "+loadedPath);
         Record("loaded",new { profile=Main.SavePath, loadedPath, mvid=target.Code.ManifestModule.ModuleVersionId });
         if (Main.dedServ) return;
+        if (Scenario=="mina-refuge" && Role=="owner") MinaRefuge.InstallWarpProbe();
         var path=Path.Combine(Root,Role,"Players",FixtureName+".plr");
         if (!Same(path,Path.Combine(Main.PlayerPath,FixtureName+".plr")) || File.Exists(path)) throw new IOException("Unexpected player destination");
         var data = new PlayerFileData(path,false) { Metadata=FileMetadata.FromCurrentSettings(FileType.Player), Player=new Player { name=FixtureName } };
@@ -107,6 +120,8 @@ public sealed class Probe : ModSystem
             Ready=true; Record("joined",new { world=Main.worldName, player=Main.dedServ?null:Main.LocalPlayer.name, netMode=Main.netMode, slot=Main.myPlayer });
         }
         if (Scenario=="stress") { if (Role=="owner" && !Main.dedServ) Stress.Update(); return; }
+        if (Scenario=="mina-refuge") { MinaRefuge.Update(); return; }
+        if (Scenario=="mina-palm") { MinaPalm.Update(); return; }
         if (Scenario=="preview") { if (Role=="owner" && !Main.dedServ) Preview.Update(); return; }
         if (ArmorMotion.Selected) { if (Role=="owner" && !Main.dedServ) ArmorMotion.Update(); return; }
         if (Role=="owner" && !fired && File.Exists(Path.Combine(Root,"fire"))) {
