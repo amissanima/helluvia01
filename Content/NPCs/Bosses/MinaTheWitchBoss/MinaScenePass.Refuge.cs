@@ -144,7 +144,9 @@ public sealed partial class MinaScenePass
     {
         MinaAmuletWardOrbProjectile? ward = FindRefuge();
         bool hasDash = TryGetActiveBoss(out var boss) && boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None;
-        if (ward is null && !hasDash) return;
+        var ivory = boss?.WhiteWard;
+        bool hasIvory = ivory?.WhiteGuidesVisible == true;
+        if (ward is null && !hasDash && !hasIvory) return;
         if (ward is not null && crop.Width > 0 && _refugeWorld is not null)
         {
             BeginGuides(sb, captureToOutput);
@@ -159,6 +161,7 @@ public sealed partial class MinaScenePass
         if (ward is { Scattered: true } && AccentStretch(ward) <= 0f)
             ward.DrawRefugeRimRays(sb, worldToOutput);
         BeginGuides(sb, worldToOutput);
+        if (hasIvory) ivory!.DrawWhiteGuides(sb);
         if (hasDash) boss!.DrawDashTell(sb);
         if (ward is not null)
         {
@@ -170,6 +173,16 @@ public sealed partial class MinaScenePass
             EffectDrawing.DrawMinaRefugeRim(sb, center, radius, ward.RefugeUrgency, ward.RefugePresence);
         }
         sb.End();
+
+        // If the attacker is beyond the viewport, the same timing cue remains visible at the edge.
+        if (hasDash && boss!.PalmWarningTicks > 0 &&
+            TryRefugeDirection(Vector2.Transform(boss.NPC.Center - Main.screenPosition, worldToOutput),
+                viewportOrigin, viewportSize, out Vector2 dashTip, out Vector2 dashDir))
+        {
+            BeginGuides(sb, Matrix.Identity);
+            EffectDrawing.DrawMinaPalmWarning(sb, dashTip - dashDir * 24f, boss.PalmWarningProgress, 0.55f);
+            sb.End();
+        }
 
         if (ward is not null && offscreen)
         {

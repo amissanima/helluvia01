@@ -19,6 +19,12 @@ public static partial class EffectDrawing
         Crimson: new Color(111, 42, 55),
         Copper: new Color(153, 91, 56));
 
+    // Cool pearl fallback for installations which have not built MinaIvorySanctum.fxb yet.
+    private static readonly DeepSkyPalette IvoryDeepSky = new(
+        Void: new Color(8, 12, 23), Indigo: new Color(33, 48, 77),
+        Blue: new Color(75, 117, 153), Teal: new Color(122, 175, 193),
+        Crimson: new Color(104, 100, 86), Copper: new Color(178, 165, 126));
+
     internal static readonly BurningShockwaveProfile MinaDeepSkyOpeningWave = BurningShockwaveProfile.SolarCrimson with
     {
         CoreColor = new Color(146, 166, 184),
@@ -73,7 +79,7 @@ public static partial class EffectDrawing
     // Uses the shared bytecode cache and its graphics-thread disposal. The only
     // texture bound here is Terraria's MagicPixel; there are no owned textures.
     internal static bool DrawMinaDeepSky(SpriteBatch sb, Vector2 origin, float radius, Viewport target,
-        Vector2 visibleSize, Vector2 playerPixel, float stretch)
+        Vector2 visibleSize, Vector2 playerPixel, float stretch, bool ivory = false, float opacity = 1f)
     {
         if (Main.dedServ || target.Width < 1 || target.Height < 1 || visibleSize.X < 1 || visibleSize.Y < 1)
             return false;
@@ -81,6 +87,7 @@ public static partial class EffectDrawing
         if (GetShader(MinaDeepSkyAsset) is not { } shader)
             return false;
 
+        DeepSkyPalette palette = ivory ? IvoryDeepSky : RubyDeepSky;
         shader.CurrentTechnique = shader.Techniques[0];
         shader.Parameters["uCanvasSize"].SetValue(new Vector2(target.Width, target.Height));
         shader.Parameters["uVisibleSize"].SetValue(visibleSize);
@@ -89,17 +96,17 @@ public static partial class EffectDrawing
         shader.Parameters["uTime"].SetValue(Main.GlobalTimeWrappedHourly);
         shader.Parameters["uEdgePlayer"].SetValue(playerPixel);
         shader.Parameters["uEdgeStretch"].SetValue(stretch);
-        shader.Parameters["uVoid"].SetValue(RubyDeepSky.Void.ToVector3());
-        shader.Parameters["uIndigo"].SetValue(RubyDeepSky.Indigo.ToVector3());
-        shader.Parameters["uBlue"].SetValue(RubyDeepSky.Blue.ToVector3());
-        shader.Parameters["uTeal"].SetValue(RubyDeepSky.Teal.ToVector3());
-        shader.Parameters["uCrimson"].SetValue(RubyDeepSky.Crimson.ToVector3());
-        shader.Parameters["uCopper"].SetValue(RubyDeepSky.Copper.ToVector3());
+        shader.Parameters["uVoid"].SetValue(palette.Void.ToVector3());
+        shader.Parameters["uIndigo"].SetValue(palette.Indigo.ToVector3());
+        shader.Parameters["uBlue"].SetValue(palette.Blue.ToVector3());
+        shader.Parameters["uTeal"].SetValue(palette.Teal.ToVector3());
+        shader.Parameters["uCrimson"].SetValue(palette.Crimson.ToVector3());
+        shader.Parameters["uCopper"].SetValue(palette.Copper.ToVector3());
 
         sb.End();
         sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
             DepthStencilState.None, RasterizerState.CullNone, shader, Matrix.Identity);
-        sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, target.Width, target.Height), Color.White);
+        sb.Draw(TextureAssets.MagicPixel.Value, new Rectangle(0, 0, target.Width, target.Height), Color.White * Math.Clamp(opacity, 0f, 1f));
         sb.End();
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
             DepthStencilState.None, Main.Rasterizer, null, Matrix.Identity);

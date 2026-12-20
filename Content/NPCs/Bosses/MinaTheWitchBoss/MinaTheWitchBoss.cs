@@ -797,7 +797,20 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 at = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frame, GetDrawScale(frame));
         Vector2 axis = tell == DashTell.Feint ? _feintAngle.ToRotationVector2() :
             _charge > 0 ? new Vector2(NPC.spriteDirection, 0f) : _strikeDir;
-        EffectDrawing.DrawMinaDashTell(spriteBatch, at - Main.screenPosition - new Vector2(0f, 8f), axis, tell == DashTell.Palm);
+        if (PalmWarningTicks > 0)
+        {
+            axis = _counterTarget >= 0 ? _strikeDir : new Vector2(NPC.spriteDirection, 0f);
+            EffectDrawing.DrawMinaPalmWarning(spriteBatch, NPC.Center - Main.screenPosition + axis * 38f - new Vector2(0f, 17f),
+                PalmWarningProgress);
+        }
+        else if (tell == DashTell.Palm &&
+            (_isSuddenStrikeActive && _strikeTicks <= 2 || _counterTarget >= 0 && _counterTick is >= 0 and <= 2))
+        {
+            EffectDrawing.DrawMinaPalmWarning(spriteBatch,
+                NPC.Center - Main.screenPosition + axis * 38f - new Vector2(0f, 17f), 1f, 0.78f);
+        }
+        else
+            EffectDrawing.DrawMinaDashTell(spriteBatch, at - Main.screenPosition - new Vector2(0f, 8f), axis, tell == DashTell.Palm);
     }
 
     private Vector2 GetLocalAnchorWorld(Vector2 normalizedInFrame, Rectangle frameRect, float scale)

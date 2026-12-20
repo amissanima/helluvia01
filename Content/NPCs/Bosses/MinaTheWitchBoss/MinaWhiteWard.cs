@@ -30,6 +30,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const int WhiteWaveInterval = 112;
     private const int WhiteWaveTelegraph = 38;
     private const int WhiteWaveFire = 14;
+    private const int WhiteCrossDamageTicks = 18;
     private const float WhiteLineSpacing = 310f;
     private const float WhiteLineHalfWidth = 14f;
     private const float WhiteBeamLength = 2400f;
@@ -56,7 +57,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
     }
 
-    private bool WhiteCanDamage => WhiteFiring || WhiteWaveFiring;
+    // The white afterglow is harmless; collision stops before fading beams become thin.
+    private bool WhiteCrossArmed => WhiteFiring && WhiteStep - WhiteJump - WhiteTelegraph < WhiteCrossDamageTicks;
+    private bool WhiteCanDamage => WhiteCrossArmed || WhiteWaveFiring;
+    internal float WhiteSkyPresence => WhiteSpectacleVisible
+        ? MathHelper.SmoothStep(0f, 1f, Unit((Age - WhiteBreakAt + 1f) / 30f)) *
+            (1f - MathHelper.SmoothStep(0f, 1f, Unit((Age - WhiteBlastAt) / (float)WhiteBlastDuration))) : 0f;
 
     internal void DebugStartWhite(string key, Player player)
     {
@@ -108,8 +114,19 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float t = Math.Clamp((step + 1f) / WhiteJump, 0f, 1f);
             Projectile.Center = Vector2.Lerp(_from, _to, 1f - MathF.Pow(1f - t, 3f));
 
-            if (step == WhiteJump - 1)
-                MinaTheWitchBoss.NeedlePath(_from, _to, palm: false, orb: true);
+            if (step == WhiteJump - 1 && !Main.dedServ)
+            {
+                var ivory = EffectDrawing.MinaIvoryWardPalette.Default;
+                Vector2 path = _to - _from;
+                float angle = path.ToRotation();
+                int needles = Math.Clamp((int)(path.Length()/38f), 5, 26);
+                for (int i=0; i<needles; i++)
+                    EffectDrawing.SpawnParallaxNeedleWave(_from+path*((i+0.5f)/needles), 1, 9f, 23f,
+                        ivory.SeraphAzure, ivory.PureWhite, minLife: 9, maxLife: 18,
+                        coneAngle: angle, coneSpread: 0.13f);
+                EffectDrawing.SpawnParallaxNeedleWave(_to, 16, 14f, 42f, ivory.IvoryGold,
+                    ivory.PureWhite, minLife: 12, maxLife: 22, coneAngle: angle, coneSpread: 0.72f);
+            }
 
             if (step == WhiteJump + WhiteTelegraph - WhiteLocked && !Main.dedServ)
                 SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.55f, Volume = 0.65f }, Projectile.Center);
@@ -118,8 +135,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
             {
                 bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
                 SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.88f, Pitch = 0.42f }, Projectile.Center);
-                ShakeIvory(10f);
-                ScreenPostProcessSystem.TriggerPixelSort(Projectile.Center, 0.84f, _aim, 0.14f, 0.22f, 0.18f);
+                ShakeIvory(10f, Projectile.Center);
+                ScreenPostProcessSystem.TriggerPixelSort(Projectile.Center, 0.40f, _aim, 0.22f, 0.16f, 0.24f);
                 ScreenPostProcessSystem.TriggerEdgeDepth(Projectile.Center, 0.48f, 1.22f, 0.18f);
                 if (!reduce)
                 {
@@ -200,9 +217,22 @@ public sealed partial class MinaAmuletWardOrbProjectile
             {
                 int gAge = Age - WhiteVerdictAt;
                 bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
+                float gather = WhiteGatherProgress;
+                if (gather > 0.65f)
+                    ScreenPostProcessSystem.RequestFocusWarp(_fracture, 0.25f + gather*0.5f,
+                        powerScale: 0.15f, maxRadius: 0.27f);
+                if (gAge % 5 == 0)
+                {
+                    float angle = gAge * 2.399963f;
+                    Vector2 edge = _fracture + angle.ToRotationVector2() * MathHelper.Lerp(350f, 100f, gather);
+                    var ivory = EffectDrawing.MinaIvoryWardPalette.Default;
+                    EffectDrawing.SpawnParallaxNeedleWave(edge, 3, 6f + 14f*gather, 14f + 26f*gather,
+                        ivory.SeraphAzure, ivory.PureWhite, drag: 0.93f, minLife: 7, maxLife: 13,
+                        lengthScale: 0.95f, coneAngle: angle + MathHelper.Pi, coneSpread: 0.14f);
+                }
                 if (gAge is 42 or 84 or 122)
                 {
-                    ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.92f, _aim + MathHelper.PiOver4, 0.12f, 0.28f, 0.16f);
+                    ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.42f, _aim + MathHelper.PiOver4, 0.21f, 0.16f, 0.23f);
                     ScreenPostProcessSystem.TriggerEdgeDepth(_fracture, 0.62f, 1.25f, 0.16f);
                     if (!reduce)
                     {
@@ -221,7 +251,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
                     SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.38f, Volume = 0.86f }, _fracture);
                     ShakeIvory(11f);
                     GetWhiteWaveGeometry((Age - WhiteBreakAt) / WhiteWaveInterval, out float wAng, out _, out _);
-                    ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.90f, wAng, 0.12f, 0.26f, 0.17f);
+                    ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.50f, wAng, 0.22f, 0.18f, 0.23f);
                     ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.26f, 1.15f, 0.18f);
                     if (!reduce)
                     {
@@ -274,7 +304,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private bool WhiteColliding(Rectangle targetHitbox)
     {
-        if (WhiteFiring)
+        if (WhiteCrossArmed)
         {
             for (int i = 0; i < 4; i++)
             {
@@ -358,7 +388,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.45f, Volume = 1.10f }, _fracture);
 
         ScreenPostProcessSystem.TriggerFisheye(_fracture, -0.52f, 1.22f, 0.14f);
-        ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.96f, _aim, 0.12f, 0.26f, 0.15f);
+        ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.62f, _aim, 0.18f, 0.19f, 0.21f);
+        ScreenPostProcessSystem.TriggerEdgeDepth(_fracture, 0.70f, 1.25f, 0.19f);
         if (!reduce)
         {
             ScreenPostProcessSystem.TriggerPureInvert(4);
@@ -377,8 +408,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
     }
 
-    private void ShakeIvory(float power) =>
-        Main.instance.CameraModifiers.Add(new PunchCameraModifier(_fracture, Vector2.UnitY,
+    private void ShakeIvory(float power, Vector2? center = null) =>
+        Main.instance.CameraModifiers.Add(new PunchCameraModifier(center ?? _fracture, Vector2.UnitY,
             power, 14f, 16, 2600f, "MinaIvory"));
 
     internal void DrawWhiteSpectacle(SpriteBatch sb, Matrix transform)
@@ -391,43 +422,29 @@ public sealed partial class MinaAmuletWardOrbProjectile
         bool exploding = Age >= WhiteBlastAt;
         bool gathering = WhiteGathering;
 
+        float fieldAge = Age - WhiteBreakAt;
         if (!exploding)
         {
-            float pull = gathering ? MathF.Pow(WhiteGatherProgress, 1.8f) : 0f;
-            float orbitR = MathHelper.Lerp(460f, 36f, pull);
-            float spin = time * (gathering ? 1.85f : 0.45f);
-            float appear = Math.Clamp((Age - WhiteBreakAt) / 18f, 0f, 1f);
-
-            Span<Vector2> prismScreens = stackalloc Vector2[6];
-            for (int i = 0; i < 6; i++)
-            {
-                float a = spin + i * (MathHelper.TwoPi / 6f);
-                prismScreens[i] = origin + a.ToRotationVector2() * orbitR;
-            }
-
-            for (int i = 0; i < 6; i++)
-            {
-                Vector2 a = prismScreens[i];
-                Vector2 b = prismScreens[(i + 1) % 6];
-                MinaTheWitchBoss.Stroke(sb, a, b, 1.8f, EffectDrawing.Emission(pal.SeraphAzure, 0.48f * appear));
-                if (gathering)
-                    MinaTheWitchBoss.Stroke(sb, origin, a, 2.4f, EffectDrawing.Emission(pal.PureWhite, 0.78f * WhiteGatherProgress));
-
-                EffectDrawing.DrawSharpCrossFlare(a, spin + i, 0.16f, 52f + 30f * pull, 5.5f,
-                    pal.SlateShadow, pal.SeraphAzure, pal.PureWhite, 0.90f * appear, 0.65f);
-            }
+            EffectDrawing.DrawMinaIvoryOrrery(sb, origin, fieldAge, WhiteVerdictAt - WhiteBreakAt,
+                WhiteGatherDuration, time, 1f);
+            float coreSize = 55f + 46f * WhiteGatherProgress;
+            if (!EffectDrawing.DrawMinaIvoryPrismCore(sb, origin, coreSize, WhiteGatherProgress, 0.92f,
+                    Projectile.identity * 0.13f, transform))
+                EffectDrawing.DrawSolarPlanetSphere(sb, _fracture, coreSize, WhiteGatherProgress, 6.2f,
+                    pal.SlateShadow, pal.SeraphAzure, pal.PureWhite, 0.82f, transformMatrix: transform);
+            EffectDrawing.DrawMinaIvoryShockfront(sb, origin, fieldAge, verdict: false);
         }
 
         if (!gathering && !exploding)
         {
-            int fieldAge = Age - WhiteBreakAt;
-            int waveIdx = fieldAge / WhiteWaveInterval;
-            int local = fieldAge % WhiteWaveInterval;
+            int waveAge = Age - WhiteBreakAt;
+            int waveIdx = waveAge / WhiteWaveInterval;
+            int local = waveAge % WhiteWaveInterval;
             if (local < WhiteWaveTelegraph + WhiteWaveFire)
             {
                 bool firing = local >= WhiteWaveTelegraph;
                 float chargeT = firing ? 1f : Unit(local / (float)WhiteWaveTelegraph);
-                float fireFade = firing ? Unit(1f - (local - WhiteWaveTelegraph) / (float)WhiteWaveFire) : 0f;
+                float fireFade = firing ? MathHelper.Lerp(1f, 0.58f, Unit((local - WhiteWaveTelegraph) / (float)WhiteWaveFire)) : 0f;
                 GetWhiteWaveGeometry(waveIdx, out float ang, out Vector2 dir, out Vector2 perp);
 
                 for (int lane = -1; lane <= 1; lane++)
@@ -440,8 +457,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 }
             }
 
-            EffectDrawing.DrawExactHazardRing(sb, _fracture, 64f, 3.5f, time * 0.9f, 0.75f, false,
-                pal.SlateShadow, pal.SeraphAzure, pal.PureWhite, transform);
             return;
         }
 
@@ -496,6 +511,16 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
         if (exploding)
         {
+            EffectDrawing.DrawMinaIvoryShockfront(sb, origin, Age - WhiteBlastAt, verdict: true);
+            float reform = MathHelper.SmoothStep(0f, 1f, Unit((blastT - 0.22f) / 0.78f));
+            if (reform > 0.01f)
+            {
+                float size = 42f * reform;
+                if (!EffectDrawing.DrawMinaIvoryPrismCore(sb, origin, size, 0.45f, reform, Projectile.identity*0.13f, transform))
+                    EffectDrawing.DrawSolarPlanetSphere(sb, _fracture, size, 0.45f, 6.2f,
+                        pal.SlateShadow, pal.SeraphAzure, pal.PureWhite, reform, transformMatrix: transform);
+                EffectDrawing.DrawMinaIvoryOrbitCrown(sb, origin, size*0.85f, time, 0.45f, reform);
+            }
             EffectDrawing.DrawSeraphicStarburstAndRunes(
                 screenCenter: origin,
                 progress: blastT,
@@ -507,6 +532,31 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 intensity: 1.45f,
                 grandFinale: true
             );
+        }
+    }
+
+    internal bool WhiteGuidesVisible => WhiteFieldActive;
+    internal void DrawWhiteGuides(SpriteBatch sb)
+    {
+        if (!WhiteGuidesVisible) return;
+        if (WhiteGathering)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                Vector2 end = _fracture + (_aim+i*MathHelper.PiOver4).ToRotationVector2()*WhiteBeamLength;
+                EffectDrawing.DrawMinaIvoryDangerRails(sb, _fracture, end, WhiteVerdictRayHalfWidth,
+                    WhiteGatherProgress, firing: false);
+            }
+            return;
+        }
+        int elapsed=Age-WhiteBreakAt, local=elapsed%WhiteWaveInterval;
+        if (local>=WhiteWaveTelegraph+WhiteWaveFire) return;
+        GetWhiteWaveGeometry(elapsed/WhiteWaveInterval,out _,out Vector2 dir,out Vector2 perp);
+        for (int lane=-1;lane<=1;lane++)
+        {
+            Vector2 lineCenter=_from+perp*(lane*WhiteLineSpacing);
+            EffectDrawing.DrawMinaIvoryDangerRails(sb,lineCenter-dir*1800f,lineCenter+dir*1800f,
+                WhiteLineHalfWidth,Unit(local/(float)WhiteWaveTelegraph),WhiteWaveFiring);
         }
     }
 
@@ -523,7 +573,10 @@ public sealed partial class MinaAmuletWardOrbProjectile
         {
             bool locked = WhiteStep >= WhiteJump + WhiteTelegraph - WhiteLocked;
             float chargeT = WhiteFiring ? 1f : Unit((WhiteStep - WhiteJump) / (float)WhiteTelegraph);
-            float fireFade = WhiteFiring ? Unit(1f - (WhiteStep - WhiteJump - WhiteTelegraph) / (float)WhiteFire) : 0f;
+            int beamAge = WhiteStep - WhiteJump - WhiteTelegraph;
+            float fireFade = WhiteFiring ? (WhiteCrossArmed
+                ? MathHelper.Lerp(1f, 0.70f, Unit(beamAge/(float)WhiteCrossDamageTicks))
+                : 0.70f*(1f-Unit((beamAge-WhiteCrossDamageTicks)/(float)(WhiteFire-WhiteCrossDamageTicks)))) : 0f;
 
             EffectDrawing.DrawMinaIvoryRayCross(
                 sb: sb,
@@ -538,6 +591,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 fireFade: fireFade,
                 seed: Projectile.whoAmI * 2.3f + (Age / WhiteCycle) * 5.1f
             );
+            if (!WhiteFiring || WhiteCrossArmed)
+                for (int i = 0; i < 4; i++)
+                    EffectDrawing.DrawMinaIvoryDangerRails(sb, Projectile.Center,
+                        Projectile.Center + (_aim+i*MathHelper.PiOver2).ToRotationVector2()*WhiteBeamLength,
+                        WhiteCrossHalfWidth, chargeT, WhiteFiring);
+
         }
 
         Vector2 sc = Projectile.Center - Main.screenPosition;
@@ -546,8 +605,11 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float charge = WhiteHunting ? Math.Clamp((WhiteStep - WhiteJump) / (float)WhiteTelegraph, 0f, 1f) : 0.45f;
         float size = WhiteHunting ? 48f + 12f * charge : 42f;
 
-        EffectDrawing.DrawSolarPlanetSphere(sb, Projectile.Center, size, charge, 6.2f,
-            new Color(83, 88, 115), new Color(214, 224, 255), Color.White, 1f);
+        if (!EffectDrawing.DrawMinaIvoryPrismCore(sb, sc, size, charge, 1f,
+                Projectile.identity * 0.13f, Main.GameViewMatrix.TransformationMatrix))
+            EffectDrawing.DrawSolarPlanetSphere(sb, Projectile.Center, size, charge, 6.2f,
+                new Color(83, 88, 115), new Color(214, 224, 255), Color.White, 1f);
+        EffectDrawing.DrawMinaIvoryOrbitCrown(sb, sc, size*0.78f, time, charge, 0.82f);
         EffectDrawing.DrawSphericalLightningCage(sb, sc, size * 0.57f, time * 2.1f, 3.4f,
             frontHalf: true, darkColor: pal.SlateShadow, glowColor: pal.SeraphAzure, coreColor: Color.White,
             arcCount: 3, opacity: 0.87f, thicknessPx: 1.6f);

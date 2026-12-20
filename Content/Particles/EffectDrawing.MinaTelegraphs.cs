@@ -71,6 +71,36 @@ public static partial class EffectDrawing
         }
     }
 
+    // Readable even over bright lasers: ruby silhouette, white pin, and one contracting clock.
+    // All sizes are world pixels; the same mark can be drawn in output space for an offscreen Mina.
+    internal static void DrawMinaPalmWarning(SpriteBatch sb, Vector2 at, float progress, float scale = 1f)
+    {
+        float t = Math.Clamp(progress, 0f, 1f);
+        float onset = MathF.Pow(1f - t, 9f);
+        float imminent = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.72f) / 0.28f, 0f, 1f));
+        float length = (87f + 32f * onset + 22f * imminent) * scale;
+        float thickness = (9f + 3f * imminent) * scale;
+        Texture2D flare = SoftSharpDiamond, glow = SoftBloomCircle, ring = SoftShockwaveRing;
+        Color ruby = new(255, 22, 56), pink = new(255, 100, 118), ink = new(33, 3, 17);
+        sb.Draw(glow, at, null, Emission(ruby, 0.45f + 0.18f * onset), 0f,
+            glow.Size() * 0.5f, (90f + 25f * onset) * scale / glow.Width, SpriteEffects.None, 0f);
+        float diameter = MathHelper.Lerp(125f, 35f, t) * scale;
+        sb.Draw(ring, at, null, Emission(ruby, 0.72f), 0f, ring.Size() * 0.5f, diameter / ring.Width, SpriteEffects.None, 0f);
+        for (int i = 0; i < 2; i++)
+        {
+            float angle = i * MathHelper.PiOver2;
+            float arm = i == 0 ? length : length * 0.82f;
+            Vector2 size = new Vector2(arm, thickness) / flare.Size();
+            sb.Draw(flare, at, null, Surface(ink, 0.93f), angle, flare.Size() * 0.5f,
+                size * new Vector2(1.03f, 1.75f), SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(ruby, 1f), angle, flare.Size() * 0.5f, size, SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(pink, 0.94f), angle, flare.Size() * 0.5f,
+                size * new Vector2(0.78f, 0.55f), SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(Color.White, 0.97f), angle, flare.Size() * 0.5f,
+                size * new Vector2(0.32f, 0.26f), SpriteEffects.None, 0f);
+        }
+    }
+
     internal static void DrawMinaDashTell(SpriteBatch sb, Vector2 at, Vector2 axis, bool palm)
     {
         Color ink = Surface(new Color(16, 9, 24), 0.74f);

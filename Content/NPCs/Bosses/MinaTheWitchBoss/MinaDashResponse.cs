@@ -118,14 +118,14 @@ public sealed partial class MinaTheWitchBoss
         if (_isFeintDashing) ResonantNeedlePath(_feintStartPos, NPC.Center, false);
         ResetAttackTransientState();
         _counterTarget = target.whoAmI;
+        _counterTick = -PalmStarLeadTicks;
         _palmOrigin = NPC.Center;
         _strikeDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         _strikeAngle = _strikeDir.ToRotation();
         NPC.velocity = Vector2.Zero;
         NPC.damage = 0;
         NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
-        SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
-        EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true);
+        SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
         NPC.netUpdate = true;
     }
 
@@ -140,6 +140,23 @@ public sealed partial class MinaTheWitchBoss
             return true;
         }
         NPC.damage = 0;
+        // A wrong dash remains a committed punishment, but the red star must precede its movement too.
+        if (_counterTick < 0)
+        {
+            _strikeDir = (target.Center - NPC.Center).SafeNormalize(_strikeDir);
+            _strikeAngle = _strikeDir.ToRotation();
+            NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
+            NPC.velocity = Vector2.Zero;
+            SetAnimFrameDirect(MinaAnimState.PalmStrike, _counterTick <= -ChargeTicks ? 0 : 1);
+            if (++_counterTick == 0)
+            {
+                _palmOrigin = NPC.Center;
+                SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
+                EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true);
+                NPC.netUpdate = true;
+            }
+            return true;
+        }
         _counterTick++;
         if (_counterTick == 1) _palmAge = 0;
         if (_counterTick <= Pursuit)

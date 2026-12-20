@@ -2,6 +2,8 @@
 # Запуск из корня мода helluvia01:
 #   powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
 
+param([switch]$IvoryOnly)
+
 $ErrorActionPreference = "Stop"
 
 Add-Type -TypeDefinition @"
@@ -57,8 +59,11 @@ $shaders = @(
     "Content\Effects\MinaVoidCone.fx",
     "Content\Effects\MinaVoidFlame.fx",
     "Content\Effects\MinaCosmicInk.fx",
-    "Content\Effects\BurningShockwave.fx"
+    "Content\Effects\BurningShockwave.fx",
+    "Content\Effects\MinaIvorySanctum.fx"
 )
+
+if ($IvoryOnly) { $shaders = @("Content\Effects\MinaIvorySanctum.fx") }
 
 foreach ($relPath in $shaders) {
     $fullPath = (Resolve-Path $relPath).Path
@@ -93,6 +98,9 @@ foreach ($relPath in $shaders) {
     }
 
     $bytecode = [D3DCompiler47]::ReadBlobAndRelease($codeBlob)
+    if ($bytecode.Length -lt 4 -or [BitConverter]::ToUInt32($bytecode, 0) -ne 4278126849) {
+        throw "Invalid effect bytecode for $relPath. Existing file left intact."
+    }
     [System.IO.File]::WriteAllBytes($outPath, $bytecode)
     Write-Host "[OK] Compiled $relPath -> $([System.IO.Path]::GetFileName($outPath)) ($($bytecode.Length) bytes)" -ForegroundColor Green
 }

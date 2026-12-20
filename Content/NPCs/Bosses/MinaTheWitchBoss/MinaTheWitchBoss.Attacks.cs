@@ -37,7 +37,7 @@ public sealed partial class MinaTheWitchBoss
     private int _strikeFollowupCount;
     private bool _palmFallbackCharging;
     private const int FinalPalmPauseTicks = 3;
-    private const int PalmStarLeadTicks = 25; // 350 ms at 60 updates/s, including the final pause if used.
+    internal const int PalmStarLeadTicks = 21; // 350 ms at 60 updates/s, before any pursuit movement.
     internal const int PalmPursuitTicks = 6;
     private const int PalmRecoveryTicks = 11;
     private bool PalmPursuing => _isSuddenStrikeActive && _strikeTicks < PalmPursuitTicks;
@@ -48,19 +48,24 @@ public sealed partial class MinaTheWitchBoss
     private bool IsMotionLockedToVelocity => _isFeintDashing || _isSuddenStrikeActive || _counterTarget >= 0;
 
     internal enum DashTell : byte { None, Feint, Palm }
-    internal DashTell CurrentDashTell => _charge > 0 || (_isSuddenStrikeActive && _strikeTicks <= PalmPursuitTicks) || CounterPursuing
+    internal DashTell CurrentDashTell => PalmWarningTicks > 0 || (_isSuddenStrikeActive && _strikeTicks <= PalmPursuitTicks) || CounterPursuing
         ? DashTell.Palm : _isFeintDashing ? DashTell.Feint : DashTell.None;
 
     // Read the committed countdown, not a predicted feint/attack schedule.
-    // The reactive counter has no wind-up and keeps its existing local tell.
+    // Both committed palm and reactive counter share the same full lead time.
     private bool PalmFollowupPause => !_isFeintDashing && _strikeFollowupCount > 0 && _feintsRemaining == 0 &&
         _feintPauseTicks is > 0 and <= FinalPalmPauseTicks;
+
+    internal int PalmWarningTicks => _counterTarget >= 0 && _counterTick < 0 ? -_counterTick :
+        PalmFollowupPause ? _feintPauseTicks + PalmStarLeadTicks - FinalPalmPauseTicks : _charge;
+    internal float PalmWarningProgress => PalmWarningTicks > 0
+        ? 1f - Math.Clamp(PalmWarningTicks / (float)PalmStarLeadTicks, 0f, 1f) : -1f;
 
     internal float PalmStarFlare
     {
         get
         {
-            int untilLaunch = PalmFollowupPause ? _feintPauseTicks + PalmStarLeadTicks - FinalPalmPauseTicks : _charge;
+            int untilLaunch = PalmWarningTicks;
             if (untilLaunch > 0)
                 return MathHelper.SmoothStep(0.50f, 1f, 1f - untilLaunch / (float)PalmStarLeadTicks);
             // One pulse: build from a readable red onset to launch, then immediately decay.

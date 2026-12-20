@@ -173,13 +173,14 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         if (_palmBackdropLit != palmBackdropLit)
         {
             _palmBackdropLit = palmBackdropLit;
-            Main.renderNow = true;
+            if (Lighting.UsingNewLighting) Main.renderNow = true;
         }
 
         // Cached skies need refreshing as the engine scrolls the background target with the camera.
         // Forcing all targets to refresh resets renderCount; legacy lighting needs its
         // normal cycle to publish updated light, so its Ruby sky is drawn live instead.
-        bool liveSky = hasBoss && (boss!.StarsOpen ? Lighting.UsingNewLighting : boss.VoidSkyActive || boss.IvorySkyActive);
+        bool liveSky = hasBoss && (boss!.StarsOpen ? Lighting.UsingNewLighting : boss.VoidSkyActive ||
+            (boss.IvorySkyActive && Lighting.UsingNewLighting));
         // Retire the previous cached sky on the first frame after leaving it.
         if (liveSky || _liveSkyLastFrame)
             Main.renderNow = true;
@@ -296,11 +297,14 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         else if (mina.VoidSkyActive)
             DrawEclipse();
         else if (mina.IvorySkyActive)
-            EffectDrawing.DrawMinaIvoryHorizonBackdrop(sb, 1f);
+        {
+            if (!Lighting.UsingNewLighting) return;
+            DrawIvorySky(sb, mina.WhiteWard);
+        }
         else
             DrawEclipse();
 
-        EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare);
+        EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
 
         void DrawEclipse()
         {
@@ -314,18 +318,41 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     {
         // The live world batch, after Terraria draws its background and before tiles or walls.
         if (!beginSpriteBatch && layer == RenderLayers.Background && ReferenceEquals(self, Overlays.Scene) &&
-            !Lighting.UsingNewLighting && TryGetActiveBoss(out var mina) && mina.StarsOpen)
+            !Lighting.UsingNewLighting && TryGetActiveBoss(out var mina) &&
+            (mina.StarsOpen || (mina.IvorySkyActive && !mina.VoidSkyActive)))
         {
             sb.End();
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
-            DrawRubySky(sb, mina.RubyWard);
-            EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare);
+            if (mina.StarsOpen) DrawRubySky(sb, mina.RubyWard);
+            else DrawIvorySky(sb, mina.WhiteWard);
+            EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
             sb.End();
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
                 DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
         }
         orig(self, sb, layer, beginSpriteBatch);
+    }
+
+    private void DrawIvorySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
+    {
+        if (ward is null) return;
+        float presence = ward.WhiteSkyPresence;
+        if (presence <= 0.005f) return;
+        Viewport viewport = Main.instance.GraphicsDevice.Viewport;
+        Vector2 size = new(Main.screenWidth, Main.screenHeight);
+        Vector2 pad = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
+        Matrix view = Main.GameViewMatrix.TransformationMatrix;
+        Vector2 center = Vector2.Transform(ward.Core - Main.screenPosition, view) + pad;
+        if (EffectDrawing.DrawMinaIvorySanctumSky(sb, viewport, size, center, presence, ward.WhiteGatherProgress))
+            return;
+
+        // The checked-in custom DeepSky bytecode works immediately, even before the new shader is built.
+        Vector2 edge = Vector2.Transform(Main.LocalPlayer.Center - Main.screenPosition, view) + pad;
+        float radius = (new Vector2(viewport.Width, viewport.Height) + new Vector2(Math.Abs(center.X), Math.Abs(center.Y))).Length() + 150f;
+        if (!EffectDrawing.DrawMinaDeepSky(sb, center, radius, viewport, size, edge, 0.05f,
+                ivory: true, opacity: presence))
+            EffectDrawing.DrawMinaIvoryHorizonBackdrop(sb, presence);
     }
 
     private void DrawRubySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
