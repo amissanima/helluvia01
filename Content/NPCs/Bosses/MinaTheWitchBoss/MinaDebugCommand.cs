@@ -10,14 +10,14 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|clear> [orbs]
+/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|clear> [orbs]";
-    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, or through-pierce VFX.";
+    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
     {
@@ -78,8 +78,27 @@ public sealed class MinaDebugCommand : ModCommand
         if (key is "ruby" or "stars" or "gather")
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
-            boss.DebugRuby(key, caller.Player);
-            caller.Reply(key == "gather" ? "Mina -> constellation and safe circle" : key == "stars" ? "Mina -> ruby fracture" : "Mina -> 15 ruby shots", Color.Crimson);
+            boss.DebugWard(0, key, caller.Player);
+            caller.Reply(key == "gather" ? "Mina -> Ruby constellation and safe circle" : key == "stars" ? "Mina -> Ruby fracture" : "Mina -> 15 Ruby shots", Color.Crimson);
+            return;
+        }
+
+        if (key is "black" or "cone" or "eclipse" or "void" or "spin" or "collapse")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.DebugWard(1, key, caller.Player);
+            caller.Reply(key is "spin" or "collapse"
+                ? "Mina -> Black Rotating Safe-Cone Abyss (7s spin + Mina dashes!)"
+                : "Mina -> Black Directional Safe-Cone Abyss (5x 2s cones -> rotating finale!)",
+                Color.MediumPurple);
+            return;
+        }
+
+        if (key is "white" or "prism" or "verdict")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+            boss.DebugWard(2, key, caller.Player);
+            caller.Reply(key == "verdict" ? "Mina -> White 8-Ray Seraphic Verdict (stand in safe wedges!)" : key == "prism" ? "Mina -> White 6-Prism Lattice" : "Mina -> 8 White Seraphic Crosses", Color.LightCyan);
             return;
         }
 
@@ -150,16 +169,7 @@ public sealed class MinaDebugCommand : ModCommand
 
 public sealed partial class MinaTheWitchBoss
 {
-    internal void DebugRuby(string key, Player player)
-    {
-        foreach (Projectile p in Main.ActiveProjectiles)
-        {
-            if (p.ModProjectile is not MinaAmuletWardOrbProjectile ward ||
-                (int)p.ai[0] != NPC.whoAmI || p.ai[1] != 0f) continue;
-            ward.DebugStart(key, player);
-            break;
-        }
-    }
+    internal void DebugRuby(string key, Player player) => DebugWard(0, key, player);
 
     public void DebugForcePhase(BossPhaseState state, Player player, int? overrideOrbs = null)
     {

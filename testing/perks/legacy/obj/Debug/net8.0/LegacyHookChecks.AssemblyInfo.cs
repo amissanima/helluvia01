@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LegacyHookChecks")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+687bd05cb9213941bee28849c637b6cae67fba1b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+50878ba2976317d5adfd910b987b506a50a0c819")]
 [assembly: System.Reflection.AssemblyProductAttribute("LegacyHookChecks")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LegacyHookChecks")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

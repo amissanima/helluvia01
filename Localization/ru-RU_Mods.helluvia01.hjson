@@ -246,8 +246,8 @@ Configs: {
 		// DisplayName: Mina Visual Effects
 
 		ReduceFlashes: {
-			// Label: Disable Ruby Monochrome Flash
-			// Tooltip: Skips the brief black-and-white pulses and their edge stretch during Mina’s Ruby constellation. The refuge and its warning remain visible.
+			// Label: Reduce Ruby Flashes and Sky Stretch
+			// Tooltip: Reduces Mina’s optional Ruby flashes and disables the sustained stretch at the edges of the Ruby sky. The refuge and attack warnings remain visible.
 		}
 	}
 

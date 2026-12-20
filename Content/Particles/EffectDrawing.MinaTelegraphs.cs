@@ -108,6 +108,7 @@ public static partial class EffectDrawing
 
     internal static void DrawMinaRefugeGlyphs(SpriteBatch sb, Vector2 center, float radius, int age, float presence)
     {
+        const float glyphScale = 2.25f;
         for (int i = 0; i < MinaRefugeMarks.Length; i++)
         {
             float phase = ((age + i * 47) % 128) / 128f;
@@ -120,12 +121,12 @@ public static partial class EffectDrawing
             Vector2 point = center + angle.ToRotationVector2() * distance;
             Vector2 axis = (0.24f * MathF.Sin(angle)).ToRotationVector2();
             Vector2 vertical = new(-axis.Y, axis.X);
+            Color chalk = Surface(Color.White, 0.86f * alpha);
             foreach (Vector4 stroke in MinaRefugeMarks[i])
             {
-                Vector2 a = point + axis * stroke.X + vertical * stroke.Y;
-                Vector2 b = point + axis * stroke.Z + vertical * stroke.W;
-                MinaTellStroke(sb, a, b, 3.2f, Emission(Color.White, 0.13f * alpha));
-                MinaTellStroke(sb, a, b, 1.3f, Surface(Color.White, 0.86f * alpha));
+                Vector2 a = point + (axis * stroke.X + vertical * stroke.Y) * glyphScale;
+                Vector2 b = point + (axis * stroke.Z + vertical * stroke.W) * glyphScale;
+                MinaTellStroke(sb, a, b, 2.65f, chalk);
             }
         }
     }

@@ -14,6 +14,11 @@ public sealed partial class MinaScenePass
     private RenderTarget2D? _refugeWorld;
     private BlendState? _refugeMaskBlend;
 
+    // Изолированный буфер для PixelSort исключительно по элементам в чёрной бездне!
+    private RenderTarget2D? _voidAbyssRtA;
+    private RenderTarget2D? _voidAbyssRtB;
+    private RenderTarget2D? _voidAbyssActive;
+
     internal bool RubyAccentActive => RubyAccentStretch > 0f;
     internal float RubyAccentStretch => AccentStretch(FindRefuge());
 
@@ -38,9 +43,66 @@ public sealed partial class MinaScenePass
         return nearest;
     }
 
+    private void PrepareVoidAbyssTarget(SpriteBatch sb, RenderTarget2D source)
+    {
+        _voidAbyssActive = null;
+        if (!EffectDrawing.HasVoidConeShader) return;
+        if (!TryGetActiveBoss(out var boss) || boss.BlackWard is not { BlackSpectacleVisible: true } blackWard)
+            return;
+
+        GraphicsDevice gd = source.GraphicsDevice;
+        int w = source.Width;
+        int h = source.Height;
+        if (w <= 0 || h <= 0) return;
+
+        if (_voidAbyssRtA == null || _voidAbyssRtA.IsDisposed || _voidAbyssRtA.Width != w || _voidAbyssRtA.Height != h)
+        {
+            _voidAbyssRtA?.Dispose();
+            _voidAbyssRtA = new RenderTarget2D(gd, w, h);
+        }
+        if (_voidAbyssRtB == null || _voidAbyssRtB.IsDisposed || _voidAbyssRtB.Width != w || _voidAbyssRtB.Height != h)
+        {
+            _voidAbyssRtB?.Dispose();
+            _voidAbyssRtB = new RenderTarget2D(gd, w, h);
+        }
+
+        float padX = (w - Main.screenWidth) * 0.5f;
+        float padY = (h - Main.screenHeight) * 0.5f;
+        Matrix targetTransform = Main.GameViewMatrix.TransformationMatrix * Matrix.CreateTranslation(padX, padY, 0f);
+
+        gd.SetRenderTarget(_voidAbyssRtA);
+        gd.Viewport = new Viewport(0, 0, w, h);
+        gd.ScissorRectangle = new Rectangle(0, 0, w, h);
+        gd.Clear(Color.Black);
+
+        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+            DepthStencilState.None, Main.Rasterizer, null, targetTransform);
+        blackWard.DrawBlackAbyssElementsOnly(sb);
+        sb.End();
+
+        // Применяем PixelSort ИСКЛЮЧИТЕЛЬНО к этому буферу (игрок, карман и лазеры вообще в нём отсутствуют!)
+        if (blackWard.VoidSortIntensity > 0.005f &&
+            EffectDrawing.ApplyPixelSortPass(
+                _voidAbyssRtA, _voidAbyssRtB,
+                worldCenter: blackWard.Projectile.Center,
+                intensity: blackWard.VoidSortIntensity,
+                angle: blackWard.VoidSortAngle,
+                threshold: 0.07f,
+                streakLength: blackWard.VoidSortStreak))
+        {
+            _voidAbyssActive = _voidAbyssRtB;
+        }
+        else
+        {
+            _voidAbyssActive = _voidAbyssRtA;
+        }
+    }
+
     // Save only the visible part of the unwarped, pre-cinematic refuge before ping-pong overwrites it.
     internal Rectangle PreserveRefugeWorld(SpriteBatch sb, RenderTarget2D source)
     {
+        PrepareVoidAbyssTarget(sb, source);
+
         if (FindRefuge() is not { } ward) return Rectangle.Empty;
         Vector2 pad = (new Vector2(source.Width, source.Height) - new Vector2(Main.screenWidth, Main.screenHeight)) * 0.5f;
         Matrix view = Main.GameViewMatrix.TransformationMatrix;
@@ -56,7 +118,6 @@ public sealed partial class MinaScenePass
         if (_refugeWorld == null || _refugeWorld.IsDisposed || _refugeWorld.Width < crop.Width || _refugeWorld.Height < crop.Height)
         {
             _refugeWorld?.Dispose();
-            // Round up allocation, not the sampling rectangle, so camera zoom doesn't resize every frame.
             _refugeWorld = new RenderTarget2D(device, (crop.Width + 127) & ~127, (crop.Height + 127) & ~127);
         }
         device.SetRenderTarget(_refugeWorld);
@@ -67,7 +128,6 @@ public sealed partial class MinaScenePass
             extent * 2f / disc.Size(), SpriteEffects.None, 0f);
         sb.End();
 
-        // Retain the disc's feathered alpha and multiply the raw RGB by that alpha.
         _refugeMaskBlend ??= new BlendState
         {
             ColorSourceBlend = Blend.DestinationAlpha, ColorDestinationBlend = Blend.Zero,
@@ -96,13 +156,14 @@ public sealed partial class MinaScenePass
         Vector2 tip = Vector2.Zero, direction = Vector2.Zero;
         bool offscreen = ward is not null && TryRefugeDirection(Vector2.Transform(ward.Core - Main.screenPosition, worldToOutput),
             viewportOrigin, viewportSize, out tip, out direction);
+        if (ward is { Scattered: true } && AccentStretch(ward) <= 0f)
+            ward.DrawRefugeRimRays(sb, worldToOutput);
         BeginGuides(sb, worldToOutput);
         if (hasDash) boss!.DrawDashTell(sb);
         if (ward is not null)
         {
             Vector2 center = ward.Core - Main.screenPosition;
             const float radius = MinaAmuletWardOrbProjectile.RefugeRadius;
-            // Keep the charging light above the preserved world, but below the exact rim.
             ward.DrawRecallCharge(sb);
             if (!offscreen)
                 EffectDrawing.DrawMinaRefugeGlyphs(sb, center, radius, ward.RefugeAge, ward.RefugePresence);
@@ -137,7 +198,6 @@ public sealed partial class MinaScenePass
         sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
             DepthStencilState.None, RasterizerState.CullNone, null, transform);
 
-    // Retro/Trippy direct lighting skips the capture path; the geometry is still shown.
     public override void PostDrawTiles()
     {
         if (Main.drawToScreen && !Main.dedServ && !Main.gameMenu)

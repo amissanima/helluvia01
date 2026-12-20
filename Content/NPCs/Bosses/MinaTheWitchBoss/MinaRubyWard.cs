@@ -6,6 +6,7 @@ using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
+using helluvia01.Content.Configs;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.Particles;
 using helluvia01.Content.NPCs.Bosses.MestarienMestari;
@@ -31,12 +32,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
     internal float Iris => Unit((Age - GatherAt) / (float)Gather);
     internal bool RefugeVisible => _fieldAnchored && SlotIndex == 0 && Age >= BreakAt && Age < DockAt;
     internal int RefugeAge => Age - BreakAt;
-    internal float RubyAccentStretch => !Scattered ? 0f : RefugeAge switch
-    {
-        RubyAccentAt - RubyAccentSpacing or RubyAccentAt or RubyAccentAt + RubyAccentSpacing => 1.8f,
-        RubyAccentAt - RubyAccentSpacing + 1 or RubyAccentAt + 1 or RubyAccentAt + RubyAccentSpacing + 1 => 1.45f,
-        _ => 0f
-    };
+    internal float RubyAccentStretch => 0f;
     internal float RefugeUrgency => Unit((Age - GatherAt) / (float)ThreadTicks);
     internal float RefugePresence => Age < BlastAt ? 1f : 1f - Unit((Age - BlastAt) / (float)(DockAt - BlastAt));
     internal float Reform => _fieldAnchored && SlotIndex == 0
@@ -112,7 +108,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         {
             Projectile.Center = orbit;
             if (Age < 0) { Projectile.ai[2]++; return; }
-            if (!boss.CanSendRuby || Main.netMode == NetmodeID.MultiplayerClient) return;
+            if (!boss.CanSendWard(0) || Main.netMode == NetmodeID.MultiplayerClient) return;
+            boss.ClaimWardSlot(0);
         }
         Projectile.ai[2]++;
         if (Hunting)
@@ -125,7 +122,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 _from = Projectile.Center;
                 float angle = (Age / Cycle) * 2.399963f + Projectile.identity * 0.71f;
                 _to = target.Center + angle.ToRotationVector2() * new Vector2(535f, 336f);
-                // Avoid firing parallel to sustained horizontal or vertical movement.
                 if (target.velocity.LengthSquared() > 4f &&
                     MathF.Abs(Vector2.Dot(Vector2.Normalize(target.velocity), Vector2.Normalize(_to - target.Center))) > 0.88f)
                     _to = target.Center + (_to - target.Center).RotatedBy(MathHelper.PiOver2) * 0.8f;
@@ -143,9 +139,18 @@ public sealed partial class MinaAmuletWardOrbProjectile
             }
             if (step == Jump + Telegraph && !Main.dedServ)
             {
-                SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.68f, Pitch = 0.28f }, Projectile.Center);
-                EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 12, 8f, 26f, Ruby, Color.White,
-                    minLife: 8, maxLife: 15, coneAngle: _aim, coneSpread: 0.48f);
+                int shotIdx = (Age - 1) / Cycle;
+                bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
+                SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.76f, Pitch = 0.28f }, Projectile.Center);
+                EffectDrawing.SpawnParallaxNeedleWave(Projectile.Center, 18, 10f, 32f, Ruby, Color.White,
+                    minLife: 10, maxLife: 18, coneAngle: _aim, coneSpread: 0.52f);
+                ScreenPostProcessSystem.TriggerPixelSort(Projectile.Center, 0.68f, _aim, 0.16f, 0.18f, 0.20f);
+                if (shotIdx % 3 == 2)
+                {
+                    ScreenPostProcessSystem.TriggerEdgeDepth(Projectile.Center, 0.46f, 1.20f, 0.18f);
+                    if (!reduce)
+                        ScreenPostProcessSystem.RequestSoftScreenFlash(Ruby, 0.16f, 1, 10, Projectile.Center);
+                }
             }
             return;
         }
@@ -158,23 +163,26 @@ public sealed partial class MinaAmuletWardOrbProjectile
             }
             if (!Main.dedServ && _fieldAnchored) SoundEngine.PlaySound(SoundID.Shatter, _fracture);
         }
-        int impactAge = Age >= BlastAt ? Age - BlastAt : Age - BreakAt;
-        if (_fieldAnchored && !Main.dedServ && impactAge >= 0 && impactAge < 9)
+        // Фокус-варп оставляем только на финальном взрыве BlastAt, чтобы старт фазы звёзд не блюрил и не тряс небо!
+        int blastImpactAge = Age - BlastAt;
+        if (_fieldAnchored && !Main.dedServ && blastImpactAge >= 0 && blastImpactAge < 9)
         {
-            float force = impactAge < 3 ? 1f : 0.67f * (9 - impactAge) / 6f;
-            ScreenPostProcessSystem.RequestFocusWarp(_fracture, force, powerScale: 0.27f,
-                maxRadius: 0.235f, chroma: 0.003f, rise: 0.90f, fall: 0.36f);
+            float force = blastImpactAge < 3 ? 1f : 0.67f * (9 - blastImpactAge) / 6f;
+            ScreenPostProcessSystem.RequestFocusWarp(_fracture, force, powerScale: 0.24f,
+                maxRadius: 0.24f, chroma: 0.003f, rise: 0.85f, fall: 0.34f);
         }
         if (_fieldAnchored && Age == BreakAt && Main.netMode == NetmodeID.Server)
             Projectile.netUpdate = true;
         if (_fieldAnchored && !_fracturePlayed && !Main.dedServ && Age >= BreakAt && Age < BreakAt + 9)
         {
             _fracturePlayed = true;
-            RubyImpact(monochromeShatter: true);
-            ShakeRuby(17f);
-            ScreenPostProcessSystem.TriggerPixelSort(_fracture, 0.83f, _aim, 0.14f, 0.26f, 0.19f);
+            bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
+            if (!reduce)
+                ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 118, 92), 0.22f, 1, 14, _fracture);
+            ShakeRuby(9f);
 
             SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.55f }, _fracture);
+            SoundEngine.PlaySound(SoundID.Item74 with { Pitch = -0.25f, Volume = 0.95f }, _fracture);
             float span = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
             float speed = Math.Clamp(span / 22f, 82f, 182f);
             for (int i = 0; i < 24; i++)
@@ -189,19 +197,35 @@ public sealed partial class MinaAmuletWardOrbProjectile
         if (Scattered)
         {
             boss.OpenStars(Projectile.whoAmI);
-            if (!Main.dedServ)
-                ScreenPostProcessSystem.TriggerFisheye(Main.LocalPlayer.Center, -0.105f, 1.13f, 0.16f);
             EnsureNodes();
-            if (!Main.dedServ && Inhale > 0f)
-                ScreenPostProcessSystem.RequestFocusWarp(_fracture, Inhale * Inhale,
-                    powerScale: 0.19f, maxRadius: 0.32f, chroma: 0.001f, rise: 0.6f, fall: 0.36f);
-            if (!Main.dedServ && Age == GatherAt + Gather - 9)
+
+            if (!Main.dedServ)
             {
-                ShakeRuby(9f);
-                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.28f }, _fracture);
-                EffectDrawing.SpawnParallaxNeedleWave(_fracture, 23, 5f, 18f, Ruby, Color.White);
+                float pre = PreCollapseProgress;
+                if (pre > 0f)
+                {
+                    // Мягкое затягивание включается только в финальные 10 тиков схлопывания CrossFlare!
+                    bool snapping = pre >= 0.72f;
+                    if (snapping)
+                    {
+                        float snapT = (pre - 0.72f) / 0.28f;
+                        ScreenPostProcessSystem.TriggerEdgeDepth(_fracture, MathHelper.Lerp(0.35f, 1.35f, snapT), 1.15f, 0.16f);
+                        ScreenPostProcessSystem.RequestFocusWarp(_fracture, snapT, powerScale: 0.22f, maxRadius: 0.36f, chroma: 0.004f, rise: 0.65f, fall: 0.28f);
+                    }
+
+                    if (Age == BlastAt - PreCollapseTicks + 1)
+                        SoundEngine.PlaySound(SoundID.Item117 with { Pitch = -0.35f, Volume = 1.05f }, _fracture);
+
+                    if (Age == BlastAt - 10)
+                    {
+                        ShakeRuby(14f);
+                        SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.34f, Volume = 1.15f }, _fracture);
+                        EffectDrawing.SpawnParallaxNeedleWave(_fracture, 30, 8f, 30f, Ruby, Color.White, lengthScale: 1.45f);
+                    }
+                }
+
+                if (Age == GatherAt) SoundEngine.PlaySound(SoundID.Item29, _fracture);
             }
-            if (Age == GatherAt && !Main.dedServ) SoundEngine.PlaySound(SoundID.Item29, _fracture);
             return;
         }
         if (Age < BlastAt || !_fieldAnchored) return;
@@ -210,12 +234,10 @@ public sealed partial class MinaAmuletWardOrbProjectile
             boss.OpenStars(Projectile.whoAmI);
             if (Age == BlastAt && Main.netMode != NetmodeID.MultiplayerClient)
             {
-                // Put the phase snapshot ahead of the owner hit on the same ordered connection.
                 if (Main.netMode == NetmodeID.Server)
                     NetMessage.SendData(MessageID.SyncProjectile, number: Projectile.whoAmI);
                 ResolveRefugeBlast(boss);
             }
-            // Extra AI can advance a peer past the exact tick; do not tie hurt to this cue.
             if (!_blastPlayed && !Main.dedServ)
             {
                 _blastPlayed = true;
@@ -231,6 +253,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
         {
             Projectile.ai[2] = -Cooldown;
             _fieldAnchored = false;
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+                boss.ReleaseWardSlot(0);
             Projectile.netUpdate = Main.netMode != NetmodeID.MultiplayerClient;
         }
     }
@@ -239,24 +263,41 @@ public sealed partial class MinaAmuletWardOrbProjectile
     {
         if (Main.dedServ) return;
         Vector2 eye = Main.LocalPlayer.Center;
-        ScreenPostProcessSystem.MinaImpact(true, monochromeShatter);
-        ScreenPostProcessSystem.TriggerFisheye(eye, -0.51f, 1.13f, 0.21f);
-        ScreenPostProcessSystem.TriggerEdgeDepth(eye, 0.64f, 1.19f, 0.18f);
+        bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
+        if (!reduce)
+            ScreenPostProcessSystem.RequestSoftScreenFlash(
+                monochromeShatter ? new Color(255, 118, 92) : new Color(255, 208, 198),
+                peakAlpha: monochromeShatter ? 0.24f : 0.48f,
+                fadeInTicks: 1,
+                fadeOutTicks: monochromeShatter ? 14 : 24,
+                worldCenter: _fracture);
+        ScreenPostProcessSystem.TriggerFisheye(eye, monochromeShatter ? -0.32f : -0.58f, 1.16f, 0.14f);
+        ScreenPostProcessSystem.TriggerEdgeDepth(eye, monochromeShatter ? 0.45f : 1.35f, 1.22f, 0.13f);
     }
 
     private void PlayRefugeBlast()
     {
-        ShakeRuby(31f);
-        SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.41f, Volume = 1.20f }, _fracture);
-        SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.18f }, _fracture);
-        RubyImpact();
-        ScreenPostProcessSystem.RubyRelease(_fracture);
-        for (int i = 0; i < 24; i++)
+        ShakeRuby(38f);
+        SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.55f, Volume = 1.35f }, _fracture);
+        SoundEngine.PlaySound(SoundID.Item122 with { Pitch = -0.42f, Volume = 1.25f }, _fracture);
+        SoundEngine.PlaySound(SoundID.Item74 with { Pitch = 0.12f, Volume = 1.15f }, _fracture);
+        SoundEngine.PlaySound(SoundID.Item119 with { Pitch = -0.25f, Volume = 1.10f }, _fracture);
+
+        RubyImpact(monochromeShatter: false);
+        ScreenPostProcessSystem.ConfigureCoreSingularityWarp(threshold: 0.72f, powerScale: 0.54f, maxRadius: 0.20f);
+        ScreenPostProcessSystem.RequestWorldSpaceWarp(_fracture, strength: 1.24f, powerScale: 0.30f, maxRadius: 1.35f, chroma: 0.010f, rise: 0.90f, fall: 0.08f);
+
+        EffectDrawing.SpawnHoleCollapseLasers(_fracture, 24, 180f, 660f);
+
+        Color solarGold = new(255, 206, 98);
+        Color cosmicCyan = new(78, 214, 255);
+        for (int i = 0; i < 28; i++)
         {
-            float angle = i * MathHelper.TwoPi / 24f;
-            Vector2 edge = _fracture + angle.ToRotationVector2() * (RefugeRadius + 12f);
-            EffectDrawing.SpawnParallaxNeedleWave(edge, 6, 24f, 89f, Ruby, Color.White, drag: 0.954f,
-                minLife: 18, maxLife: 36, lengthScale: 1.75f, coneAngle: angle, coneSpread: 0.43f);
+            float angle = i * MathHelper.TwoPi / 28f;
+            Vector2 edge = _fracture + angle.ToRotationVector2() * (RefugeRadius + 10f);
+            Color glowCol = (i % 4) switch { 0 => Ruby, 1 => solarGold, 2 => Ruby, _ => cosmicCyan };
+            EffectDrawing.SpawnParallaxNeedleWave(edge, 7, 26f, 96f, glowCol, Color.White, drag: 0.954f,
+                minLife: 22, maxLife: 44, lengthScale: 1.95f, coneAngle: angle, coneSpread: 0.44f);
         }
     }
 
@@ -275,7 +316,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 player.GetModPlayer<MinaRefugeHitPlayer>().Apply(release, boss.NPC.whoAmI, damage, direction);
             else
             {
-                // Only the server classifies positions at BlastAt; the owner runs Terraria's Hurt once.
                 var packet = Mod.GetPacket();
                 packet.Write((byte)global::helluvia01.ModPacketType.MinaRefugeHit);
                 packet.Write(release);
@@ -289,6 +329,17 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private void DrawWard(SpriteBatch sb)
     {
+        if (SlotIndex == 1)
+        {
+            DrawBlackWard(sb);
+            return;
+        }
+        if (SlotIndex == 2)
+        {
+            DrawWhiteWard(sb);
+            return;
+        }
+
         if (RefugeVisible)
         {
             if (Main.drawToScreen) DrawRefugeSpectacle(sb, Main.GameViewMatrix.TransformationMatrix);
@@ -301,26 +352,23 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
         Vector2 sc = Projectile.Center - Main.screenPosition;
         float time = Main.GlobalTimeWrappedHourly;
-        Color dark = SlotIndex == 2 ? new Color(83, 88, 115) : SlotIndex == 1 ? Color.Black : Blood;
-        Color mid = SlotIndex == 2 ? new Color(214, 224, 255) : SlotIndex == 1 ? new Color(13, 7, 24) : Ruby;
-        Color core = SlotIndex == 1 ? new Color(68, 45, 82) : Color.White;
-        Color rim = SlotIndex == 1 ? new Color(169, 131, 207) : mid;
+        Color dark = Blood;
+        Color mid = Ruby;
+        Color core = Color.White;
+        Color rim = Ruby;
         float charge = Hunting ? Math.Clamp((Step - Jump) / (float)Telegraph, 0f, 1f) : 0.45f;
         float size = Hunting ? 49f + 12f * charge : 42f;
-        if (SlotIndex == 0 && _fieldAnchored && Age >= DockAt)
+        if (_fieldAnchored && Age >= DockAt)
             DrawRubyWake(sb, sc, Unit((Age - DockAt) / (float)Dock));
-        EffectDrawing.DrawSolarPlanetSphere(sb, Projectile.Center, size, charge, SlotIndex * 3.1f, dark, mid, core, 1f);
-        EffectDrawing.DrawSphericalLightningCage(sb, sc, size * 0.57f, time * 2.1f, SlotIndex * 1.7f,
+        EffectDrawing.DrawSolarPlanetSphere(sb, Projectile.Center, size, charge, 0f, dark, mid, core, 1f);
+        EffectDrawing.DrawSphericalLightningCage(sb, sc, size * 0.57f, time * 2.1f, 0f,
             frontHalf: true, darkColor: dark, glowColor: rim, coreColor: core,
             arcCount: 3, opacity: 0.87f, thicknessPx: 1.6f);
-        if (SlotIndex == 0)
-        {
-            DrawCorona(sb, sc, size * 0.60f, time, 0.66f + 0.34f * charge);
-            if (Hunting)
-                EffectDrawing.DrawSharpCrossFlare(sc + _aim.ToRotationVector2() * size * 0.39f,
-                    _aim, 0.15f, 28f + 75f * charge, 6f, Blood, Ruby, Color.White, 0.8f);
-        }
-        if (SlotIndex != 0 || Age <= Shots * Cycle || Age >= BreakAt) return;
+        DrawCorona(sb, sc, size * 0.60f, time, 0.66f + 0.34f * charge);
+        if (Hunting)
+            EffectDrawing.DrawSharpCrossFlare(sc + _aim.ToRotationVector2() * size * 0.39f,
+                _aim, 0.15f, 28f + 75f * charge, 6f, Blood, Ruby, Color.White, 0.8f);
+        if (Age <= Shots * Cycle || Age >= BreakAt) return;
         float split = (Age - Shots * Cycle) / (float)Crack;
         Ring(sb, sc, 155f * (1f - split) + 28f, 0.83f, time, Color.White, split);
         for (int i = 0; i < 8; i++)
@@ -332,5 +380,4 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
         EffectDrawing.DrawSharpCrossFlare(sc, 0f, 0.16f, 156f * split, 9f, Blood, Ruby, Color.White, split);
     }
-
 }

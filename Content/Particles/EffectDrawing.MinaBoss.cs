@@ -955,18 +955,6 @@ public static partial class EffectDrawing
         }
     }
 
-    internal static void DrawMinaRubyRecallRays(SpriteBatch sb, Vector2 center, int recall, float opacity, Matrix transform, float whitening)
-    {
-        // This preset uses the packaged bytecode and the shared cache's graphics-thread disposal.
-        const string path = "helluvia01/Content/Effects/RadialRays";
-        Effect? shader = ModContent.FileExists(path + ".fxb") ? GetShader(path) : null;
-        DrawSapphireRaysCore(sb, center, 1040f + recall * 1.6f, 0.13f + recall * 0.003f,
-            Color.Lerp(new Color(91, 13, 49), new Color(86, 86, 86), whitening),
-            Color.Lerp(new Color(249, 54, 94), Color.White, whitening), Color.Transparent,
-            intensity: 0.88f * opacity, rayDensity: 1.27f, coreRadius: 0.13f, transformMatrix: transform,
-            fx: shader, innerHole: 0.20f);
-    }
-
     internal static void DrawMinaRubyRecallCharge(SpriteBatch sb, Vector2 center, float radius,
         float length, float opacity, float snap, float fill, float flash, int recall)
     {

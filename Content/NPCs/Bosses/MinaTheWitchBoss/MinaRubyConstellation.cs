@@ -19,6 +19,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         public Vector2 Goal;
         public int Parent, ArrivalTick;
         public float Phase, Distance, LinkStart, LinkEnd, PullAt, Duration;
+        public float Depth, ArcBow, ArcDepthDip;
     }
     private Node[]? _nodes;
     private bool StarsArmed => Scattered && Age >= BreakAt + 48;
@@ -33,15 +34,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
         }
     }
 
-    internal float RecallBlur
-    {
-        get
-        {
-            if (!Scattered) return 0f;
-            float t = Unit((Age - BlastAt + 17f) / 15f);
-            return 0.075f * 4f * t * (1f - t);
-        }
-    }
+    internal float RecallBlur => 0f;
+
+    internal float DeepSkyStretch => Scattered
+        ? 0.029f * MathHelper.SmoothStep(0f, 1f, SpaceOpen)
+            * MathHelper.SmoothStep(1f, 0f, Unit((Age - GatherAt - ThreadTicks) / (float)(Gather - ThreadTicks)))
+        : 0f;
 
     private void ShakeRuby(float power) =>
         Main.instance.CameraModifiers.Add(new PunchCameraModifier(_fracture, _aim.ToRotationVector2(),
@@ -56,7 +54,24 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float phase = i * 2.399963f + Projectile.identity * 0.27f;
             float radius = MathF.Sqrt((i + 0.5f) / StarCount);
             Vector2 point = _from + phase.ToRotationVector2() * _to * radius;
-            nodes[i] = new Node { Goal = point, Phase = phase, Distance = Vector2.Distance(point, _fracture) };
+            float hDepth = MathF.Abs(MathF.Sin(phase * 3.71f + i * 1.13f));
+            float depth = (i % 3) switch
+            {
+                0 => MathHelper.Lerp(0.18f, 0.44f, hDepth),
+                1 => MathHelper.Lerp(0.48f, 0.74f, hDepth),
+                _ => MathHelper.Lerp(0.78f, 1.00f, hDepth)
+            };
+            float arcBow = MathF.Sin(phase * 5.3f + i * 2.1f);
+            float arcDip = MathF.Cos(phase * 4.1f - i * 1.7f) * 0.48f;
+            nodes[i] = new Node
+            {
+                Goal = point,
+                Phase = phase,
+                Distance = Vector2.Distance(point, _fracture),
+                Depth = depth,
+                ArcBow = arcBow,
+                ArcDepthDip = arcDip
+            };
         }
         Array.Sort(nodes, (a, b) => a.Distance.CompareTo(b.Distance));
         float far = Math.Max(1f, nodes[^1].Distance);
@@ -87,6 +102,83 @@ public sealed partial class MinaAmuletWardOrbProjectile
     }
 
     private static float Unit(float t) => Math.Clamp(t, 0f, 1f);
+
+    // Background-only branches. Never include these in EnsureNodes: that array
+    // supplies hit tests, white contact cues, iris travel and the recall charge.
+    private const int CanopyRoots = 8, CanopyBranchSize = 4;
+    private readonly record struct CanopyNode(Vector2 Goal, int Anchor, int Parent, float Bow);
+    private CanopyNode[]? _visualCanopy;
+    private Node[]? _canopyAnchors;
+
+    private CanopyNode[] EnsureCanopy(Node[] anchors)
+    {
+        if (_visualCanopy is not null && ReferenceEquals(_canopyAnchors, anchors))
+            return _visualCanopy;
+
+        CanopyNode[] canopy = new CanopyNode[CanopyRoots * CanopyBranchSize];
+        Vector2 ellipse = Vector2.Max(_to, Vector2.One);
+        float offset = 0.18f + 0.12f * MathF.Sin(Projectile.identity * 0.82f);
+        for (int i = 0; i < CanopyRoots; i++)
+        {
+            float phase = offset + i * (MathHelper.TwoPi / CanopyRoots) + 0.14f * MathF.Sin(i * 2.73f);
+            Vector2 direction = phase.ToRotationVector2();
+            Vector2 start = direction * 0.33f;
+            int anchor = 0;
+            float nearest = float.MaxValue;
+            for (int k = 0; k < anchors.Length; k++)
+            {
+                float error = Vector2.DistanceSquared((anchors[k].Goal - _from) / ellipse, start);
+                if (error >= nearest) continue;
+                nearest = error;
+                anchor = k;
+            }
+
+            float bend = (i % 2 == 0 ? 1f : -1f) * (0.13f + 0.10f * MathF.Abs(MathF.Sin(i * 2.05f)));
+            Vector2 Goal(float turn, float radius) => _from + direction.RotatedBy(turn) * radius * ellipse;
+            int j = i * CanopyBranchSize;
+            canopy[j] = new(Goal(bend * 0.44f, 0.43f + 0.10f * MathF.Sin(i * 1.85f)), anchor, -1, -bend * 2.8f);
+            canopy[j + 1] = new(Goal(bend, 0.76f + 0.10f * MathF.Cos(i * 1.57f)), anchor, j, bend * 2.4f);
+            canopy[j + 2] = new(Goal(bend * 1.37f, 1.21f + 0.14f * MathF.Sin(i * 1.19f)), anchor, j + 1, -bend * 2.1f);
+            canopy[j + 3] = new(Goal(-bend * 1.48f, 0.61f + 0.10f * MathF.Sin(i * 2.19f)), anchor, j, -bend * 3.8f);
+        }
+
+        _canopyAnchors = anchors;
+        return _visualCanopy = canopy;
+    }
+
+    private Vector2 CanopyPoint(CanopyNode n, Node anchor, Vector2 anchorAt, int age, int recall)
+    {
+        float open = MathHelper.SmoothStep(0f, 1f, Unit((age - 6f) / 44f));
+        return anchorAt + (n.Goal - anchor.Goal) * (open * Remaining(anchor, recall));
+    }
+
+    private void DrawCanopy(SpriteBatch sb, Matrix transform, Node[] anchors, ReadOnlySpan<Vector2> anchorPoints,
+        int age, int recall)
+    {
+        float presence = MathHelper.SmoothStep(0f, 1f, Unit((age - 14f) / 42f));
+        if (presence <= 0.01f) return;
+
+        CanopyNode[] canopy = EnsureCanopy(anchors);
+        Span<Vector2> points = stackalloc Vector2[CanopyRoots * CanopyBranchSize];
+        Rectangle visible = EffectDrawing.GetFullViewportRect(transform, minPaddingPx: 34);
+        for (int i = 0; i < canopy.Length; i++)
+        {
+            CanopyNode n = canopy[i];
+            Node anchor = anchors[n.Anchor];
+            Vector2 start = n.Parent < 0 ? anchorPoints[n.Anchor] : points[n.Parent];
+            Vector2 end = points[i] = CanopyPoint(n, anchor, anchorPoints[n.Anchor], age, recall);
+            // All branches attached to this star recede with its real pull.
+            // They have no independent flash, contact, wake or damaging core.
+            float clear = 1f - MathHelper.SmoothStep(0f, 1f, Unit(Pull(anchor, recall) * 1.65f));
+            float opacity = presence * clear * (i % CanopyBranchSize == 2 ? 0.74f : 1f);
+            if (opacity <= 0.01f) continue;
+
+            EffectDrawing.DrawMinaRubyCanopyThread(sb, start, end, n.Bow, opacity, visible);
+            if (visible.Contains((int)end.X, (int)end.Y))
+                EffectDrawing.DrawMinaRubyCanopyNode(sb, end, opacity);
+        }
+    }
+
     private static float Pull(Node n, float recall) => Unit((recall - n.PullAt) / n.Duration);
     private static float LinkReach(Node n, int recall) => Unit((recall - n.LinkStart) / (n.LinkEnd - n.LinkStart));
 
@@ -146,6 +238,35 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float length = MathHelper.Lerp(112f + 11f * collected, RefugeRadius * 4.7f, ignition) * collapse * collapse;
         return new(collected, arrivals, snap, length, (0.60f + 0.32f * collected / StarCount) * collapse,
             charge * collapse * collapse, flash);
+    }
+
+    private const int SpaceOpenTicks = 48;
+    private const int OpeningWaveTicks = 84;
+    internal const int PreCollapseTicks = 36;
+    internal float SpaceOpen => !Scattered ? 1f : Unit((Age - BreakAt) / (float)SpaceOpenTicks);
+    internal float PreCollapseProgress => !Scattered ? 0f : Unit((Age - (BlastAt - PreCollapseTicks)) / (float)PreCollapseTicks);
+
+    internal float SpaceRadius(float far)
+    {
+        int sinceBreak = Age - BreakAt;
+        if (sinceBreak < SpaceOpenTicks)
+        {
+            float openT = Unit(sinceBreak / (float)SpaceOpenTicks);
+            float ease = 1f - MathF.Pow(1f - openT, 2.75f);
+            return MathHelper.Lerp(32f, far * 1.24f, ease);
+        }
+
+        float recall = Age - GatherAt;
+        if (recall <= 0f)
+            return far * 1.28f;
+
+        if (recall <= ThreadTicks)
+        {
+            float creep = MathHelper.SmoothStep(0f, 1f, Unit(recall / (float)ThreadTicks));
+            return MathHelper.Lerp(far * 1.28f, far * 1.04f, creep);
+        }
+
+        return IrisRadius(far);
     }
 
     internal float IrisRadius(float far)
@@ -330,8 +451,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float pulse = MathF.Pow(envelope, 2f);
         float radius = 17f + pulse * 16f + 16f * gathered;
         Texture2D glow = EffectDrawing.SoftBloomCircle;
-        // A broad color bloom becomes an opaque disc at the silhouette threshold.
-        // Pull back only that bloom on the accent so the nearby player can still read.
         float softLight = silhouette ? 0.11f : 1f;
         Color broadGlow = Color.Lerp(new Color(152, 152, 152), Ruby,
             MathHelper.SmoothStep(0f, 1f, Unit((age - 12f) / 20f)));
@@ -435,6 +554,16 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private bool InsideRefuge(Vector2 point) =>
         Vector2.DistanceSquared(point, _fracture) <= RefugeRadius * RefugeRadius;
 
+    internal void DrawRefugeRimRays(SpriteBatch sb, Matrix transform)
+    {
+        float ambient = MathHelper.SmoothStep(0f, 1f, SpaceOpen) * (1f - 0.48f * PreCollapseProgress);
+        float recall = RecallRays;
+        int age = Age - GatherAt;
+        float whitening = recall <= 0f ? 0f : age >= Gather - 8 ? 1f : RecallFlare(age).Fill;
+        EffectDrawing.DrawMinaRefugeRays(sb, _fracture - Main.screenPosition, RefugeRadius, transform,
+            ambient, recall, whitening);
+    }
+
     internal void DrawRecallCharge(SpriteBatch sb)
     {
         RecallCross flare = RecallFlare(Age - GatherAt);
@@ -446,71 +575,198 @@ public sealed partial class MinaAmuletWardOrbProjectile
     {
         Vector2 origin = _fracture - Main.screenPosition;
         int age = Age - BreakAt, recall = Age - GatherAt;
+        float screenSpan = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
+
         if (!Scattered)
         {
+            float blastP = Unit((Age - BlastAt) / (float)Math.Max(1, DockAt - BlastAt));
+            EffectDrawing.DrawMinaStarCollapseSupernova(sb, _fracture, blastP, Projectile.identity * 3.7f, transform);
+
+            var supernovaWave = EffectDrawing.BurningShockwaveProfile.SolarCrimson with
+            {
+                StartRadiusPx = RefugeRadius * 0.65f,
+                MaxRadiusPx = screenSpan * 1.25f,
+                EdgeThicknessPx = 38f,
+                TrailLengthPx = 460f,
+                EdgeJaggednessPx = 36f,
+                Seed = Projectile.identity * 2.1f + 7f
+            };
+            EffectDrawing.DrawBurningShockwave(sb, _fracture, blastP, supernovaWave, opacity: 1.12f, transformMatrix: transform);
+
             DrawRubyRelease(sb, origin, Age - BlastAt);
             DrawRupture(sb, origin, age, 1f, transform);
             DrawReformingRuby(sb, origin, transform);
             return;
         }
 
+        if (age >= 0 && age < OpeningWaveTicks)
+        {
+            float waveP = Unit(age / (float)OpeningWaveTicks);
+            // This traveling corona is decorative. The refuge's exact rim is drawn separately.
+            var startWave = EffectDrawing.MinaDeepSkyOpeningWave with
+            {
+                StartRadiusPx = 28f,
+                MaxRadiusPx = Math.Max(1480f, screenSpan * 1.12f),
+                EdgeJaggednessPx = 32f,
+                NoiseFrequency = 8.4f,
+                TrailTurbulence = 0.68f,
+                FlowSpeed = 2.9f,
+                ExpandEasePower = 2.15f,
+                Seed = Projectile.identity * 1.3f + 3.1f
+            };
+            EffectDrawing.DrawBurningShockwave(sb, _fracture, waveP, startWave, opacity: 0.46f, transformMatrix: transform);
+        }
+
+        // Тонкое деликатное свечение (0.24f), чтобы не мутить глубокое многоцветное звёздное небо
+        float preCollapse = PreCollapseProgress;
+        float atmoFade = SpaceOpen * 0.24f * (1f - preCollapse * 0.65f);
+        EffectDrawing.DrawMinaCosmicAtmosphereLighting(sb, _fracture, age, atmoFade);
+
         RecallCross flare = RecallFlare(recall);
-        // Do not let the old red rupture return as the white star contracts.
         float whitening = recall >= Gather - 8 ? 1f : flare.Fill;
-        float rays = RecallRays;
-        if (rays > 0f)
-            EffectDrawing.DrawMinaRubyRecallRays(sb, origin, recall, rays, transform, whitening);
 
         Node[] nodes = EnsureNodes();
         Span<Vector2> points = stackalloc Vector2[StarCount];
+        Span<int> order = stackalloc int[StarCount];
         for (int i = 0; i < StarCount; i++)
         {
-            Node n = nodes[i];
-            points[i] = StarPoint(n, age) - Main.screenPosition;
-            float t = Pull(n, recall);
-            if (t >= 1f) continue;
-            if (recall > 0)
+            points[i] = StarPoint(nodes[i], age) - Main.screenPosition;
+            order[i] = i;
+        }
+
+        DrawCanopy(sb, transform, nodes, points, age, recall);
+
+        if (recall > 0)
+        {
+            for (int i = 1; i < StarCount; i++)
             {
+                int key = order[i];
+                float keyZ = nodes[key].Parent < 0
+                    ? (0.85f + nodes[key].Depth) * 0.5f
+                    : (nodes[nodes[key].Parent].Depth + nodes[key].Depth) * 0.5f;
+                int j = i - 1;
+                while (j >= 0)
+                {
+                    int other = order[j];
+                    float otherZ = nodes[other].Parent < 0
+                        ? (0.85f + nodes[other].Depth) * 0.5f
+                        : (nodes[nodes[other].Parent].Depth + nodes[other].Depth) * 0.5f;
+                    if (otherZ <= keyZ) break;
+                    order[j + 1] = order[j];
+                    j--;
+                }
+                order[j + 1] = key;
+            }
+
+            for (int k = 0; k < StarCount; k++)
+            {
+                int idx = order[k];
+                Node n = nodes[idx];
+                float t = Pull(n, recall);
+                if (t >= 1f) continue;
+
                 Vector2 a = n.Parent < 0 ? origin : points[n.Parent];
+                float depthA = n.Parent < 0 ? 0.90f : nodes[n.Parent].Depth;
                 float reach = LinkReach(n, recall);
-                DrawFilament(sb, a, points[i], reach, n.Phase, 1f - t * t);
+                EffectDrawing.DrawMinaDepthFilament(
+                    sb, a, points[idx], depthA, n.Depth,
+                    n.ArcBow, n.ArcDepthDip, reach, n.Phase, 1f - t * t
+                );
             }
         }
+
         if (Inhale > 0f) DrawInhale(sb, origin, Inhale, whitening);
         if (whitening < 1f)
             DrawRupture(sb, origin, age, flare.Collected / (float)StarCount, transform, silhouette, whitening);
+
+        if (preCollapse > 0f)
+            EffectDrawing.DrawMinaStarCollapsePreExplosion(sb, _fracture, preCollapse, transform);
     }
 
-    // Keep the hittable star tips in the clean world layer so the refuge mask never hides them.
     private void DrawConstellationStars(SpriteBatch sb)
     {
         int age = Age - BreakAt, recall = Age - GatherAt;
+        float time = Main.GlobalTimeWrappedHourly;
+        float screenSpan = (new Vector2(Main.screenWidth, Main.screenHeight) / Main.GameViewMatrix.Zoom).Length();
         Node[] nodes = EnsureNodes();
-        Texture2D bloom = EffectDrawing.SoftBloomCircle;
-        for (int i = 0; i < StarCount; i++)
+
+        Span<int> order = stackalloc int[StarCount];
+        for (int i = 0; i < StarCount; i++) order[i] = i;
+        for (int i = 1; i < StarCount; i++)
         {
+            int key = order[i];
+            float keyD = nodes[key].Depth;
+            int j = i - 1;
+            while (j >= 0 && nodes[order[j]].Depth > keyD)
+            {
+                order[j + 1] = order[j];
+                j--;
+            }
+            order[j + 1] = key;
+        }
+
+        for (int k = 0; k < StarCount; k++)
+        {
+            int i = order[k];
             Node n = nodes[i];
             float t = Pull(n, recall);
             if (t >= 1f) continue;
-            Vector2 p = StarPoint(n, age) - Main.screenPosition;
-            LinkContact contact = LinkIgnition(n, recall);
-            float hit = contact.Flash;
-            if (hit > 0f)
-                Ring(sb, p, 18f + (recall - n.LinkEnd) * 2.5f, 1f, 0f, Pearl, hit * 0.54f);
 
-            // A node remains white after its own incoming thread touches it, even while moving.
-            Color star = contact.Lit ? Pearl : Ruby;
-            float pulse = 0.5f + 0.5f * MathF.Sin(age * (0.085f + i % 4 * 0.019f) + n.Phase);
+            float liveDepth = MathHelper.Lerp(n.Depth, 1.0f, t * t);
+            Vector2 worldPt = StarPoint(n, age);
+            Vector2 p = worldPt - Main.screenPosition;
+            float distCore = Vector2.Distance(worldPt, _fracture);
+
+            float centerHeat = 0f;
             if (t > 0f)
             {
-                Vector2 prev = StarPoint(n, age - 1f) - Main.screenPosition;
-                MinaTheWitchBoss.Stroke(sb, prev, p, 3f, new Color(255, 94, 117, 0) * t);
-                MinaTheWitchBoss.Stroke(sb, prev, p, 1.2f, new Color(255, 235, 244, 0) * t);
+                float prox = 1f - Math.Clamp(distCore / Math.Max(260f, Math.Min(n.Distance, 680f)), 0f, 1f);
+                centerHeat = Math.Clamp(MathF.Pow(prox, 1.25f) * 0.85f + MathF.Pow(t, 1.6f) * 0.65f, 0f, 1f);
             }
-            sb.Draw(bloom, p, null, EffectDrawing.Emission(star, 0.32f + 0.19f * pulse + hit * 0.37f), 0f,
-                bloom.Size() * 0.5f, (23f + pulse * 16f + hit * 20f) / bloom.Width, SpriteEffects.None, 0f);
-            EffectDrawing.DrawSymmetricStar(sb, p, (29f + pulse * 35f) * contact.Scale,
-                (3.8f + pulse * 2.7f) * contact.Scale, star, 0.54f + pulse * 0.30f + 0.19f * hit);
+
+            LinkContact contact = LinkIgnition(n, recall);
+            float hit = contact.Flash;
+
+            if (hit > 0f)
+                Ring(sb, p, (20f + (recall - n.LinkEnd) * 3.2f) * MathHelper.Lerp(0.65f, 1.25f, liveDepth),
+                    1f, 0f, Pearl, hit * 0.65f);
+
+            if (t > 0f)
+            {
+                int trailSteps = centerHeat > 0.35f ? 6 : 4;
+                Vector2 segHead = p;
+                Color outerWake = Color.Lerp(new Color(255, 42, 82), new Color(255, 196, 118), centerHeat * 0.75f);
+                outerWake.A = 0;
+                Color innerWake = new(255, 246, 250, 0);
+
+                for (int s = 1; s <= trailSteps; s++)
+                {
+                    float frac = 1f - s / (float)(trailSteps + 1);
+                    Vector2 segTail = StarPoint(n, age - s * 0.65f) - Main.screenPosition;
+                    float wScale = MathHelper.Lerp(0.55f, 1.25f, liveDepth) * (1f + 0.95f * centerHeat);
+                    float wakeAlpha = Math.Clamp(t * 0.85f + centerHeat * 0.45f, 0f, 1f) * frac;
+                    MinaTheWitchBoss.Stroke(sb, segTail, segHead, 4.2f * frac * wScale, outerWake * wakeAlpha);
+                    MinaTheWitchBoss.Stroke(sb, segTail, segHead, (1.6f + 1.4f * centerHeat) * frac * wScale, innerWake * wakeAlpha);
+                    segHead = segTail;
+                }
+            }
+
+            float pulse = 0.5f + 0.5f * MathF.Sin(age * (0.082f + (i % 4) * 0.018f) + n.Phase);
+            float waveBoost = EffectDrawing.EvaluateCosmicLightWave(age, distCore, screenSpan);
+
+            EffectDrawing.DrawMinaCosmicStar(
+                sb: sb,
+                screenCenter: p,
+                depth: liveDepth,
+                pulse: pulse,
+                ignitionFlash: hit,
+                lit: contact.Lit,
+                phase: n.Phase,
+                time: time,
+                scaleMult: 1f,
+                waveLightBoost: waveBoost,
+                centerHeat: centerHeat
+            );
         }
     }
 }

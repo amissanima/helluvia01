@@ -18,7 +18,6 @@ public sealed partial class MinaDashPlayer : ModPlayer
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
         bool dashStarted = DashEdge();
-        // Spend this edge on evasion before it can request the separate reactive counter.
         if (Player.GetModPlayer<MinaCommittedPalmPlayer>().ObserveDash(dashStarted) || !dashStarted || Player.dead) return;
         foreach (NPC npc in Main.ActiveNPCs)
         {
@@ -80,7 +79,7 @@ public sealed partial class MinaTheWitchBoss
     private bool _waitingForRuby;
     private bool HoldForRuby()
     {
-        if (RubyWard?.Holding != true || _state == BossPhaseState.DeathSupernova)
+        if (!AnyWardHolding || _state == BossPhaseState.DeathSupernova)
         {
             if (_waitingForRuby)
             {
@@ -110,7 +109,7 @@ public sealed partial class MinaTheWitchBoss
 
     internal bool CanCounter(Player player) =>
         (CanSendRuby || _state == BossPhaseState.Desperate_SampoCollapse) &&
-        !_miniMeditationActive && !StarsOpen && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
+        !_miniMeditationActive && !StarsOpen && !AnyWardHolding && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
         (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;
 
@@ -140,9 +139,9 @@ public sealed partial class MinaTheWitchBoss
             NPC.netUpdate = true;
             return true;
         }
-        NPC.damage = 0; // Only the locked target takes one explicit hit.
+        NPC.damage = 0;
         _counterTick++;
-        if (_counterTick == 1) _palmAge = 0; // Count the start of pursuit, not the counter request.
+        if (_counterTick == 1) _palmAge = 0;
         if (_counterTick <= Pursuit)
         {
             Vector2 delta = target.Center - NPC.Center;
