@@ -13,7 +13,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const float ThreadSpring = 0.12f;
     private const float ThreadDamping = 0.78f;
     private const int DistantCount = 64;
-    private const float SkyParallax = 0.62f;
+    private const float FarThreadLight = 0.16f;
+    private const float FarStarLight = 0.24f;
     private const int SparkTicks = 15;
 
     // These points live only in the draw pass. No hit tests or recall counters.
@@ -23,14 +24,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
         float close = MathHelper.SmoothStep(0f, 1f, Unit((recall - ThreadTicks) / (Gather - ThreadTicks - 12f)));
         float opacity = open * (1f - close);
         if (opacity < 0.01f) return;
-        // Keep angular density stable at different camera zooms. The layer
-        // drifts behind the arena, with a soft limit for long kites.
         Vector2 half = new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
         Vector2 zoom = Main.GameViewMatrix.Zoom;
-        Vector2 travel = (Main.screenPosition + half - _from) * zoom / half * (1f - SkyParallax);
-        Vector2 offset = travel / MathF.Sqrt(1f + 2f * travel.LengthSquared());
-        Vector2 center = half - offset * half / zoom;
+        Vector2 camera = Main.screenPosition + half;
+        Vector2 travel = camera - _from + (Main.LocalPlayer.Center - camera) * 0.35f;
         Vector2 extent = half * 1.62f / zoom;
+        Span<Vector2> rest = stackalloc Vector2[DistantCount];
         Vector2 origin = _fracture - Main.screenPosition;
         float scale = 1f / zoom.Y;
         Span<Vector2> points = stackalloc Vector2[DistantCount];
@@ -43,13 +42,19 @@ public sealed partial class MinaAmuletWardOrbProjectile
         for (int i = 0; i < DistantCount; i++)
         {
             float angle = i * 2.399963f + Projectile.identity * 0.27f + 1.21f;
-            Vector2 goal = center + angle.ToRotationVector2() * extent * MathF.Sqrt((i + 0.5f) / DistantCount);
+            // Choose neighbours in the stationary pattern so the links never jump.
+            rest[i] = angle.ToRotationVector2() * MathF.Sqrt((i + 0.5f) / DistantCount);
+            float depth = 0.5f + 0.5f * MathF.Sin(angle * 2.13f);
+            float rate = MathHelper.Lerp(0.18f, 0.46f, depth);
+            Vector2 drift = new Vector2(MathF.Sin(angle + age * 0.012f),
+                MathF.Cos(angle * 1.7f + age * 0.009f)) * (6f + depth * 9f);
+            Vector2 goal = half + rest[i] * extent - travel * rate + drift / zoom;
             Vector2 p = points[i] = Vector2.Lerp(origin, goal, opacity);
             int parent = -1;
             float best = float.MaxValue;
             for (int j = 0; j < i; j++)
             {
-                float d = Vector2.DistanceSquared(p, points[j]);
+                float d = Vector2.DistanceSquared(rest[i], rest[j]);
                 if (d < best) { parent = j; best = d; }
             }
             if (parent < 0) continue;
@@ -61,11 +66,11 @@ public sealed partial class MinaAmuletWardOrbProjectile
             float rotation = axis.ToRotation();
             float span = axis.Length() / beam.Width;
             Vector2 pivot = new(0f, beam.Height * 0.5f);
-            float light = opacity * (0.89f + 0.11f * MathF.Sin(age * 0.04f + angle));
+            float light = FarThreadLight * opacity * (0.89f + 0.11f * MathF.Sin(age * 0.04f + angle));
             sb.Draw(beam, a, null, EffectDrawing.Emission(ice, 0.18f * light), rotation,
                 pivot, new Vector2(span, 8f * scale / beam.Height), SpriteEffects.None, 0f);
             sb.Draw(beam, a, null, EffectDrawing.Emission(pearl, 0.48f * light), rotation,
-                pivot, new Vector2(span, 2.8f * scale / beam.Height), SpriteEffects.None, 0f);
+                pivot, new Vector2(span, 2.1f * scale / beam.Height), SpriteEffects.None, 0f);
         }
 
         // Cap the strands with a luminous diamond so the nodes stay visible
@@ -75,13 +80,13 @@ public sealed partial class MinaAmuletWardOrbProjectile
             Vector2 p = points[i];
             if (!view.Contains((int)p.X, (int)p.Y)) continue;
             float pulse = 0.5f + 0.5f * MathF.Sin(age * 0.047f + i * 2.399963f);
-            float size = (i % 5 == 0 ? 1.22f : 1f) * (0.85f + 0.24f * pulse) * scale;
-            sb.Draw(glow, p, null, EffectDrawing.Emission(ice, opacity * 0.47f), 0f,
+            float size = 0.72f * (i % 5 == 0 ? 1.22f : 1f) * (0.85f + 0.24f * pulse) * scale;
+            sb.Draw(glow, p, null, EffectDrawing.Emission(ice, FarStarLight * opacity * 0.47f), 0f,
                 glow.Size() * 0.5f, 46f * size / glow.Width, SpriteEffects.None, 0f);
-            sb.Draw(diamond, p, null, EffectDrawing.Emission(pearl, opacity), 0f,
+            sb.Draw(diamond, p, null, EffectDrawing.Emission(pearl, FarStarLight * opacity), 0f,
                 diamond.Size() * 0.5f, 13f * size / diamond.Width, SpriteEffects.None, 0f);
             EffectDrawing.DrawSharpCrossFlare(p, MathHelper.PiOver4, 0.16f, 37f * size, 4.8f * size,
-                new Color(31, 45, 95), ice, pearl, opacity * (0.70f + 0.22f * pulse), 0.33f);
+                new Color(31, 45, 95), ice, pearl, FarStarLight * opacity * (0.70f + 0.22f * pulse), 0.33f);
         }
     }
 
