@@ -45,6 +45,7 @@ public sealed partial class MinaTheWitchBoss
     {
         _ivorySkyUntil = Main.GameUpdateCount + 2;
         _whiteIndex = index;
+        RubySkyRevealed=true;
     }
 
     internal int GetWardBaseDamage() => GetScaledProjectileDamage(0.75f);
@@ -161,3 +162,4 @@ public sealed partial class MinaTheWitchBoss
         }
     }
 }
+

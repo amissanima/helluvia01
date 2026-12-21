@@ -75,6 +75,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         writer.Write(_aim);
         writer.Write(_fieldAnchored);
         writer.Write(_fieldSequence);
+        if(SlotIndex==2) writer.Write(subject);
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -88,6 +89,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         ushort sequence = reader.ReadUInt16();
         if (_fieldSequence != sequence) _fracturePlayed = _blastPlayed = false;
         _fieldSequence = sequence;
+        if(SlotIndex==2) subject=reader.ReadInt32();
     }
 
     private void AnchorField(Vector2 center)
@@ -377,3 +379,4 @@ public sealed partial class MinaAmuletWardOrbProjectile
         EffectDrawing.DrawSharpCrossFlare(sc, 0f, 0.16f, 156f * split, 9f, Blood, Ruby, Color.White, split);
     }
 }
+

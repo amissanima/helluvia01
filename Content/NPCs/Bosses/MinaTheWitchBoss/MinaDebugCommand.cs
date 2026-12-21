@@ -106,7 +106,7 @@ public sealed class MinaDebugCommand : ModCommand
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.DebugWard(2, key, caller.Player);
-            caller.Reply(key == "verdict" ? "Mina -> White 8-Ray Seraphic Verdict (stand in safe wedges!)" : key == "prism" ? "Mina -> White 6-Prism Lattice" : "Mina -> 8 White Seraphic Crosses", Color.LightCyan);
+            caller.Reply(key == "verdict" ? "Mina -> Absolute Stillness" : key == "prism" ? "Mina -> Shattered Reality" : "Mina -> Mirrors", Color.LightCyan);
             return;
         }
 
@@ -224,3 +224,4 @@ public sealed partial class MinaTheWitchBoss
             BeginPhase2RushTransition(player);
     }
 }
+

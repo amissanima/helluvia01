@@ -2,6 +2,7 @@
 # Запуск из корня мода helluvia01:
 # powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
 
+param([switch]$IvoryOnly)
 $ErrorActionPreference = "Stop"
 
 Add-Type -TypeDefinition @"
@@ -56,6 +57,7 @@ public static class D3DCompiler47
 "@
 
 $shaders = @(
+    "Content\Effects\MinaIvorySanctum.fx",
     "Content\Effects\MinaVoidCone.fx",
     "Content\Effects\MinaVoidFlame.fx",
     "Content\Effects\MinaCosmicInk.fx",
@@ -63,6 +65,7 @@ $shaders = @(
     "Content\Effects\MinaOverdriveTunnel.fx"
 )
 
+if ($IvoryOnly) { $shaders = @("Content\Effects\MinaIvorySanctum.fx") }
 foreach ($relPath in $shaders) {
     if (-not (Test-Path $relPath)) {
         Write-Host "[SKIP] $relPath not found" -ForegroundColor DarkGray
@@ -99,3 +102,4 @@ foreach ($relPath in $shaders) {
 }
 
 Write-Host "`nAll Mina shaders compiled to .fxb successfully!" -ForegroundColor Cyan
+

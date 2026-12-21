@@ -83,3 +83,28 @@ float4 PrismPS(float4 tint:COLOR0,float2 uv:TEXCOORD0):COLOR0
 }
 technique Sky { pass P0 { PixelShader = compile ps_3_0 SkyPS(); } }
 technique Prism { pass P0 { PixelShader = compile ps_3_0 PrismPS(); } }
+
+sampler Scene : register(s0);
+float4 uFacet;
+float4 GlassPS(float4 tint:COLOR0,float2 uv:TEXCOORD0):COLOR0
+{
+    float y=uv.y;
+    float l=lerp(-0.28,-0.91,saturate(y/0.345))+0.38*saturate((y-0.345)/0.655);
+    float r=lerp(-0.28,0.98,saturate(y/0.64))-1.51*saturate((y-0.64)/0.36);
+    float x=uv.x*2-1;
+    float e=min(x-l,r-x);
+    clip(e);
+    float2 q=float2(x,y*2-1)*uFacet.xy;
+    float2 n=float2(uFacet.z,uFacet.w);
+    float2 axis=float2(-n.y,n.x);
+    float2 ray=n*(-q.x*1.21+sin(uPhase+q.y*0.013)*28)+axis*q.y*1.09;
+    float2 sampleUV=(uOrigin+ray)/uCanvasSize;
+    float rim=exp2(-18*e);
+    float2 spread=n*(1.8+rim*8)/uCanvasSize;
+    float3 col=float3(tex2D(Scene,sampleUV+spread).r,tex2D(Scene,sampleUV).g,tex2D(Scene,sampleUV-spread).b);
+    col=col*float3(0.80,0.9,1)+float3(0.07,0.095,0.13);
+    col+=rim*(0.55+0.45*cos(float3(0,2.09,4.18)+y*12+uPhase));
+    float alpha=uOpacity*0.91;
+    return float4(col*alpha,alpha);
+}
+technique Glass { pass P0 { PixelShader = compile ps_3_0 GlassPS(); } }
