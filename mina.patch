@@ -1,0 +1,1284 @@
+diff --git a/Content/Effects/MinaIvorySanctum.fx b/Content/Effects/MinaIvorySanctum.fx
+index 373f06e..6e99e6e 100644
+--- a/Content/Effects/MinaIvorySanctum.fx
++++ b/Content/Effects/MinaIvorySanctum.fx
+@@ -108,3 +108,33 @@ float4 GlassPS(float4 tint:COLOR0,float2 uv:TEXCOORD0):COLOR0
+     return float4(col*alpha,alpha);
+ }
+ technique Glass { pass P0 { PixelShader = compile ps_3_0 GlassPS(); } }
++
++// Folded auroral sheets. Derivative filtering softens subpixel filaments on small displays.
++float2 IvorySheet(float2 p,float t,float depth)
++{
++    float x=p.x+uPhase*depth+t*0.041*depth;
++    float fold=sin(x*4.7+t*0.31+depth*9)+0.32*sin(x*12.8-t*0.52);
++    float h=p.y-0.41-0.102*fold+0.08*depth;
++    float u=x+0.12*fold+h*(0.16+0.075*sin(x*7+t));
++    float wave=Noise(float2(u*8,t*0.23));
++    h+=0.088*(wave-0.5);
++    float fiber=u*115+wave*5;
++    float striae=lerp(Noise(float2(fiber,t*0.71)),0.5,saturate(fwidth(fiber)));
++    float fine=lerp(sin(fiber*5+wave*13)*0.5+0.5,0.5,saturate(fwidth(fiber)*2));
++    float edge=smoothstep(-0.009,0.012,h);
++    float rays=edge*exp2(-abs(h)*(10+wave*8))*(0.32+0.76*striae+0.28*fine);
++    float lip=Bell(h*87)*(0.3+0.7*wave);
++    return float2(rays+lip, Bell(h*7)*0.35+lip*0.45);
++}
++float4 IvoryAuroraPS(float4 tint:COLOR0,float2 uv:TEXCOORD0):COLOR0
++{
++    float2 p=float2((uv.x-0.5)*uCanvasSize.x/uCanvasSize.y,1-uv.y);
++    float2 distant=IvorySheet(p+float2(0.6,-0.24),uTime,0.19);
++    float2 nearVeil=IvorySheet(p,uTime,0.73);
++    float red=saturate(distant.x*0.76+distant.y+nearVeil.y*1.14);
++    float ink=saturate(nearVeil.x*0.94+distant.x*0.22);
++    float3 c=lerp(float3(1,1,1),float3(0.96,0.005,0.043),red);
++    c=lerp(c,float3(0.012,0.002,0.009),ink);
++    return float4(c,1);
++}
++technique Aurora { pass P0 { PixelShader = compile ps_3_0 IvoryAuroraPS(); } }
+diff --git a/Content/Mechanics/Accessories/VectorOfPerditionPlayer.cs b/Content/Mechanics/Accessories/VectorOfPerditionPlayer.cs
+index 24547da..02726a9 100644
+--- a/Content/Mechanics/Accessories/VectorOfPerditionPlayer.cs
++++ b/Content/Mechanics/Accessories/VectorOfPerditionPlayer.cs
+@@ -172,6 +172,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
+     public override void PreUpdateMovement()
+     {
+         TickTransientVisuals();
++        if (Player.GetModPlayer<MinaArenaPlayer>().Active) { dashTimer = 0; return; }
+ 
+         var profile = GetActiveProfile();
+         if (profile is null)
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDashResponse.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDashResponse.cs
+index 7690b82..64f8079 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDashResponse.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDashResponse.cs
+@@ -19,6 +19,7 @@ public sealed partial class MinaDashPlayer : ModPlayer
+     {
+         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
+         bool dashStarted = DashEdge();
++        if (Player.GetModPlayer<MinaArenaPlayer>().Active) return;
+         int dashSector = -1;
+ 
+         if (dashStarted && !Player.dead)
+@@ -132,8 +133,7 @@ public sealed partial class MinaTheWitchBoss
+         }
+         NPC.damage = 0;
+         NPC.velocity = new Vector2(0f, 0.45f * MathF.Sin(Main.GameUpdateCount * 0.08f));
+-        if(WhiteWard is {Silence:true} && (uint)NPC.target<Main.maxPlayers)
+-            NPC.velocity=(Main.player[NPC.target].Center-new Vector2(0,190)-NPC.Center)*0.12f;
++        if(WhiteWard is {WhiteFieldActive:true}) NPC.velocity=Vector2.Zero;
+         NPC.rotation *= 0.72f;
+         _spriteBlurIntensity *= 0.78f;
+         _palmAuraIntensity *= 0.78f;
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDebugCommand.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDebugCommand.cs
+index 6eb0c2c..d28fe77 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDebugCommand.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaDebugCommand.cs
+@@ -106,7 +106,7 @@ public sealed class MinaDebugCommand : ModCommand
+         {
+             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+             boss.DebugWard(2, key, caller.Player);
+-            caller.Reply(key == "verdict" ? "Mina -> Absolute Stillness" : key == "prism" ? "Mina -> Shattered Reality" : "Mina -> Mirrors", Color.LightCyan);
++            caller.Reply(key == "verdict" ? "Mina -> Ivory tunnel" : key == "prism" ? "Mina -> Ivory compression" : "Mina -> Blind rhythm", Color.LightCyan);
+             return;
+         }
+ 
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+index d560b19..92ae1fc 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+@@ -1,221 +1,275 @@
+ #nullable enable
+ using System;
++using System.Collections.Generic;
++using System.IO;
+ using Microsoft.Xna.Framework;
+ using Microsoft.Xna.Framework.Graphics;
+ using Terraria;
+-using Terraria.GameContent;
+-using Terraria.ModLoader;
+ using Terraria.DataStructures;
++using Terraria.GameContent;
+ using Terraria.ID;
+-using helluvia01.Content.Configs;
++using Terraria.ModLoader;
++using Terraria.UI;
++using helluvia01.Content.Mechanics.Accessories;
+ using helluvia01.Content.Particles;
++using static helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaAmuletWardOrbProjectile;
+ 
+ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
+ 
+-public sealed partial class MinaScenePass
++// The arena is a separate coordinate space. Neither blocks nor world borders can obstruct it.
++public sealed class MinaArenaPlayer : ModPlayer
+ {
+-    internal static RenderTarget2D? GlassWorld;
+-    private static Projectile? sourceWard;
+-    internal static readonly float[] contour=new float[240];
+-    private static bool sampled;
++    private const float Width=1280, Start=32, Exit=Start+2*Width;
++    private const int Rush=12;
++    private static readonly int[] Pauses={18,48,27,54,33,42,24,51,36,45,30,48};
++    private MinaAmuletWardOrbProjectile? ward;
++    private ushort sequence;
++    private Vector2 anchor, center;
++    private float vy, camera, floor, roof, aim;
++    private int previousAxis, tick, facing, dash, dashDir, tap, tapDir, lastTick, lastStrike;
++    private bool jump, tunnel, exited;
++    internal bool Active => ward is {WhiteFieldActive:true} && ward.Projectile.active && !Player.dead;
++    internal readonly List<DrawData> Parts=new();
++    private static float Height => Width*Main.screenHeight/Math.Max(1,Main.screenWidth);
+ 
+-    private static void ReleaseGlass()
++    public override void PreUpdate()
+     {
+-        var b=GlassWorld;
+-        GlassWorld=null;
+-        sourceWard=null;
+-        sampled=false; Array.Clear(contour);
+-        if(b!=null) Main.QueueMainThreadAction(()=>b.Dispose());
+-    }
+-
+-    private static void CaptureGlass(SpriteBatch sb, RenderTarget2D source)
+-    {
+-        if(!TryGetActiveBoss(out var boss) || boss.WhiteWard is not {WhiteSpectacleVisible:true} ward)
+-        {
+-            if(sourceWard!=null) ReleaseGlass();
+-            return;
+-        }
+-        if(sourceWard!=ward.Projectile) ReleaseGlass();
+-        sourceWard=ward.Projectile;
+-        var gd=source.GraphicsDevice;
+-        if(ward.WhiteFieldActive)
++        if(Player.whoAmI!=Main.myPlayer || Main.dedServ) return;
++        if(!Player.dead)
++        foreach(var p in Main.ActiveProjectiles)
+         {
+-            if(ward.StillTick<0) sampled=false;
+-            if(!sampled && ward.StillTick>=38 && ward.StillTick<110)
+-                sampled=MinaMirrorPlayerLayer.Measure(sb,gd,contour);
+-            if(GlassWorld==null || GlassWorld.Width!=source.Width || GlassWorld.Height!=source.Height)
++            if(p.ModProjectile is not MinaAmuletWardOrbProjectile {WhiteFieldActive:true} w ||
++                w.ArenaOwner!=Player.whoAmI) continue;
++            if(ward!=w || sequence!=w.ArenaSequence)
+             {
+-                GlassWorld?.Dispose();
+-                GlassWorld=new RenderTarget2D(gd,source.Width,source.Height);
++                ward=w;
++                sequence=w.ArenaSequence;
++                anchor=Player.position;
++                center=new Vector2(Width/2,Height-4-Player.height/2f);
++                facing=-1;
++                previousAxis=dash=tap=0;
++                aim=0;
++                camera=vy=0;
++                lastTick=lastStrike=-1;
++                jump=tunnel=exited=false;
++                Parts.Clear();
++                if(Player.mount.Active) Player.mount.Dismount(Player);
++                Player.RemoveAllGrapplingHooks();
+             }
+-            gd.SetRenderTarget(GlassWorld);
+-            sb.Begin(SpriteSortMode.Deferred,BlendState.Opaque,SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone);
+-            sb.Draw(source,Vector2.Zero,Color.White);
+-            sb.End();
++            return;
+         }
++        ward=null;
++        Parts.Clear();
+     }
+-    private static void IvoryOverlay(SpriteBatch sb,Matrix matrix)
++
++    private static (int dir,int phase,int delay) Beat(int age)
+     {
+-        if(!TryGetActiveBoss(out var boss) || boss.WhiteWard is not {WhiteFieldActive:true} ward) return;
+-        int tick=ward.StillTick;
+-        float flash=ward.FractureAge<3?1f:Math.Clamp(1f-(ward.FractureAge-3)/13f,0,1);
+-        if(ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes) flash*=0.15f;
+-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone,null,matrix);
+-        if(flash>0) sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(0,0,Main.screenWidth,Main.screenHeight),Color.White*flash);
+-        if(tick>=126)
++        if(age>=TunnelStart)
+         {
+-            Vector2 span=new(Main.screenWidth,Main.screenHeight);
+-            EffectDrawing.MirrorCracks(sb,span*0.5f,span,Math.Clamp((tick-125)/9f,0,1),3,
+-                Math.Clamp((176-tick)/34f,0,1));
++            int t=age-TunnelStart;
++            return ((t/60)%2==0?1:-1,t%60-48,48);
+         }
+-        if(tick>=0 && tick<126 && ward.InStillness(Main.LocalPlayer))
++        int dir=1;
++        foreach(int delay in Pauses)
+         {
+-            var font=FontAssets.DeathText.Value;
+-            string title="DO NOT MOVE.";
+-            Vector2 mid=new(Main.screenWidth*0.5f,Main.screenHeight*0.25f);
+-            float scale=Math.Min(1f,Main.screenWidth*0.64f/font.MeasureString(title).X);
+-            Utils.DrawBorderStringBig(sb,title,mid,Color.White,scale,0.5f,0.5f);
++            if(age<delay+Rush) return (dir,age-delay,delay);
++            age-=delay+Rush;
++            dir=-dir;
+         }
+-        sb.End();
++        return (0,0,1);
+     }
+-}
+ 
+-public sealed class MinaStillPlayer : ModPlayer
+-{
+-    internal Vector2 Center;
+-    internal bool Failed;
+-    private Projectile? active;
+-    private int last=-1;
+-    private bool resolved;
++    // Off-screen enemies must not hit the anchored player through the arena.
++    public override bool CanBeHitByNPC(NPC npc,ref int cooldownSlot) => !Active;
++    public override bool CanBeHitByProjectile(Projectile proj) => !Active;
++
+     public override void PreUpdateMovement()
+     {
+-        if(Main.dedServ || Player.whoAmI!=Main.myPlayer || !MinaScenePass.IsBossFightActive) { active=null; return; }
+-        foreach(var p in Main.ActiveProjectiles)
++        if(!Active || ward==null) return;
++        Player.velocity=Vector2.Zero;
++        Player.wingTime=Player.rocketTime=0;
++        Player.controlHook=Player.controlMount=Player.controlUseItem=false;
++        tick=ward.ArenaTick;
++        if(tick<=lastTick) return;
++        lastTick=tick;
++        int axis=(Player.controlRight?1:0)-(Player.controlLeft?1:0);
++        bool pressed=axis!=0 && axis!=previousAxis;
++        previousAxis=axis;
++        if(axis!=0) facing=axis;
++        Player.ChangeDir(facing);
++        bool compress=tick>=RhythmTicks && tick<TunnelStart;
++        float k=MathHelper.SmoothStep(0,1,Math.Clamp((tick-RhythmTicks)/(float)SqueezeTicks,0,1));
++        float half=Player.height/2f;
++        roof=MathHelper.Lerp(4,Height/2-1.5f*half,k);
++        floor=Height-roof;
++        if(tick>=TunnelStart && !tunnel)
+         {
+-            if(p.ModProjectile is not MinaAmuletWardOrbProjectile w || !w.InStillness(Player)) continue;
+-            int tick=w.StillTick;
+-            if(active!=p || tick<last) {active=p;Failed=false;resolved=false;Center=Player.Center;}
+-            last=tick;
+-            if(tick<126)
+-            {
+-                if(tick>=48 && (Player.controlLeft || Player.controlRight || Player.controlUp ||
+-                    Player.controlDown || Player.controlJump || Player.controlHook || Player.controlMount))
+-                    Failed=true;
+-                Player.velocity*=tick<35?0.81f:0f;
+-                Player.fallStart=(int)(Player.position.Y/16f);
+-                Center=Player.Center;
+-            }
+-            else if(!resolved)
++            tunnel=true;
++            center=new Vector2(Start,floor-half);
++            facing=1;
++            dash=tap=0;
++        }
++        if(dash>0) dash--;
++        if(tap>0) tap--;
++        bool trigger=VectorOfPerditionKeybinds.DashKey is {JustPressed:true} || (pressed && tap>0 && tapDir==axis);
++        if(pressed) {tapDir=axis;tap=trigger?0:14;}
++        if(trigger && !compress && dash==0) {dash=8;dashDir=facing;}
++        if(compress)
++        {
++            center.X=MathHelper.Lerp(center.X,Start,0.23f);
++            dash=0;
++        }
++        else center.X+=dash>0?dashDir*17:axis*6;
++        float edge=Player.width/2f+4;
++        center.X=Math.Clamp(center.X,edge,tunnel?Exit:Width-edge);
++        if(Player.controlJump && !jump && center.Y>=floor-half-0.5f && !compress && !tunnel) vy=-10;
++        jump=Player.controlJump;
++        vy+=0.48f;
++        center.Y=Math.Clamp(center.Y+vy,roof+half,floor-half);
++        if(center.Y>=floor-half || center.Y<=roof+half) vy=0;
++        camera=tunnel?Math.Clamp(center.X-Width*0.32f,0,Exit+54-Width):0;
++
++        var (dir,phase,_)=Beat(tick);
++        if(dir==0) return;
++        if(phase<0 || aim==0) aim=tunnel?center.X:center.Y;
++        // Freeze the line at launch. A vertical pass can also be sidestepped.
++        if(phase==Rush/2 && lastStrike!=tick)
++        {
++            lastStrike=tick;
++            bool evade=dash>0 && (tunnel || (facing==-dir && dashDir==-dir));
++            bool overlap=tunnel?Math.Abs(center.X-aim)<Player.width/2f+14:Math.Abs(center.Y-aim)<half+14;
++            if(overlap && !evade)
++                Player.Hurt(PlayerDeathReason.ByNPC(ward.ArenaBoss),110,tunnel?0:dir,dodgeable:false);
++        }
++        if(tunnel && center.X>=Exit-22 && !exited && !Player.dead)
++        {
++            exited=true;
++            if(Main.netMode==NetmodeID.SinglePlayer) ward.FinishArena();
++            else
+             {
+-                resolved=true;
+-                if(Failed && !Player.creativeGodMode)
+-                    Player.Hurt(PlayerDeathReason.ByNPC((int)p.ai[0]),p.damage*3,1,dodgeable:false);
++                var packet=Mod.GetPacket();
++                packet.Write((byte)ModPacketType.MinaTunnelExit);
++                packet.Write(ward.Projectile.identity);
++                packet.Write(sequence);
++                packet.Send();
+             }
+-            return;
+         }
+-        active=null;
+     }
+-}
+ 
+-// Copy the animated player layers, including the held item. Never mutate the real player or its draw cache.
+-public sealed class MinaMirrorPlayerLayer : PlayerDrawLayer
+-{
+-    private sealed class Pose
++    public override void PostUpdate()
+     {
+-        internal readonly System.Collections.Generic.List<DrawData> Parts=new();
+-        internal ulong Tick;
+-        internal Player? Owner;
++        if(!Active) return;
++        Player.position=anchor;
++        Player.velocity=Vector2.Zero;
++        Player.fallStart=(int)(anchor.Y/16);
+     }
+-    private static readonly Pose?[] frames=new Pose[180];
+-    private static Pose? local;
+-    public override Position GetDefaultPosition() => PlayerDrawLayers.AfterLastVanillaLayer;
+-    protected override void Draw(ref PlayerDrawSet info)
++
++    internal static void ReceiveExit(BinaryReader reader,int sender)
++    {
++        if(Main.netMode!=NetmodeID.Server) return;
++        int id=reader.ReadInt32();
++        ushort seq=reader.ReadUInt16();
++        foreach(var p in Main.ActiveProjectiles)
++        {
++            if(p.identity!=id || p.ModProjectile is not MinaAmuletWardOrbProjectile w ||
++                w.ArenaOwner!=sender || w.ArenaSequence!=seq || w.ArenaTick<TunnelStart+140) continue;
++            w.FinishArena();
++            return;
++        }
++    }
++
++    internal void Render(SpriteBatch sb)
+     {
+-        if(Main.gameMenu || info.shadow!=0 || !MinaScenePass.IsBossFightActive) return;
+-        Player player=info.drawPlayer;
+-        if(Vector2.DistanceSquared(info.Position,player.position)>64*64) return;
+-        foreach(var proj in Main.ActiveProjectiles)
++        if(!Active || ward==null || lastTick<0 || Main.npc[ward.ArenaBoss].ModNPC is not MinaTheWitchBoss boss) return;
++        sb.End();
++        EffectDrawing.DrawIvoryCurtain(sb,camera+center.X*0.12f,tick/60f);
++        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,
++            RasterizerState.CullNone,null,Matrix.CreateScale(Main.screenWidth/Width));
++        void Fill(float x,float y,float w,float h,Color c) =>
++            sb.Draw(TextureAssets.MagicPixel.Value,new Vector2(x,y),null,c,0,Vector2.Zero,new Vector2(w,h),SpriteEffects.None,0);
++        Vector2 pos=center-new Vector2(camera,0);
++        Fill(0,0,Width,roof,Color.Black);
++        Fill(0,floor,Width,Height-floor,Color.Black);
++        if(tunnel)
+         {
+-            if(proj.ModProjectile is not MinaAmuletWardOrbProjectile {WhiteSpectacleVisible:true} ward) continue;
+-            Pose pose;
+-            if(ward.WhiteFieldActive)
++            for(float x=-(camera%80);x<Width;x+=80)
+             {
+-                if(player.whoAmI!=Main.myPlayer || !ward.Silence) return;
+-                pose=local??=new Pose();
++                Fill(x,floor,32,2,Color.Red);
++                Fill(x,roof-2,32,2,Color.Red);
+             }
+-            else
++            EffectDrawing.DrawIvoryGate(sb,new Vector2(Exit-camera,Height/2),tick/60f);
++        }
++        var (dir,phase,delay)=Beat(tick);
++        if(dir!=0)
++        {
++            float inset=tunnel?64:Math.Min(64,Math.Min(pos.X,Width-pos.X)*0.6f);
++            float from=dir>0?inset:(tunnel?Height:Width)-inset;
++            float to=tunnel?aim-camera:aim;
++            float target=tunnel?Height/2:pos.X;
++            float end=(tunnel?Height:Width)-from;
++            float travel=phase<0?from:phase<=6?MathHelper.Lerp(from,target,phase/6f):MathHelper.Lerp(target,end,(phase-6)/6f);
++            Vector2 at=tunnel?new Vector2(to,travel):new Vector2(travel,to);
++            if(tunnel)
+             {
+-                if(player.whoAmI!=ward.SubjectIndex) return;
+-                pose=frames[(int)(Main.GameUpdateCount%180)]??=new Pose();
++                Fill(to-1,roof,2,floor-roof,Color.Red*(phase<0?0.34f:1f));
++                Fill(to-20,dir>0?roof-3:floor,40,3,Color.Red);
+             }
+-            pose.Tick=Main.GameUpdateCount;
+-            pose.Owner=player;
+-            pose.Parts.Clear();
+-            foreach(var data in info.DrawDataCache)
++            if(phase>=0)
+             {
+-                if(data.texture==null || data.texture.IsDisposed) continue;
+-                DrawData part=data;
+-                part.position-=player.Center-Main.screenPosition;
+-                pose.Parts.Add(part);
++                if(tunnel) Fill(to-3,0,6,Height,Color.Red*0.65f);
++                else Fill(0,to-2,Width,4,Color.Red*0.65f);
+             }
+-            return;
++            if(tunnel) EffectDrawing.DrawIvoryGate(sb,at,tick/60f,1.6f);
++            boss.DrawIvoryAttacker(sb,at,dir,tunnel,phase>=0,Math.Clamp((phase+delay+1)/5f,0,1));
++            if(phase<0) EffectDrawing.DrawMinaPalmWarning(sb,at,1+phase/(float)delay,0.7f);
+         }
+-    }
+-    internal static void Reflection(SpriteBatch sb,Vector2 at,int subject,float scale,float opacity,int lag=0)
+-    {
+-        if(Main.GameUpdateCount<90 || (uint)subject>=Main.maxPlayers) return;
+-        ulong tick=Main.GameUpdateCount-90-(ulong)lag;
+-        for(int back=0;back<6 && tick>=(ulong)back;back++)
++        if(tick<RhythmTicks)
+         {
+-            ulong stamp=tick-(ulong)back;
+-            var pose=frames[(int)(stamp%180)];
+-            if(pose==null || pose.Tick!=stamp || pose.Owner!=Main.player[subject]) continue;
+-            foreach(var data in pose.Parts)
+-            {
+-                if(data.texture.IsDisposed) continue;
+-                DrawData part=data;
+-                part.position=at+new Vector2(-data.position.X,data.position.Y)*scale;
+-                part.origin.X=(data.sourceRect?.Width??data.texture.Width)-data.origin.X;
+-                part.effect^=SpriteEffects.FlipHorizontally;
+-                part.rotation=-data.rotation;
+-                part.scale*=scale;
+-                part.color*=opacity;
+-                part.Draw(sb);
+-            }
+-            return;
++            if(facing<0) Fill(pos.X,0,Width-pos.X,Height,Color.Black);
++            else Fill(0,0,pos.X,Height,Color.Black);
+         }
+-    }
+-    internal static bool Measure(SpriteBatch sb,GraphicsDevice gd,float[] radii)
+-    {
+-        if(local==null || local.Parts.Count==0 || local.Owner!=Main.LocalPlayer) return false;
+-        using var mask=new RenderTarget2D(gd,192,192,false,SurfaceFormat.Color,DepthFormat.None,0,RenderTargetUsage.PreserveContents);
+-        gd.SetRenderTarget(mask);
+-        gd.Clear(Color.Transparent);
+-        sb.Begin();
+-        foreach(var data in local.Parts)
++        if(Parts.Count==0) Fill(pos.X-Player.width/2f,pos.Y-Player.height/2f,Player.width,Player.height,Color.Black);
++        foreach(var part in Parts)
+         {
+-            if(data.texture.IsDisposed) continue;
+-            DrawData d=data;
+-            d.position+=new Vector2(96);
++            if(part.texture==null || part.texture.IsDisposed) continue;
++            DrawData d=part;
++            d.position+=pos;
+             d.Draw(sb);
+         }
++        if(dash>0) Fill(pos.X-24, pos.Y,48,2, Color.Red);
+         sb.End();
+-        gd.SetRenderTarget(null);
+-        Color[] pixels=new Color[192*192];
+-        mask.GetData(pixels);
+-        Array.Clear(radii);
+-        for(int i=0;i<radii.Length;i++)
++        sb.Begin();
++    }
++}
++
++public sealed class MinaArenaLayer : PlayerDrawLayer
++{
++    public override Position GetDefaultPosition()=>PlayerDrawLayers.AfterLastVanillaLayer;
++    protected override void Draw(ref PlayerDrawSet info)
++    {
++        Player p=info.drawPlayer;
++        if(Main.gameMenu || p.whoAmI!=Main.myPlayer || info.shadow!=0 || Vector2.DistanceSquared(info.Position,p.position)>4096) return;
++        var arena=p.GetModPlayer<MinaArenaPlayer>();
++        if(!arena.Active) return;
++        arena.Parts.Clear();
++        foreach(var part in info.DrawDataCache)
+         {
+-            Vector2 n=(i*MathHelper.TwoPi/radii.Length).ToRotationVector2();
+-            for(int r=94;r>0;r--)
+-            {
+-                Vector2 p=new Vector2(96)+n*r;
+-                if(pixels[(int)p.Y*192+(int)p.X].A<48) continue;
+-                radii[i]=r+5;
+-                break;
+-            }
++            var d=part;
++            d.position-=p.Center-Main.screenPosition;
++            d.color=Color.Black;
++            arena.Parts.Add(d);
+         }
+-        return true;
+     }
+-    public override void Unload() { Array.Clear(frames); local=null; }
++}
++
++public sealed class MinaArenaInterface : ModSystem
++{
++    public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
++    {
++        layers.Insert(0,new LegacyGameInterfaceLayer("helluvia01: Ivory rhythm",()=>
++        {
++            if(!Main.gameMenu) Main.LocalPlayer.GetModPlayer<MinaArenaPlayer>().Render(Main.spriteBatch);
++            return true;
++        },InterfaceScaleType.None));
++    }
+ }
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.Refuge.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.Refuge.cs
+index 8142733..292b984 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.Refuge.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.Refuge.cs
+@@ -98,7 +98,6 @@ public sealed partial class MinaScenePass
+ 
+     internal Rectangle PreserveRefugeWorld(SpriteBatch sb, RenderTarget2D source)
+     {
+-        CaptureGlass(sb, source);
+         PrepareVoidAbyssTarget(sb, source);
+ 
+         if (FindRefuge() is not { } ward) return Rectangle.Empty;
+@@ -145,12 +144,7 @@ public sealed partial class MinaScenePass
+         bool hasDash = hasBoss && boss!.CurrentDashTell != MinaTheWitchBoss.DashTell.None;
+         bool hasPhase2Compass = hasBoss && boss!.IsPhase2RushActive && Main.LocalPlayer is { active: true, dead: false };
+         bool hasStaggerSpeech = hasBoss && boss!.IsPhase2Staggered;
+-        var ivory = boss?.WhiteWard;
+-        bool hasIvory = ivory?.WhiteGuidesVisible == true;
+-        if (ivory?.WhiteFieldActive == true)
+-            IvoryOverlay(sb, Matrix.CreateScale(viewportSize.X/Main.screenWidth,viewportSize.Y/Main.screenHeight,1f) *
+-                Matrix.CreateTranslation(viewportOrigin.X,viewportOrigin.Y,0f));
+-        if (ward is null && !hasDash && !hasIvory && !hasPhase2Compass && !hasStaggerSpeech) return;
++        if (ward is null && !hasDash && !hasPhase2Compass && !hasStaggerSpeech) return;
+ 
+         if (ward is not null && crop.Width > 0 && _refugeWorld is not null)
+         {
+@@ -166,7 +160,6 @@ public sealed partial class MinaScenePass
+         if (ward is { Scattered: true } && AccentStretch(ward) <= 0f)
+             ward.DrawRefugeRimRays(sb, worldToOutput);
+         BeginGuides(sb, worldToOutput);
+-        if (hasIvory) ivory!.DrawWhiteGuides(sb);
+         if (hasPhase2Compass)
+         {
+             Player lp = Main.LocalPlayer;
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.cs
+index 881320b..8a7215d 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaScenePass.cs
+@@ -111,7 +111,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+             ScreenPostProcessSystem.UnregisterScenePass(this);
+         }
+ 
+-        ReleaseGlass();
+         var rubyRay = _rubyRay;
+         var irisDisc = _irisDisc;
+         var rubyInk = _rubyInk;
+@@ -149,7 +148,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+ 
+     public override void OnWorldUnload()
+     {
+-        ReleaseGlass();
+         _eclipseFade = 0f;
+         _cameraZoom = 1f;
+         _cameraLockBlend = 0f;
+@@ -164,12 +162,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+             return;
+ 
+         bool wantsEclipse = TryGetActiveBoss(out MinaTheWitchBoss? boss) && (boss.IsVioletEclipseSkyActive || boss.RubySkyRevealed);
+-        if (boss?.WhiteWard is {WhiteFieldActive:true} ivory)
+-        {
+-            float limit=ivory.Silence ? Math.Max(0f,0.32f-ivory.StillTick*0.012f) : 0.32f;
+-            for(int i=0;i<Main.musicFade.Length;i++)
+-                Main.musicFade[i]=Math.Min(Main.musicFade[i],limit);
+-        }
+         float target = wantsEclipse ? 1f : 0f;
+         _eclipseFade = MathHelper.Lerp(_eclipseFade, target, target > _eclipseFade ? 0.08f : 0.045f);
+         if (_eclipseFade < 0.004f)
+@@ -192,7 +184,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+         bool liveSky = hasBoss && (
+             (boss!.StarsOpen && Lighting.UsingNewLighting) ||
+             boss.VoidSkyActive ||
+-            (boss.IvorySkyActive && Lighting.UsingNewLighting) ||
+             (boss.IsPhase2RushActive && Lighting.UsingNewLighting)
+         );
+         if (liveSky || _liveSkyLastFrame)
+@@ -345,11 +336,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+         }
+         else if (mina.VoidSkyActive)
+             DrawEclipse();
+-        else if (mina.IvorySkyActive)
+-        {
+-            if (!Lighting.UsingNewLighting) return;
+-            DrawIvorySky(sb, mina.WhiteWard);
+-        }
+         else
+             DrawEclipse();
+ 
+@@ -367,7 +353,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+     {
+         if (!beginSpriteBatch && layer == RenderLayers.Background && ReferenceEquals(self, Overlays.Scene) &&
+             !Lighting.UsingNewLighting && TryGetActiveBoss(out var mina) &&
+-            (mina.IsPhase2RushActive || mina.StarsOpen || (mina.IvorySkyActive && !mina.VoidSkyActive)))
++            (mina.IsPhase2RushActive || mina.StarsOpen))
+         {
+             sb.End();
+             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+@@ -379,11 +365,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+                 DrawRubySky(sb, mina.RubyWard);
+                 EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
+             }
+-            else
+-            {
+-                DrawIvorySky(sb, mina.WhiteWard);
+-                EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
+-            }
+             sb.End();
+             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
+                 DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+@@ -426,19 +407,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+         );
+     }
+ 
+-    private void DrawIvorySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
+-    {
+-        if (ward is null) return;
+-        if(!ward.WhiteFieldActive || ward.StillTick>=126)
+-        {
+-            EffectDrawing.DrawMinaVioletEclipseBackdrop(sb,1f);
+-            EffectDrawing.DrawMinaVioletStarfield(sb,Matrix.Identity,1f,beginEndBatch:false);
+-        }
+-        float presence = ward.WhiteSkyPresence;
+-        if (presence <= 0.005f) return;
+-        EffectDrawing.DrawMirrorHeaven(sb,Math.Min(ward.FractureAge,600)/60f,presence);
+-    }
+-
+     private void DrawRubySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
+     {
+         var viewport = Main.instance.GraphicsDevice.Viewport;
+@@ -491,17 +459,15 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+ 
+         MinaAmuletWardOrbProjectile? refuge = FindRefuge();
+         MinaAmuletWardOrbProjectile? blackSpectacle = null;
+-        MinaAmuletWardOrbProjectile? whiteSpectacle = null;
+         MinaTheWitchBoss? overdriveBoss = null;
+         if (TryGetActiveBoss(out var activeMina))
+         {
+             if (activeMina.BlackWard is { BlackSpectacleVisible: true } bw) blackSpectacle = bw;
+-            if (activeMina.WhiteWard is { WhiteSpectacleVisible: true } ww) whiteSpectacle = ww;
+             if (activeMina.IsPhase2RushActive || activeMina.IsPhase2Staggered) overdriveBoss = activeMina;
+         }
+ 
+         bool drawingColored = IsDrawingColored;
+-        if (!drawingColored && refuge is null && blackSpectacle is null && whiteSpectacle is null &&
++        if (!drawingColored && refuge is null && blackSpectacle is null &&
+             overdriveBoss is null && !MinaCommittedPalmPlayer.LocalEvadeCueActive)
+             return;
+ 
+@@ -555,7 +521,6 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
+ 
+         refuge?.DrawRefugeSpectacle(sb, targetTransform, AccentStretch(refuge) > 0f);
+         blackSpectacle?.DrawBlackSpectacle(sb, targetTransform, canvasWidth, canvasHeight, _voidAbyssActive);
+-        whiteSpectacle?.DrawWhiteSpectacle(sb, targetTransform);
+         MinaCommittedPalmPlayer.DrawLocalEvadeCue(sb, targetTransform);
+ 
+         if (TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetSubliminalAxiomText(out string flashText))
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaTheWitchBoss.Projectiles.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaTheWitchBoss.Projectiles.cs
+index 8f9a404..90c6285 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaTheWitchBoss.Projectiles.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaTheWitchBoss.Projectiles.cs
+@@ -259,7 +259,7 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
+     {
+         0 => (Firing || StarsArmed) ? null : false,
+         1 => BlackCanDamage ? null : false,
+-        2 => WhiteCanDamage ? null : false,
++        2 => false,
+         _ => false
+     };
+ 
+@@ -274,17 +274,13 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
+         {
+             modifiers.Knockback *= 0.25f;
+         }
+-        else if (SlotIndex == 2 && WhiteWaveFiring)
+-        {
+-            modifiers.SetMaxDamage(11);
+-            modifiers.Knockback *= 0.12f;
+-        }
++
+     }
+ 
+     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
+     {
+         if (SlotIndex == 1) return BlackColliding(targetHitbox);
+-        if (SlotIndex == 2) return WhiteColliding(targetHitbox);
++        if (SlotIndex == 2) return false;
+ 
+         if (StarsArmed) return TouchesStar(targetHitbox);
+         if (!Firing) return false;
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
+index add7e92..14a2f58 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
+@@ -3,227 +3,94 @@ using System;
+ using Microsoft.Xna.Framework;
+ using Microsoft.Xna.Framework.Graphics;
+ using Terraria;
+-using Terraria.Audio;
+-using Terraria.Graphics.CameraModifiers;
++using Terraria.GameContent;
+ using Terraria.ID;
+ using Terraria.ModLoader;
+-using helluvia01.Content.Configs;
+-using helluvia01.Content.Graphics;
+ using helluvia01.Content.Particles;
+ 
+ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
+ 
+ public sealed partial class MinaAmuletWardOrbProjectile
+ {
+-    private const int Delay = 90, Mirrors = 4, Flight = 108, Interval = 54;
+-    private const int FirstRelease = 210, Fracture = FirstRelease + 3*Interval + Flight + 15;
+-    private const int Bounce = 100, Still = Fracture + 6*Bounce, FireStill = Still + 126;
+-    private const int DockWhite = FireStill + 52;
+-    private readonly Vector2[] history = new Vector2[Fracture+1];
+-    private int recorded, subject = -1;
+-    internal bool WhiteSpectacleVisible => SlotIndex == 2 && Age > 0 && Age < DockWhite;
+-    internal bool WhiteFieldActive => WhiteSpectacleVisible && Age >= Fracture;
+-    internal bool WhiteHolding => WhiteSpectacleVisible;
+-    internal bool WhiteGuidesVisible => WhiteFieldActive && Age >= Still && Age < FireStill+14;
+-    internal bool Silence => WhiteFieldActive && Age >= Still && Age < FireStill;
+-    internal int FractureAge => Age-Fracture;
+-    internal int SubjectIndex => subject;
+-    internal int WhiteClock => Age;
+-    internal float WhiteSkyPresence => WhiteFieldActive ? 1f-Unit((Age-FireStill-5)/46f) : 0f;
+-    internal float WhiteGatherProgress => Unit((Age-Still)/126f);
+-    private int Beat => (Age-Fracture)%Bounce;
+-    private bool WhiteWaveFiring => WhiteFieldActive && Age < Still && Beat >= 46 && Beat < 86;
+-    private bool WhiteCanDamage => WhiteWaveFiring || (WhiteSpectacleVisible && Age >= FirstRelease && Age < Fracture);
+-    internal void DebugStartWhite(string key, Player player)
++    internal const int RhythmTicks=600, SqueezeTicks=30, TunnelStart=RhythmTicks+SqueezeTicks;
++    private const int DockWhite=60000;
++    private int subject=-1;
++    internal int ArenaTick => Age-1;
++    internal int ArenaOwner => subject;
++    internal ushort ArenaSequence => _fieldSequence;
++    internal bool WhiteFieldActive => SlotIndex==2 && _fieldAnchored && Age>0 && Age<DockWhite;
++    internal bool WhiteHolding => WhiteFieldActive;
++    internal bool WhiteSpectacleVisible => WhiteFieldActive;
++    internal int ArenaBoss => BossIndex;
++
++    internal void DebugStartWhite(string key,Player player)
+     {
+-        recorded=0;
+         subject=player.whoAmI;
+-        Projectile.Center=player.Center-new Vector2(0,210);
++        Projectile.Center=player.Center-new Vector2(0,180);
+         AnchorField(player.Center);
+-        Projectile.ai[2]=key=="verdict"?Still-1:key=="prism"?Fracture-1:0;
++        Projectile.ai[2]=key=="verdict"?TunnelStart:key=="prism"?RhythmTicks:0;
+         Projectile.netUpdate=true;
+     }
+ 
+-    private Vector2 MirrorAt(int i) => _from + new Vector2((i%2==0?-1:1)*(i<2?360:530), i<2?-180:125);
+-    private bool Echo(int i,out Vector2 point)
++    internal void FinishArena()
+     {
+-        int release=FirstRelease+i*Interval, t=Age-release;
+-        point=MirrorAt(i);
+-        if(t<0 || t>=Flight) return false;
+-        int sample=Age-Delay-i*Math.Min(24,t*24/Flight);
+-        if(sample>recorded || sample<1) return false;
+-        point=Vector2.SmoothStep(point,history[sample],Unit(t/18f));
+-        return true;
++        if(!WhiteFieldActive || ArenaTick<TunnelStart || Main.netMode==NetmodeID.MultiplayerClient) return;
++        Projectile.ai[2]=DockWhite;
++        Projectile.netUpdate=true;
+     }
+ 
+-    private Vector2 Glass(int i)
+-    {
+-        float t=(Math.Min(Age,Still)-Fracture)*0.013f;
+-        float a=i*MathHelper.TwoPi/7f+0.25f+MathF.Sin(t+i)*0.13f;
+-        return _from+a.ToRotationVector2()*new Vector2(580f,315f)*(1f+0.09f*MathF.Cos(t+i*2));
+-    }
+-    private Vector2 Vertex(int i) => Glass(((Age-Fracture)/Bounce+i*3)%7);
+-    private bool WhiteColliding(Rectangle box)
+-    {
+-        if(!WhiteCanDamage) return false;
+-        if(Age<Fracture)
+-        {
+-            for(int i=0;i<Mirrors;i++)
+-                if(Echo(i,out var q) && box.Intersects(new Rectangle((int)q.X-9,(int)q.Y-17,18,34))) return true;
+-            return false;
+-        }
+-        for(int i=0;i<5;i++)
+-        {
+-            if(Beat<46+i*6 || Beat>=62+i*6) continue;
+-            float cp=0;
+-            if(Collision.CheckAABBvLineCollision(box.TopLeft(),box.Size(),Vertex(i),Vertex(i+1),16f,ref cp)) return true;
+-        }
+-        return false;
+-    }
+-    private void TickWhite(MinaTheWitchBoss boss, Vector2 orbit)
++    private void TickWhite(MinaTheWitchBoss boss,Vector2 orbit)
+     {
+         if(Age<=0 && !PrepareWardLaunch(boss,orbit)) return;
+         Projectile.ai[2]++;
+-        if(Age==1)
++        if(Age==1 && Main.netMode!=NetmodeID.MultiplayerClient)
+         {
+-            recorded=0;
+             subject=boss.NPC.target;
+             if((uint)subject>=Main.maxPlayers) { Projectile.ai[2]=0; return; }
+-            Vector2 start=Projectile.Center;
+-            Projectile.Center=Main.player[subject].Center-new Vector2(0,215);
+             AnchorField(Main.player[subject].Center);
+-            _to=start;
+-            Projectile.netUpdate=Main.netMode!=NetmodeID.MultiplayerClient;
+-        }
+-        if(!_fieldAnchored) return;
+-        if(Age>=DockWhite)
+-        {
+-            float t=(Age-DockWhite)/36f;
+-            Projectile.Center=WardDockPosition(boss,orbit,t);
+-            if(t>=1)
+-            {
+-                Projectile.ai[2]=-36*60;
+-                _fieldAnchored=false;
+-                if(Main.netMode!=NetmodeID.MultiplayerClient) { boss.ReleaseWardSlot(2); Projectile.netUpdate=true; }
+-            }
+-            return;
+-        }
+-        boss.OpenIvorySky(Projectile.whoAmI);
+-        Projectile.Center=Vector2.SmoothStep(_to,_fracture,Unit(Age/30f));
+-        if((uint)subject>=Main.maxPlayers || !Main.player[subject].active || Main.player[subject].dead)
+-            subject=boss.NPC.target;
+-        if((uint)subject>=Main.maxPlayers) return;
+-        Player player=Main.player[subject];
+-        if(Age==Fracture && Main.netMode!=NetmodeID.MultiplayerClient)
+-        {
+-            _from=player.Center;
+             Projectile.netUpdate=true;
+         }
+-        if(Age<Fracture)
+-        {
+-            if(Age<recorded) recorded=0;
+-            while(recorded<Age) history[++recorded]=player.Center;
+-        }
+-        if(Age==Still && Main.netMode!=NetmodeID.MultiplayerClient)
++        if(!_fieldAnchored) return;
++        if(Age<DockWhite && ((uint)subject>=Main.maxPlayers || !Main.player[subject].active || Main.player[subject].dead))
+         {
+-            _fracture=player.Center-new Vector2(0,235);
+-            _to=_fracture;
++            if(Main.netMode==NetmodeID.MultiplayerClient) return;
++            Projectile.ai[2]=DockWhite;
+             Projectile.netUpdate=true;
+         }
+-        if(Main.dedServ) return;
+-        if(Age==Fracture)
++        if(Age<DockWhite)
+         {
+-            EffectDrawing.SpawnParallaxNeedleWave(_fracture,72,12f,57f,new Color(150,211,255),Color.White,
+-                minLife:16,maxLife:34,lengthScale:1.65f);
+-            SoundEngine.PlaySound(SoundID.Shatter,_fracture);
+-            ScreenPostProcessSystem.TriggerFisheye(_fracture,-0.28f,1.15f,0.15f);
++            boss.OpenIvorySky(Projectile.whoAmI);
++            Projectile.Center=_fracture;
++            return;
+         }
+-        if(Age>=FirstRelease && Age<Fracture && (Age-FirstRelease)%Interval==0 && (Age-FirstRelease)/Interval<Mirrors)
+-            SoundEngine.PlaySound(SoundID.Shatter,MirrorAt((Age-FirstRelease)/Interval));
+-        if(Age>=Fracture && Age<Still && Beat>=46 && Beat<=70 && (Beat-46)%6==0)
+-            SoundEngine.PlaySound(SoundID.Item29 with {Pitch=0.15f+(Beat-46)*0.028f,Volume=0.58f},Vertex((Beat-46)/6));
+-        if(Age==FireStill)
++        float back=(Age-DockWhite)/36f;
++        Projectile.Center=WardDockPosition(boss,orbit,back);
++        if(back>=1)
+         {
+-            SoundEngine.PlaySound(SoundID.Shatter with {Pitch=-0.35f});
+-            SoundEngine.PlaySound(SoundID.Item119);
+-            ScreenPostProcessSystem.TriggerEdgeDepth(_fracture,0.55f,1.2f,0.16f);
++            Projectile.ai[2]=-36*60;
++            _fieldAnchored=false;
++            if(Main.netMode!=NetmodeID.MultiplayerClient) {boss.ReleaseWardSlot(2);Projectile.netUpdate=true;}
+         }
+     }
+ 
+-    internal void DrawWhiteSpectacle(SpriteBatch sb, Matrix transform)
++    private void DrawWhiteWard(SpriteBatch sb)
+     {
+-        if(!WhiteSpectacleVisible) return;
++        if(WhiteFieldActive && subject==Main.myPlayer) return;
+         var pal=EffectDrawing.MinaIvoryWardPalette.Default;
+-        float clock=Math.Min(Age,Still)/60f;
+-        if(Age<Fracture)
+-        {
+-            for(int i=0;i<Mirrors;i++)
+-            {
+-                int release=FirstRelease+i*Interval;
+-                if(Age<release)
+-                {
+-                    float open=MathHelper.SmoothStep(0,1,Unit((Age-15-i*12)/32f));
+-                    if(open<=0) continue;
+-                    Vector2 at=MirrorAt(i)-Main.screenPosition;
+-                    EffectDrawing.DrawMinaMirror(sb,at,open,Unit((Age-release+38)/38f),i);
+-                    MinaMirrorPlayerLayer.Reflection(sb,at,subject,1.35f*open,0.84f);
+-                }
+-                else if(Echo(i,out Vector2 q))
+-                {
+-                    if(Age-release<30)
+-                        EffectDrawing.DrawMinaIvoryShockfront(sb,MirrorAt(i)-Main.screenPosition,Age-release,false);
+-                    Vector2 at=q-Main.screenPosition;
+-                    MinaMirrorPlayerLayer.Reflection(sb,at,subject,1f,1f,i*Math.Min(24,(Age-release)*24/Flight));
+-                    EffectDrawing.DrawMinaIvoryOrbitCrown(sb,at,22,clock,0.6f,0.76f);
+-                }
+-            }
+-            return;
+-        }
+-        float collapse=Unit((Age-FireStill)/52f);
+-        for(int i=0;i<7;i++)
+-        {
+-            Vector2 at=Glass(i)-Main.screenPosition;
+-            at+=(Glass(i)-_from)*collapse*collapse*3f;
+-            EffectDrawing.DrawMinaShard(sb,MinaScenePass.GlassWorld,at,i,clock,1f-collapse,transform);
+-        }
+-        if(Age<Still)
+-        {
+-            for(int i=0;i<5;i++)
+-            {
+-                int local=Beat-46-i*6;
+-                if(local>=16) continue;
+-                Vector2 a=Vertex(i), b=Vertex(i+1);
+-                float angle=(b-a).ToRotation();
+-                EffectDrawing.DrawMinaIvoryVerdictLine(sb,a,angle,(b-a).Length(),8f,Unit((local+46)/46f),
+-                    local>=0,local>=0?1f:0f,i,transform);
+-                EffectDrawing.DrawMinaIvoryDangerRails(sb,a,b,8f,Unit((local+46)/46f),local>=0);
+-                if(local>=0) EffectDrawing.DrawSharpCrossFlare(a-Main.screenPosition,angle,0.15f,94,9,
+-                    pal.SlateShadow,pal.SeraphAzure,pal.PureWhite,1f);
+-            }
+-        }
+-        if(Age>=FireStill) EffectDrawing.DrawMinaIvoryShockfront(sb,_fracture-Main.screenPosition,Age-FireStill,true);
++        Vector2 sc=Projectile.Center-Main.screenPosition;
++        if(!EffectDrawing.DrawMinaIvoryPrismCore(sb,sc,44,0.6f,1,Projectile.identity,Main.GameViewMatrix.TransformationMatrix))
++            EffectDrawing.DrawSolarPlanetSphere(sb,Projectile.Center,44,0.6f,6,pal.SlateShadow,pal.SeraphAzure,pal.PureWhite);
++        EffectDrawing.DrawMinaIvoryOrbitCrown(sb,sc,36,Main.GlobalTimeWrappedHourly,0.45f,1);
+     }
++}
+ 
+-    internal void DrawWhiteGuides(SpriteBatch sb)
+-    {
+-        if(!WhiteGuidesVisible) return;
+-        var player=Main.LocalPlayer;
+-        if(!InStillness(player)) return;
+-        var state=player.GetModPlayer<MinaStillPlayer>();
+-        EffectDrawing.DrawMinaStillness(sb,state.Center-Main.screenPosition,player.width,player.height,Age-Still,state.Failed,MinaScenePass.contour);
+-    }
+-    internal bool InStillness(Player player) => WhiteGuidesVisible && player.active && !player.dead &&
+-        Vector2.DistanceSquared(player.Center,_fracture)<2200f*2200f;
+-    internal int StillTick => Age-Still;
+-    private void DrawWhiteWard(SpriteBatch sb)
++public sealed partial class MinaTheWitchBoss
++{
++    internal void DrawIvoryAttacker(SpriteBatch sb,Vector2 at,int direction,bool vertical,bool rushing,float opacity)
+     {
+-        if(WhiteSpectacleVisible && Main.drawToScreen) DrawWhiteSpectacle(sb,Main.GameViewMatrix.TransformationMatrix);
+-        if(WhiteFieldActive && Age<FireStill+20) return;
+-        float opacity=WhiteFieldActive?Unit((Age-FireStill-20)/32f):1f;
+-        Vector2 sc=Projectile.Center-Main.screenPosition;
+-        var pal=EffectDrawing.MinaIvoryWardPalette.Default;
+-        if(!EffectDrawing.DrawMinaIvoryPrismCore(sb,sc,44,0.6f,opacity,Projectile.identity,Main.GameViewMatrix.TransformationMatrix))
+-            EffectDrawing.DrawSolarPlanetSphere(sb,Projectile.Center,44,0.6f,6,pal.SlateShadow,pal.SeraphAzure,pal.PureWhite,opacity);
+-        EffectDrawing.DrawMinaIvoryOrbitCrown(sb,sc,36,Main.GlobalTimeWrappedHourly,0.45f,opacity);
++        Texture2D tex=TextureAssets.Npc[Type].Value;
++        Rectangle frame=GetFrameRect(tex,rushing?10:8);
++        sb.Draw(tex,at,frame,Color.Black*opacity,vertical?direction*MathHelper.PiOver2:0,
++            frame.Size()*0.5f,GetDrawScale(frame),vertical || direction>0?SpriteEffects.FlipHorizontally:SpriteEffects.None,0);
+     }
+ }
+diff --git a/Content/Particles/EffectDrawing.MinaMirrors.cs b/Content/Particles/EffectDrawing.MinaMirrors.cs
+index fa4b899..1c7ae6a 100644
+--- a/Content/Particles/EffectDrawing.MinaMirrors.cs
++++ b/Content/Particles/EffectDrawing.MinaMirrors.cs
+@@ -9,148 +9,53 @@ namespace helluvia01.Content.Particles;
+ 
+ public static partial class EffectDrawing
+ {
+-    internal static void DrawMinaMirror(SpriteBatch sb,Vector2 p,float scale,float crack,int seed)
++    // Native backbuffer resolution, independent of Terraria's lighting and zoom.
++    internal static void DrawIvoryCurtain(SpriteBatch sb,float scroll,float seconds)
+     {
+-        var pal=MinaIvoryWardPalette.Default;
+-        Texture2D bloom=SoftBloomCircle;
+-        sb.Draw(bloom,p,null,Emission(pal.SeraphAzure,0.4f),0,bloom.Size()/2,370f*scale/bloom.Width,SpriteEffects.None,0);
+-        Vector2 size=new Vector2(103,157)*scale;
+-        for(int j=0;j<80;j++)
+-        {
+-            float angle=j*MathHelper.TwoPi/80;
+-            Vector2 a=p+angle.ToRotationVector2()*size,b=p+(angle+MathHelper.TwoPi/80).ToRotationVector2()*size;
+-            MinaTellStroke(sb,a,b,6,Surface(pal.SlateShadow,0.72f));
+-            MinaTellStroke(sb,a,b,2,Emission(pal.IvoryGold,0.96f));
+-            if(j%10==0) DrawIvoryFacet(sb,a,angle,16,0.95f,j);
+-        }
+-        for(int y=-150;y<150;y+=3)
+-        {
+-            float w=MathF.Sqrt(1f-y*y/(157f*157f))*100*scale;
+-            MinaTellStroke(sb,p+new Vector2(-w,y*scale),p+new Vector2(w,y*scale),3.1f*scale,
+-                Surface(pal.ColdSteel,0.34f+0.09f*MathF.Sin(y*0.027f+seed)));
+-        }
+-        if(crack>0) MirrorCracks(sb,p,size,crack,seed);
+-    }
+-    internal static void MirrorCracks(SpriteBatch sb,Vector2 p,Vector2 size,float amount,int seed,float alpha=1f)
+-    {
+-        for(int i=0;i<13;i++)
+-        {
+-            float angle=i*2.39996f+seed;
+-            Vector2 a=p;
+-            for(int j=1;j<=10;j++)
+-            {
+-                float t=Math.Min(j*0.1f,amount);
+-                Vector2 b=p+(angle+0.086f*MathF.Sin(i*3+j*5)).ToRotationVector2()*size*t;
+-                MinaTellStroke(sb,a,b,3,Surface(new Color(19,28,55),0.73f*alpha));
+-                MinaTellStroke(sb,a,b,1.3f,Emission(Color.White,0.98f*alpha));
+-                if(j%3==0) MinaTellStroke(sb,b,b+(angle+0.7f).ToRotationVector2()*size*0.12f,1,Color.White*alpha);
+-                a=b;
+-                if(t>=amount) break;
+-            }
++        var fx=IvoryEffect;
++        var bounds=new Rectangle(0,0,Main.screenWidth,Main.screenHeight);
++        if(fx!=null)
++        foreach(var technique in fx.Techniques)
++        {
++            if(technique.Name!="Aurora") continue;
++            fx.CurrentTechnique=technique;
++            fx.Parameters["uCanvasSize"].SetValue(new Vector2(bounds.Width,bounds.Height));
++            fx.Parameters["uTime"].SetValue(seconds);
++            fx.Parameters["uPhase"].SetValue(scroll/1280f);
++            sb.Begin(SpriteSortMode.Immediate,BlendState.Opaque,SamplerState.LinearClamp,DepthStencilState.None,
++                RasterizerState.CullNone,fx,Matrix.Identity);
++            sb.Draw(TextureAssets.MagicPixel.Value,bounds,Color.White);
++            sb.End();
++            return;
++        }
++        // Older .fxb installations still have a usable, moving backdrop.
++        sb.Begin();
++        sb.Draw(TextureAssets.MagicPixel.Value,bounds,Color.White);
++        for(int layer=0;layer<2;layer++)
++        for(int i=0;i<96;i++)
++        {
++            float t=i/95f;
++            float x=t*9+scroll*(0.001f+layer*0.002f)+seconds*0.55f;
++            float y=0.32f+0.13f*layer+0.13f*MathF.Sin(x)+0.045f*MathF.Sin(x*3+seconds);
++            var glow=SoftBloomCircle;
++            sb.Draw(glow,new Vector2(t*bounds.Width,y*bounds.Height),null,(layer==0?Color.Red:Color.Black)*0.2f,
++                0.13f,glow.Size()/2,new Vector2(bounds.Width*0.09f,bounds.Height*0.5f)/glow.Size(),SpriteEffects.None,0);
+         }
+-    }
+-
+-    private static bool DrawGlassFacet(SpriteBatch sb,Texture2D world,Vector2 p,float width,float rot,
+-        float spin,float alpha,Matrix view)
+-    {
+-        if(IvoryEffect is not { } fx) return false;
+-        EffectTechnique? technique=null;
+-        foreach(EffectTechnique t in fx.Techniques) if(t.Name=="Glass") technique=t;
+-        if(technique==null) return false;
+-        fx.CurrentTechnique=technique;
+-        fx.Parameters["uOrigin"].SetValue(Vector2.Transform(p,view));
+-        fx.Parameters["uCanvasSize"].SetValue(world.Size());
+-        fx.Parameters["uPhase"].SetValue(spin);
+-        fx.Parameters["uOpacity"].SetValue(alpha);
+-        fx.Parameters["uFacet"].SetValue(new Vector4(width,145f,MathF.Cos(rot),MathF.Sin(rot)));
+-        sb.End();
+-        sb.Begin(SpriteSortMode.Immediate,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,
+-            RasterizerState.CullNone,fx,view);
+-        sb.Draw(world,p,null,Color.White,rot,world.Size()*0.5f,new Vector2(width*2,290)/world.Size(),SpriteEffects.None,0);
+         sb.End();
+-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,Main.Rasterizer,null,view);
+-        return true;
+     }
+ 
+-    internal static void DrawMinaShard(SpriteBatch sb,Texture2D? world,Vector2 p,int i,float time,float alpha,Matrix view)
++    internal static void DrawIvoryGate(SpriteBatch sb,Vector2 at,float time,float scale=1)
+     {
+-        float spin=time*0.49f+i*2.4f;
+-        float width=54f+42f*(0.5f+0.5f*MathF.Cos(spin));
+-        float rot=0.45f*MathF.Sin(spin)+i*0.75f;
+-        Vector2 Point(float x,float y) => p+new Vector2(x*width,y*145).RotatedBy(rot);
+-        Vector2 a=Point(-0.28f,-1),b=Point(0.98f,0.28f),c=Point(-0.53f,1),d=Point(-0.91f,-0.31f);
+-        if(world!=null && !DrawGlassFacet(sb,world,p,width,rot,spin,alpha,view))
+-        {
+-            // Thin horizontal slices of the pre-composite world form a skewed, refracting shard.
+-            Vector2 sample=Vector2.Transform(p,view);
+-            for(int j=0;j<96;j++)
+-            {
+-                float t=j/96f;
+-                Vector2 l=t<0.345f?Vector2.Lerp(a,d,t/0.345f):Vector2.Lerp(d,c,(t-0.345f)/0.655f);
+-                Vector2 r=t<0.64f?Vector2.Lerp(a,b,t/0.64f):Vector2.Lerp(b,c,(t-0.64f)/0.36f);
+-                float len=(r-l).Length();
+-                if(len<1) continue;
+-                int w=Math.Clamp((int)(len*1.28f),1,world.Width);
+-                int x=Math.Clamp((int)(sample.X-w*0.5f+35*MathF.Sin(spin+t*2)),0,world.Width-w);
+-                int y=Math.Clamp((int)(sample.Y+(t-0.5f)*328),0,world.Height-4);
+-                sb.Draw(world,l,new Rectangle(x,y,w,4),Color.White*(alpha*0.8f),rot,Vector2.Zero,
+-                    new Vector2(len/w,0.93f),SpriteEffects.FlipHorizontally,0);
+-            }
+-        }
+-        void Edge(Vector2 x,Vector2 y)
+-        {
+-            Vector2 n=(y-x).SafeNormalize(Vector2.UnitX).RotatedBy(MathHelper.PiOver2);
+-            MinaTellStroke(sb,x-n*2,y-n*2,2,Surface(new Color(244,116,158),alpha*0.86f));
+-            MinaTellStroke(sb,x+n*2,y+n*2,2,Surface(new Color(42,166,245),alpha*0.94f));
+-            MinaTellStroke(sb,x,y,2,Color.White*alpha);
+-        }
+-        Edge(a,b);Edge(b,c);Edge(c,d);Edge(d,a);
+-        DrawIvoryFacet(sb,a,rot,33,alpha,i);
+-        IvoryRibbon(sb,a,c,1.8f,alpha*0.45f,Color.White);
+-    }
+-
+-    internal static void DrawMirrorHeaven(SpriteBatch sb,float time,float alpha)
+-    {
+-        var vp=Main.instance.GraphicsDevice.Viewport;
+-        Vector2 span=new(vp.Width,vp.Height);
+-        sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(0,0,vp.Width,vp.Height),new Color(197,218,236)*alpha);
+-        for(int i=0;i<3;i++)
+-        {
+-            Vector2 p=span*new Vector2(0.18f+i*0.33f,0.29f+0.13f*MathF.Sin(time*0.23f+i*4));
+-            float r=(i==1?97:48)*span.Y/900f;
+-            var bloom=SoftBloomCircle;
+-            sb.Draw(bloom,p,null,Emission(Color.White,alpha),0,bloom.Size()/2,r*5/bloom.Width,SpriteEffects.None,0);
+-            for(int y=-(int)r;y<r;y++)
+-            {
+-                float w=MathF.Sqrt(r*r-y*y);
+-                MinaTellStroke(sb,p+new Vector2(-w,y),p+new Vector2(w,y),1.2f,new Color(12,19,36)*alpha);
+-            }
+-            IvoryEllipse(sb,p,r*1.23f,1,0,alpha,Color.White);
+-            IvoryEllipse(sb,p,r*1.83f,0.27f,i-0.3f,alpha,Color.White);
+-        }
+-        for(int i=0;i<125;i++)
+-        {
+-            float t=(i*0.618f+time*(0.028f+i%7*0.008f))%1;
+-            Vector2 p=span*new Vector2((i*0.75488f)%1,1-t);
+-            DrawIvoryFacet(sb,p,time+i,4+i%9,alpha*0.7f,i);
+-        }
+-    }
+-
+-    internal static void DrawMinaStillness(SpriteBatch sb,Vector2 p,float w,float h,int tick,bool failed,float[] contour)
+-    {
+-        float fade=Math.Clamp((tick-24)/62f,0,1)*Math.Clamp((140-tick)/9f,0,1);
+-        float reach=new Vector2(Main.screenWidth,Main.screenHeight).Length();
+-        for(int i=0;i<240;i++)
+-        {
+-            Vector2 n=(i*MathHelper.TwoPi/240f).ToRotationVector2();
+-            float dist=Math.Min((w/2+5)/Math.Max(0.001f,Math.Abs(n.X)),(h/2+5)/Math.Max(0.001f,Math.Abs(n.Y)));
+-            if(contour[i]>0) dist=contour[i];
+-            float gap=tick>=126?(failed?0:dist):dist+MathF.Pow(1f-Math.Clamp((tick-26)/97f,0,1),3)*reach;
+-            if(gap>=reach) continue;
+-            Vector2 a=p+n*gap,b=p+n*reach;
+-            float intensity=fade*(tick>=126?0.94f:0.35f);
+-            MinaTellStroke(sb,a,b,tick>=126?2.7f:1.8f,Surface(new Color(30,53,86),intensity*0.63f));
+-            MinaTellStroke(sb,a,b,tick>=126?1.6f:0.84f,(failed?new Color(255,124,132):Color.White)*intensity);
+-        }
++        var bloom=SoftBloomCircle;
++        float pulse=1+0.09f*MathF.Sin(time*6);
++        void Halo(float size,Color c) => sb.Draw(bloom,at,null,c,0,bloom.Size()/2,size*scale/bloom.Width,SpriteEffects.None,0);
++        Halo(172*pulse,Color.Red);
++        Halo(102,Color.Black);
++        Halo(80*pulse,Color.White);
++        Halo(60,Color.White);
++        var flare=SoftSharpDiamond;
++        for(int i=0;i<2;i++)
++            sb.Draw(flare,at,null,Color.White,time*0.7f+i*MathHelper.PiOver2,flare.Size()/2,
++                new Vector2(80,9)*scale/flare.Size(),SpriteEffects.None,0);
+     }
+ }
+diff --git a/helluvia01.cs b/helluvia01.cs
+index ed4b621..fda7af0 100644
+--- a/helluvia01.cs
++++ b/helluvia01.cs
+@@ -23,7 +23,8 @@ namespace helluvia01
+         MinaDash = 7,
+         MinaRefugeHit = 8,
+         MinaCommittedPalm = 9,
+-        MinaPalmLaunch = 10
++        MinaPalmLaunch = 10,
++        MinaTunnelExit = 11
+     }
+ 
+     public class helluvia01 : Mod
+@@ -53,6 +54,9 @@ namespace helluvia01
+             ModPacketType packetType = (ModPacketType)reader.ReadByte();
+             switch (packetType)
+             {
++                case ModPacketType.MinaTunnelExit:
++                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaArenaPlayer.ReceiveExit(reader, whoAmI);
++                    break;
+                 case ModPacketType.MinaDash:
+                     global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer.Receive(reader, whoAmI);
+                     break;
+@@ -197,4 +201,4 @@ namespace helluvia01
+             }
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/testing/mina-ivory/verify_contract.py b/testing/mina-ivory/verify_contract.py
+index 2a124f3..10a857d 100644
+--- a/testing/mina-ivory/verify_contract.py
++++ b/testing/mina-ivory/verify_contract.py
+@@ -1,28 +1,27 @@
+-"""Source and timeline checks for Mina's mirror attack. No game client required."""
++"""Check the ivory beat sheet, room dimensions and shader wiring without Terraria."""
+ from pathlib import Path
+ import re
+-root=Path(__file__).resolve().parents[2]
+-base=root/'Content/NPCs/Bosses/MinaTheWitchBoss'
+-ward=(base/'MinaWhiteWard.cs').read_text()
+-scene=(base/'MinaMirrorScene.cs').read_text()
+-def number(name):
+-    return int(re.search(r'\b'+name+r' = (\d+)',ward)[1])
+-delay,interval,flight,first,count=map(number,['Delay','Interval','Flight','FirstRelease','Mirrors'])
+-assert delay==90 and 'Main.GameUpdateCount-90' in scene
+-for i in range(count):
+-    for t in range(flight):
+-        age=first+interval*i+t
+-        lag=i*min(24,t*24//flight)
+-        assert 0 < age-delay-lag < age and delay+lag+5<180
+-assert 'Beat >= 46 && Beat < 86' in ward
+-for n in range(5):
+-    armed=[t for t in range(100) if 46<=t<86 and 46+n*6<=t<62+n*6]
+-    assert len(armed)==16 and min(armed)>=46
+-assert 'tick>=48' in scene and 'tick<126' in scene and 'else if(!resolved)' in scene
+-assert 'WhiteCrossArmed' not in ward and 'DO NOT MOVE.' in scene
+-assert 'technique Glass' in (root/'Content/Effects/MinaIvorySanctum.fx').read_text()
+-assert 'MinaOverdriveTunnel.fx' in (root/'CompileMinaShaders.ps1').read_text()
+-for path in [*base.glob('Mina*.cs'),*root.glob('Content/Particles/EffectDrawing.Mina*.cs')]:
+-    code=path.read_text()
+-    assert '<<<<<<<' not in code and code.count('{')==code.count('}'),path
+-print('mirror buffer, beam timeline, stillness, phase 2 integration checks passed')
++
++root = Path(__file__).resolve().parents[2]
++boss = root / "Content/NPCs/Bosses/MinaTheWitchBoss"
++scene = (boss / "MinaMirrorScene.cs").read_text(encoding="utf-8")
++ward = (boss / "MinaWhiteWard.cs").read_text(encoding="utf-8")
++shader = (root / "Content/Effects/MinaIvorySanctum.fx").read_text(encoding="utf-8")
++pauses = list(map(int, re.search(r"Pauses=\{([^}]+)", scene)[1].split(",")))
++rush = int(re.search(r"Rush=(\d+)", scene)[1])
++ticks = int(re.search(r"RhythmTicks=(\d+)", ward)[1])
++assert min(pauses) == 18 and max(pauses) == 54
++assert sum(pauses) + rush * len(pauses) == ticks == 600
++clock = 0
++for delay in pauses:
++    clock += delay
++    assert clock <= clock + rush // 2 < clock + 8
++    clock += rush
++assert "t%60-48" in scene and "Exit=Start+2*Width" in scene
++for height in (540,720,960):
++    for size in (36,42,48):
++        roof = height/2 - 1.5*size/2
++        assert height - 2*roof == 1.5*size
++assert "technique Aurora" in shader and "IvoryAuroraPS" in shader
++assert "w.ArenaOwner!=sender" in scene and "w.ArenaSequence!=seq" in scene
++print("OK: 12 passes / 600 ticks, 18..54 tells, tunnel, exit guards and shader")

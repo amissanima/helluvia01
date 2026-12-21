@@ -27,18 +27,18 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Phase1_HexWaltz = 1,
         Phase2Transition_MeditationHell = 2,
         Phase2_UnboundArcana = 3,
-        Phase25_AxiomSchism = 4,            // 6+ Axiom Orbs на 35% HP
-        Desperate_SampoCollapse = 5,        // 15% HP финальная буря
-        Desperate_TrueAxiomApotheosis = 6,  // 11+ Axiom Orbs истинный финал
+        Phase25_AxiomSchism = 4,
+        Desperate_SampoCollapse = 5,
+        Desperate_TrueAxiomApotheosis = 6,
         DeathSupernova = 7
     }
 
     public enum MinaAnimState : byte
     {
-        Hover = 0,       // Ряд 0 (кадры 0..3)
-        SnapDash = 1,    // Ряд 1 (кадры 4..7)
-        PalmStrike = 2,  // Ряд 2 (кадры 8..11)
-        Meditation = 3   // Ряд 3 (кадры 12..15)
+        Hover = 0,
+        SnapDash = 1,
+        PalmStrike = 2,
+        Meditation = 3
     }
 
     private readonly record struct MinaAnimClip(int[] Frames, int TicksPerFrame, bool Loop = false, bool HoldLast = false);
@@ -68,7 +68,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     private const int WardDuration = 600;
     private int _wardProtection;
     private int _wardRebuildTimer;
-    private int _pierceImpactCooldown;
     private float _sanctumRotation;
     private float _amuletPower;
     private float _palmAuraIntensity;
@@ -95,21 +94,21 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public bool IsVioletEclipseSkyActive =>
         _state is BossPhaseState.Phase2Transition_MeditationHell
-            or BossPhaseState.Phase2_UnboundArcana
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis;
 
     public bool IsSceneColoredPassActive =>
-        _state is BossPhaseState.Phase2Transition_MeditationHell
+        IsPhase2AbyssActive
+        || _state is BossPhaseState.Phase2Transition_MeditationHell
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
         || _miniMeditationActive;
 
     private bool IsInvulnerablePhase =>
-        _state is BossPhaseState.IntroRitual
-            or BossPhaseState.Phase2Transition_MeditationHell
+        (_state == BossPhaseState.Phase2Transition_MeditationHell && !IsPhase2Staggered)
+        || _state is BossPhaseState.IntroRitual
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
@@ -117,30 +116,55 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private bool IsInMeditationVisual =>
         _state is BossPhaseState.IntroRitual
-            or BossPhaseState.Phase2Transition_MeditationHell
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_TrueAxiomApotheosis
         || _miniMeditationActive;
 
-    public bool TryGetCameraFocusLock(out Vector2 center)
+    internal bool IsPalmLaunchFlash =>
+        (_isSuddenStrikeActive && _strikeTicks <= 4) ||
+        (_counterTarget >= 0 && _counterTick is >= 0 and <= 4);
+
+    public bool TryGetCameraFocusLock(out Vector2 center, out bool clampPlayerOnScreen, out float followLerp)
     {
-        if (_state is BossPhaseState.Phase2Transition_MeditationHell
-            or BossPhaseState.Phase25_AxiomSchism
-            or BossPhaseState.Desperate_TrueAxiomApotheosis
+        if (IsPhase2RushActive)
+        {
+            center = !Main.dedServ && Main.LocalPlayer is { active: true } lp ? lp.Center : NPC.Center;
+            clampPlayerOnScreen = false;
+            followLerp = 1f;
+            return true;
+        }
+
+        if (_state is BossPhaseState.Phase25_AxiomSchism
+                or BossPhaseState.Desperate_TrueAxiomApotheosis
             && _meditationAnchor != Vector2.Zero)
         {
             center = _meditationAnchor;
+            clampPlayerOnScreen = false;
+            followLerp = 1f;
             return true;
         }
+
         center = Vector2.Zero;
+        clampPlayerOnScreen = false;
+        followLerp = 1f;
         return false;
     }
 
     public bool TryGetDesiredZoom(out float zoom, out float rate)
     {
+        if (TryGetPhase2RushZoom(out zoom, out rate))
+            return true;
+
+        if (IsPhase2FallActive)
+        {
+            zoom = 0.94f;
+            rate = 0.08f;
+            return true;
+        }
+
         zoom = 1f;
         rate = 0.14f;
-        if (_state is BossPhaseState.Phase2Transition_MeditationHell or BossPhaseState.Phase25_AxiomSchism)
+        if (_state == BossPhaseState.Phase25_AxiomSchism)
         {
             zoom = 0.86f;
             rate = 0.10f;
@@ -227,6 +251,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         writer.Write(_wardProtection);
         writer.Write(_wardRebuildTimer);
         WriteAttackSync(writer);
+        WritePhase2RushSync(writer);
+        WritePhase2AbyssSync(writer);
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -249,6 +275,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _wardProtection = reader.ReadInt32();
         _wardRebuildTimer = reader.ReadInt32();
         ReadAttackSync(reader);
+        ReadPhase2RushSync(reader);
+        ReadPhase2AbyssSync(reader);
     }
 
     public override void AI()
@@ -262,22 +290,59 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _initialized = true;
         }
 
+        if (FlawlessPhase2RushAchieved && _state != BossPhaseState.DeathSupernova)
+        {
+            int faBuff = ModContent.BuffType<FlawlessAdvanceBuff>();
+            for (int i = 0; i < Main.maxPlayers; i++)
+            {
+                Player p = Main.player[i];
+                if (p.active && !p.dead && p.HasBuff(faBuff))
+                    p.AddBuff(faBuff, FlawlessAdvanceBuff.DurationTicks);
+            }
+        }
+
+        _palmAge = Math.Min(MaxPalmGap, _palmAge + 1);
         if (_state != BossPhaseState.DeathSupernova && (!target.active || target.dead))
         {
             NPC.TargetClosest(faceTarget: false);
             target = Main.player[NPC.target];
             if (!target.active || target.dead)
             {
+                if (_charge > 0 || PalmFollowupPause || _isSuddenStrikeActive)
+                {
+                    ResetAttackTransientState();
+                    NPC.netUpdate = true;
+                }
+                NPC.hide = false;
+                NPC.ShowNameOnHover = true;
                 NPC.velocity.Y -= 0.5f;
                 NPC.EncourageDespawn(20);
                 return;
             }
         }
 
-        if (!Main.dedServ) TickDashFeedback();
-        if (HoldForRuby()) return;
-        if (_pierceImpactCooldown > 0)
-            _pierceImpactCooldown--;
+        if (!Main.dedServ)
+        {
+            TickWardResonance();
+            TickDashFeedback();
+        }
+
+        // Обновление 8-слойной чёрной бездны 2-й фазы и глубинных Z-лазеров
+        TickPhase2AbyssRuntime(target);
+
+        int floor = GetMinimumAllowedLife();
+        if (!_readyToDie && NPC.life < floor)
+            NPC.life = floor;
+
+        if (!_phase2Triggered && _state == BossPhaseState.Phase1_HexWaltz &&
+            NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio))
+        {
+            EvaluateHealthTransitions(target);
+        }
+
+        if (!PalmPursuing && HoldForWhiteArena()) return;
+        if (!PalmPursuing && HoldForRuby()) return;
+        if (HoldWardGesture()) return;
 
         if (!IsMotionLockedToVelocity)
             NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
@@ -291,7 +356,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         float desiredAmuletPower = IsInMeditationVisual ? 1f : (_isSuddenStrikeActive ? 0.95f : (_isFeintDashing ? 0.62f : 0.14f));
         _amuletPower = MathHelper.Lerp(_amuletPower, desiredAmuletPower, 0.16f);
 
-        if (!Main.dedServ && _state != BossPhaseState.DeathSupernova && (_isFeintDashing || _isSuddenStrikeActive))
+        if (!Main.dedServ && _state != BossPhaseState.DeathSupernova &&
+            (_isFeintDashing || _isSuddenStrikeActive || IsPhase2RushActive))
         {
             Texture2D tex = TextureAssets.Npc[Type].Value;
             Rectangle frameRect = GetFrameRect(tex, _currentFrameIndex);
@@ -299,8 +365,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _afterimages.Record(NPC.Center, NPC.rotation, new Vector2(scale), CurrentSpriteEffects, frameRect, minIntervalSeconds: 0.016f);
         }
 
-        // The original wards expired after 600 ticks. Keep those vulnerability
-        // windows independent of the persistent orbit / ruby spell.
         if (_wardProtection > 0) _wardProtection--;
         else if (CanSendRuby && ++_wardRebuildTimer >= _orbProfile.WardRebuildTicks)
         {
@@ -313,11 +377,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         if (IsInvulnerablePhase)
             NPC.dontTakeDamage = true;
 
-        int floor = GetMinimumAllowedLife();
-        if (!_readyToDie && NPC.life < floor)
-            NPC.life = floor;
-
-        EvaluateHealthTransitions(target);
+        if (!PalmPursuing) EvaluateHealthTransitions(target);
 
         _stateTimer++;
 
@@ -330,7 +390,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 RunPhase1HexWaltz(target);
                 break;
             case BossPhaseState.Phase2Transition_MeditationHell:
-                RunPhase2MeditationHell(target);
+                RunPhase2RushTransition(target);
                 break;
             case BossPhaseState.Phase2_UnboundArcana:
                 RunPhase2UnboundArcana(target);
@@ -349,39 +409,29 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 break;
         }
 
-        if (!_isFeintDashing && !_isSuddenStrikeActive)
+        if (!_isFeintDashing && !_isSuddenStrikeActive && !IsPhase2Staggered)
             NPC.rotation = MathHelper.Lerp(NPC.rotation, MathHelper.Clamp(NPC.velocity.X * 0.010f, -0.15f, 0.15f), 0.18f);
 
-        Vector3 light = IsInMeditationVisual
-            ? new Vector3(1.15f, 0.25f, 1.35f)
-            : (_isSuddenStrikeActive ? new Vector3(1.25f, 0.16f, 0.32f) : new Vector3(0.72f, 0.18f, 0.95f));
+        Vector3 light = IsPhase2Staggered
+            ? new Vector3(0.32f, 0.85f, 1.15f)
+            : (IsInMeditationVisual
+                ? new Vector3(1.15f, 0.25f, 1.35f)
+                : (_isSuddenStrikeActive ? new Vector3(1.25f, 0.16f, 0.32f) : new Vector3(0.72f, 0.18f, 0.95f)));
         Lighting.AddLight(NPC.Center, light);
     }
 
-    public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
+    public override bool CanHitPlayer(Player target, ref int cooldownSlot) => false;
+
+    internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir, bool confirmedDashHit = false)
     {
-        if (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks) return;
-        if (target.whoAmI == Main.myPlayer && hurtInfo.Damage > 0)
-            ScreenPostProcessSystem.MinaImpact(false);
-        if (_pierceImpactCooldown > 0)
-            return;
-        if (target.whoAmI == Main.myPlayer) _crossed = true;
-
-        _pierceImpactCooldown = 12;
-        Vector2 exitDir = NPC.velocity.LengthSquared() > 2f
-            ? Vector2.Normalize(NPC.velocity)
-            : (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
-
-        TriggerThroughPierceEruption(target, exitDir);
-    }
-
-    internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir)
-    {
-        // Keep the axis of the incoming blow even when Mina has crossed the victim.
         Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
+
+        if (confirmedDashHit && !Main.dedServ && target.whoAmI == Main.myPlayer)
+            ScreenPostProcessSystem.TriggerEdgeDepth(target.Center, strength: 2.25f, radius: 0.84f, decay: 0.28f);
+
         if (Main.netMode != NetmodeID.MultiplayerClient || target.whoAmI == Main.myPlayer)
             MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(),
-                target.Center + dir * 32f, dir.ToRotation(), target.whoAmI);
+                target.Center + dir * 32f, dir.ToRotation(), target.whoAmI, confirmedDashHit);
     }
 
     private void InitializeEncounter(Player target)
@@ -436,9 +486,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         if (!_phase2Triggered && NPC.life <= (int)MathF.Ceiling(NPC.lifeMax * Balance.Phase2HealthRatio))
         {
             _phase2Triggered = true;
-            _meditationAnchor = target.Center + new Vector2(0f, -40f);
             TransitionTo(BossPhaseState.Phase2Transition_MeditationHell);
-            BroadcastLine("Hold still. Let the red stone open its eyes.", Visuals.Palette.AmuletRuby);
+            BeginPhase2RushTransition(target);
+            BroadcastLine("Eyes on me. Don't blink!", Visuals.Palette.AmuletRuby);
             return;
         }
 
@@ -464,23 +514,35 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private void TransitionTo(BossPhaseState next)
     {
-        ClearTransientAttackProjectiles(includeWards: next is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis or BossPhaseState.DeathSupernova);
+        // Сферы Триады относятся к 1-й фазе — при входе во 2-ю фазу (и далее) полностью очищаем их!
+        bool killWards = next is BossPhaseState.Phase2_UnboundArcana
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.DeathSupernova;
+
+        if (!killWards && next == BossPhaseState.Phase2Transition_MeditationHell)
+            InterruptAllWards();
+
+        ClearTransientAttackProjectiles(includeWards: killWards);
+        NPC.hide = false;
+        NPC.ShowNameOnHover = true;
         _state = next;
         _stateTimer = 0;
-        _palmAge = 0;
         _attackCycleIndex = 0;
         ResetAttackTransientState();
+        ResetPhase2AbyssState(enteringPhase2: next == BossPhaseState.Phase2_UnboundArcana);
+
         if (CanSendRuby && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
             SpawnAmuletWardOrbs();
+
         NPC.dontTakeDamage = IsInvulnerablePhase;
         _cueGate.ResetAll();
 
         MinaAnimState defaultAnim = next is BossPhaseState.IntroRitual
-            or BossPhaseState.Phase2Transition_MeditationHell
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_TrueAxiomApotheosis
             ? MinaAnimState.Meditation
-            : MinaAnimState.Hover;
+            : (next == BossPhaseState.Phase2Transition_MeditationHell ? MinaAnimState.SnapDash : MinaAnimState.Hover);
         SetAnimState(defaultAnim, forceRestart: true);
         NPC.netUpdate = true;
     }
@@ -489,7 +551,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         string? ns = typeof(MinaTheWitchBoss).Namespace;
         int wardType = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
-        if (includeWards) { _wardProtection = 0; _starsUntil = 0; }
+        if (includeWards) { _wardProtection = 0; _starsUntil = 0; _voidSkyUntil = 0; _ivorySkyUntil = 0; }
         for (int i = 0; i < Main.maxProjectiles; i++)
         {
             Projectile p = Main.projectile[i];
@@ -578,8 +640,26 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return;
         }
 
-        if (_wardProtection > 0 && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
+        if (_bypassDamageCapForParry)
+        {
+            int minLifeParry = GetMinimumAllowedLife();
+            modifiers.ModifyHitInfo += (ref NPC.HitInfo hit) =>
+            {
+                int allowed = Math.Max(0, NPC.life - minLifeParry);
+                if (allowed <= 0) { hit.Damage = 0; hit.Crit = false; }
+                else if (hit.Damage > allowed) hit.Damage = allowed;
+            };
+            return;
+        }
+
+        if (IsPhase2Staggered)
+        {
+            modifiers.FinalDamage *= Phase2StaggerDamageMultiplier;
+        }
+        else if (_wardProtection > 0 && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
+        {
             modifiers.FinalDamage *= Balance.WardDamageMultiplier;
+        }
 
         int minLife = GetMinimumAllowedLife();
         int maxSingleHit = Math.Max(1, (int)(NPC.lifeMax * 0.05f));
@@ -623,6 +703,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
+        if (IsHiddenInWhiteAbyss)
+            return false;
+
         if (_state == BossPhaseState.DeathSupernova)
         {
             float power = _orbProfile.UnlocksSampoApotheosis ? 1.50f : 1.18f;
@@ -644,7 +727,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Vector2 origin = frameRect.Size() * 0.5f;
         float scale = GetDrawScale(frameRect);
         Vector2 drawCenter = NPC.Center - screenPos;
-        DrawDashFeedback(spriteBatch, tex, screenPos);
+        var resonance = ResonantPalette();
+        Texture2D? resonanceMask = _resonance[1] > 0.01f || _resonance[2] > 0.01f
+            ? MinaResonanceArt.Mask(tex) : null;
+        DrawDashFeedback(spriteBatch, tex, screenPos, resonance);
+        DrawPhase2RushVisuals(spriteBatch, screenPos);
         float time = Main.GlobalTimeWrappedHourly;
 
         float introAlpha = _state == BossPhaseState.IntroRitual
@@ -654,7 +741,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         bool meditating = IsInMeditationVisual;
         bool desperate = _state is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis;
 
-        // 1. Разлом бездны на спавне
         if (_state == BossPhaseState.IntroRitual && _stateTimer < 115)
         {
             float open = MathF.Sin(Math.Clamp(_stateTimer / 115f, 0f, 1f) * MathHelper.Pi);
@@ -672,9 +758,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 2. Фоновая пентаграмма сзади ведьмы УБРАНА — в обычном бою только лёгкие эхо Axiom Orbs,
-        //    а сам адский ритуальный круг появляется ТОЛЬКО в позе медитации!
-        if (!meditating && _orbProfile.OrbCount > 0 && !_isFeintDashing && !_isSuddenStrikeActive)
+        if (!meditating && !IsPhase2Staggered && !_holdingWhiteArena && _orbProfile.OrbCount > 0 && !_isFeintDashing && !_isSuddenStrikeActive)
             EffectDrawing.DrawMinaAxiomEchoHalo(spriteBatch, NPC.Center, _sanctumRotation, _orbProfile.OrbCount, introAlpha * 0.72f, Visuals.Palette);
 
         if (meditating && _state != BossPhaseState.IntroRitual)
@@ -687,7 +771,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 3. Вихрь втягивания собранных Axiom Orbs в амулет на интро
         MinaFrameAnchors anchors = Visuals.FrameAnchors[Math.Clamp(_currentFrameIndex, 0, Visuals.FrameAnchors.Length - 1)];
         if (_state == BossPhaseState.IntroRitual && _orbProfile.OrbCount > 0 && _stateTimer >= 55 && _stateTimer <= 135)
         {
@@ -705,21 +788,25 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        // 4. Короткие остаточные силуэты на рывке
-        if (introAlpha >= 0.99f)
+        if (_resonance[0] + _resonance[1] + _resonance[2] > 0.01f)
+            DrawResonanceAura(spriteBatch, drawCenter,
+                GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos, time);
+
+        if (introAlpha >= 0.99f && !IsPhase2Staggered)
         {
+            bool intenseStrike = _isSuddenStrikeActive || (_holdingWhiteArena && NPC.velocity.LengthSquared() > 36f);
             _afterimages.Draw(
                 spriteBatch, tex, origin,
-                darkColor: Visuals.Palette.ObsidianVoid,
-                primaryColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
-                coreColor: _isSuddenStrikeActive ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore,
+                darkColor: resonance.ObsidianVoid,
+                primaryColor: intenseStrike ? resonance.AmuletRuby : resonance.ArcaneViolet,
+                coreColor: intenseStrike ? resonance.AmuletGold : resonance.HotCore,
                 maxAgeSeconds: 0.16f,
-                opacity: _isSuddenStrikeActive ? 0.72f : 0.48f,
-                chromaSpreadPx: _isSuddenStrikeActive ? 5.5f : 2.8f
+                opacity: intenseStrike ? 0.76f : 0.48f,
+                chromaSpreadPx: intenseStrike ? 5.5f : 2.8f,
+                silhouette: resonanceMask, umbra: _resonance[1], prism: _resonance[2]
             );
         }
 
-        // 5. Направленный Motion Blur на спрайте ведьмы в полёте
         if (_spriteBlurIntensity > 0.04f)
         {
             EffectDrawing.DrawMinaSpriteMotionBlur(
@@ -733,18 +820,24 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 scale: scale,
                 effects: CurrentSpriteEffects,
                 blurStrength: _spriteBlurIntensity,
-                isSuddenStrike: _isSuddenStrikeActive,
-                palette: Visuals.Palette
+                isSuddenStrike: _isSuddenStrikeActive || _holdingWhiteArena,
+                palette: resonance
             );
         }
 
-        // 6. Основной спрайт ведьмочки
+        DrawResonanceContour(spriteBatch, resonanceMask, drawCenter, frameRect, origin, scale);
+
+        Color bodyTint = Color.Lerp(Color.Lerp(drawColor, new Color(142, 137, 165), 0.45f * _resonance[1]),
+            Color.White, 0.35f * _resonance[2]);
+        if (IsPhase2Staggered)
+            bodyTint = Color.Lerp(bodyTint, new Color(165, 236, 255), 0.38f + 0.14f * MathF.Sin(time * 14f));
+
         float dissolve = _state == BossPhaseState.IntroRitual ? Math.Clamp(1f - introAlpha, 0f, 1f) : 0f;
         EffectDrawing.DrawErosionDissolve(
             texture: tex,
             screenPos: drawCenter,
             sourceRect: frameRect,
-            baseTint: drawColor * introAlpha,
+            baseTint: bodyTint * introAlpha,
             rotation: NPC.rotation,
             origin: origin,
             scale: new Vector2(scale),
@@ -759,17 +852,17 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         {
             float pulse = 0.85f + 0.15f * MathF.Sin(time * 8f);
             spriteBatch.Draw(_glowTexture.Value, drawCenter, frameRect,
-                EffectDrawing.Emission(Visuals.Palette.HotCore, pulse * introAlpha),
+                EffectDrawing.Emission(resonance.HotCore, pulse * introAlpha),
                 NPC.rotation, origin, scale, CurrentSpriteEffects, 0f);
         }
 
-        // 7. Точное покадровое свечение глаз и амулета (привязано к реальной позе кадра 4×4!)
         Vector2 eyeL = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX - anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
         Vector2 eyeR = GetLocalAnchorWorld(new Vector2(anchors.EyeMidX + anchors.EyeHalfSpreadX, anchors.EyeMidY), frameRect, scale) - screenPos;
         Vector2 amulet = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frameRect, scale) - screenPos;
-        EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, Visuals.Palette);
+        EffectDrawing.DrawMinaAmuletAndEyes(spriteBatch, eyeL, eyeR, amulet, _amuletPower, time, introAlpha, resonance);
 
-        // 8. Ударная аура на вытянутой ладони в полёте
+        DrawWardGesture(spriteBatch, screenPos);
+
         if (_palmAuraIntensity > 0.04f)
         {
             Vector2 palmWorld = GetLocalAnchorWorld(Visuals.StrikePalmNormalized, frameRect, scale);
@@ -777,6 +870,39 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         }
 
         return false;
+    }
+
+    internal void DrawDashTell(SpriteBatch spriteBatch)
+    {
+        DashTell tell = CurrentDashTell;
+        if (tell == DashTell.None || _state == BossPhaseState.DeathSupernova) return;
+        Texture2D texture = TextureAssets.Npc[Type].Value;
+        Rectangle frame = GetFrameRect(texture, _currentFrameIndex);
+        MinaFrameAnchors anchors = Visuals.FrameAnchors[Math.Clamp(_currentFrameIndex, 0, Visuals.FrameAnchors.Length - 1)];
+        Vector2 at = GetLocalAnchorWorld(new Vector2(anchors.AmuletX, anchors.AmuletY), frame, GetDrawScale(frame));
+        Vector2 axis = tell == DashTell.Feint ? _feintAngle.ToRotationVector2() :
+            _charge > 0 ? new Vector2(NPC.spriteDirection, 0f) : _strikeDir;
+
+        if (VoidSkyActive)
+        {
+            if (tell == DashTell.Feint)
+                EffectDrawing.DrawMinaDashTell(spriteBatch, at - Main.screenPosition - new Vector2(0f, 8f), axis, false);
+            return;
+        }
+
+        if (PalmWarningTicks > 0)
+        {
+            axis = _counterTarget >= 0 ? _strikeDir : new Vector2(NPC.spriteDirection, 0f);
+            EffectDrawing.DrawMinaPalmWarning(spriteBatch, NPC.Center - Main.screenPosition + axis * 38f - new Vector2(0f, 17f),
+                PalmWarningProgress);
+        }
+        else if (tell == DashTell.Palm && IsPalmLaunchFlash)
+        {
+            EffectDrawing.DrawMinaPalmWarning(spriteBatch,
+                NPC.Center - Main.screenPosition + axis * 38f - new Vector2(0f, 17f), 1f, 0.78f);
+        }
+        else
+            EffectDrawing.DrawMinaDashTell(spriteBatch, at - Main.screenPosition - new Vector2(0f, 8f), axis, tell == DashTell.Palm);
     }
 
     private Vector2 GetLocalAnchorWorld(Vector2 normalizedInFrame, Rectangle frameRect, float scale)

@@ -2,7 +2,6 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
-using Terraria.Audio;
 using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -13,11 +12,11 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    private const int ChargeTicks = 6, MissMargin = 24, EchoLife = 16;
+    private const int ChargeTicks = 6, EchoLife = 16;
     private readonly Vector2[] _seals = new Vector2[5];
-    private int _sealCount, _charge, _missTicks;
-    private bool _weaving, _crossed, _pendingMiss;
-    private Vector2 _palmOrigin, _previousRelative, _missPoint;
+    private int _sealCount, _charge;
+    private bool _weaving;
+    private Vector2 _palmOrigin;
     private readonly record struct Echo(Vector2 Center, Rectangle Frame, float Scale,
         float Rotation, SpriteEffects Flip, Vector2 Left, Vector2 Right, Vector2 Jewel, ulong Birth);
     private Echo? _recent, _older;
@@ -75,48 +74,7 @@ public sealed partial class MinaTheWitchBoss
 
     private void TickDashFeedback()
     {
-        if (_missTicks > 0) _missTicks--;
         if (_charge > 0) Lighting.AddLight(NPC.Center, 1f, 0.7f, 0.35f);
-    }
-
-    // Sweep in relative coordinates so player movement also contributes.
-    private void TrackPass()
-    {
-        Player p = Main.LocalPlayer;
-        Vector2 now = NPC.Center - p.Center;
-        Vector2 prev = _previousRelative;
-        _previousRelative = now;
-        MinaRupture.Trace(_palmOrigin, NPC.Center, true);
-        if (_crossed || !p.active || p.dead) return;
-        Vector2 half = (NPC.Size + p.Size) * 0.5f;
-        float cp = 0f;
-        if (Collision.CheckAABBvLineCollision(-half, half * 2f, prev, now, 1f, ref cp))
-        {
-            _crossed = true;
-            return;
-        }
-        float before = Vector2.Dot(prev, _strikeDir), after = Vector2.Dot(now, _strikeDir);
-        if (!_pendingMiss && (before > 0 || after < 0 || after <= before)) return;
-        if (!_pendingMiss)
-        {
-            Vector2 delta = Vector2.Lerp(prev, now, -before / (after - before));
-            Vector2 gap = delta - Vector2.Clamp(delta, -half, half);
-            if (gap.LengthSquared() <= 0f || gap.LengthSquared() > MissMargin * MissMargin || p.immune)
-            {
-                _crossed = true;
-                return;
-            }
-            _missPoint = p.Center + delta;
-            _pendingMiss = true;
-        }
-        // Wait until the entire swept hitbox has cleared the player's plane.
-        if (after <= half.Length()) return;
-        _crossed = true;
-        if (p.immune) return;
-        _missTicks = 9;
-        SoundEngine.PlaySound(SoundID.Item1 with { Pitch = 0.72f, Volume = 0.8f }, p.Center);
-        PulseCamera(p.Center, _strikeDir, strength: 4f, vibrationCps: 12f, frames: 5);
-        EffectDrawing.SpawnParallaxNeedleWave(p.Center, 10, 4f, 13f, Visuals.Palette.AmuletGold, Color.White);
     }
 
     internal static void Stroke(SpriteBatch sb, Vector2 a, Vector2 b, float width, Color tint)
@@ -128,7 +86,7 @@ public sealed partial class MinaTheWitchBoss
             new Vector2(d.Length() / pixel.Width, width / pixel.Height), SpriteEffects.None, 0f);
     }
 
-    private void DrawDashFeedback(SpriteBatch sb, Texture2D tex, Vector2 screen)
+    private void DrawDashFeedback(SpriteBatch sb, Texture2D tex, Vector2 screen, EffectDrawing.MinaBossPalette resonance)
     {
         Color gold = new Color(255, 185, 72, 0);
         Color hot = new Color(255, 245, 214, 0);
@@ -149,7 +107,7 @@ public sealed partial class MinaTheWitchBoss
                     new Vector2(frame.Width * 0.5f, 0f), e.Scale, e.Flip, 0f);
             }
             EffectDrawing.DrawMinaAmuletAndEyes(sb, e.Left - screen, e.Right - screen, e.Jewel - screen,
-                0.85f, Main.GlobalTimeWrappedHourly, 1f - decay, Visuals.Palette);
+                0.85f, Main.GlobalTimeWrappedHourly, 1f - decay, resonance);
         }
         DrawEcho(_older);
         DrawEcho(_recent);
@@ -163,7 +121,7 @@ public sealed partial class MinaTheWitchBoss
                     mid + (angle + MathHelper.TwoPi * 0.4f).ToRotationVector2() * 19f, 1.5f, gold * 0.72f);
             }
         }
-        if (_charge > 0)
+        if (_charge is > 0 and <= ChargeTicks)
         {
             var frame = GetFrameRect(tex, _currentFrameIndex);
             var anchor = Visuals.FrameAnchors[_currentFrameIndex];
@@ -176,18 +134,6 @@ public sealed partial class MinaTheWitchBoss
                 Stroke(sb, mid + dir * r, mid + dir * (r + 32f * t), 1.7f, i % 3 == 0 ? hot : gold);
             }
             Stroke(sb, mid - Vector2.UnitX * 42f, mid + Vector2.UnitX * 42f, 2f, hot * (1f - t));
-        }
-        if (_missTicks > 0)
-        {
-            Vector2 mid = Main.LocalPlayer.Center - screen;
-            float fade = _missTicks / 9f;
-            for (int i = 0; i < 24; i++)
-            {
-                Vector2 scale = new(18f + 12f * (1f - fade), 30f);
-                Stroke(sb, mid + (i * MathHelper.Pi / 12f).ToRotationVector2() * scale,
-                    mid + ((i + 1) * MathHelper.Pi / 12f).ToRotationVector2() * scale, 2f, hot * fade);
-            }
-            Stroke(sb, mid, _missPoint - screen, 2f, gold * fade);
         }
     }
 }

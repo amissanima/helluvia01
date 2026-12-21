@@ -9,6 +9,7 @@ using helluvia01.Content.Mechanics.Perks;
 using helluvia01.Content.Mechanics.Tower.Runtime;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
+using helluvia01.Content.Mechanics.Righteousness;
 
 namespace helluvia01
 {
@@ -20,7 +21,12 @@ namespace helluvia01
         Witness = 4,
         Tower = 5,
         PactSeal = 6,
-        MinaDash = 7
+        MinaDash = 7,
+        MinaRefugeHit = 8,
+        MinaCommittedPalm = 9,
+        MinaPalmLaunch = 10,
+        Righteousness = 11,
+        AzureAmbush = 12
     }
 
     public class helluvia01 : Mod
@@ -53,6 +59,15 @@ namespace helluvia01
                 case ModPacketType.MinaDash:
                     global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer.Receive(reader, whoAmI);
                     break;
+                case ModPacketType.MinaRefugeHit:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaRefugeHitPlayer.Receive(reader);
+                    break;
+                case ModPacketType.MinaCommittedPalm:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaCommittedPalmPlayer.Receive(reader, launch: false);
+                    break;
+                case ModPacketType.MinaPalmLaunch:
+                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaCommittedPalmPlayer.Receive(reader, launch: true);
+                    break;
                 case ModPacketType.Witness:
                     if (Main.netMode == NetmodeID.Server)
                     {
@@ -83,12 +98,20 @@ namespace helluvia01
                     DeadeyeNetHandler.HandlePacket(reader);
                     break;
 
-                case ModPacketType.Tower:
+                case ModPacketType.Tower:   
                     TowerNetHandler.Receive(reader, whoAmI);
                     break;
 
                 case ModPacketType.PactSeal:
                     PactSealPackets.Receive(reader, whoAmI);
+                    break;
+                    
+                case ModPacketType.Righteousness:
+                    RighteousnessPackets.Receive(reader, whoAmI);
+                    break;
+                    
+                case ModPacketType.AzureAmbush:
+                    AzureAmbushPackets.Receive(reader);
                     break;
             }
         }

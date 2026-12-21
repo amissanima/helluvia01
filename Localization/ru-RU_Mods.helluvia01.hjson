@@ -242,6 +242,15 @@ Items: {
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
 
 Configs: {
+	MinaVisualConfig: {
+		// DisplayName: Mina Visual Effects
+
+		ReduceFlashes: {
+			// Label: Reduce Ruby Flashes and Sky Stretch
+			// Tooltip: Reduces Mina’s optional Ruby flashes and disables the sustained stretch at the edges of the Ruby sky. The refuge and attack warnings remain visible.
+		}
+	}
+
 	WitnessVisualSettings: {
 		// DisplayName: Witness Visual Settings
 
@@ -572,6 +581,15 @@ Projectiles: {
 	// MinaMeditationBeamProjectile.DisplayName: Mina Meditation Beam Projectile
 	// MinaOmegaSawProjectile.DisplayName: Mina Omega Saw Projectile
 	// MinaTransientVfxProjectile.DisplayName: Mina Transient Vfx Projectile
+	// AzureJudicatorSpearProjectile.DisplayName: Azure Judicator Spear Projectile
+	// AzureVerdictSigilProjectile.DisplayName: Azure Verdict Sigil Projectile
+	// AzureAlchemicalPhialProjectile.DisplayName: Azure Alchemical Phial Projectile
+	// AzureBulwarkSlamProjectile.DisplayName: Azure Bulwark Slam Projectile
+	// AzureInquisitorBoltProjectile.DisplayName: Azure Inquisitor Bolt Projectile
+	// AzureRetaliationBoltProjectile.DisplayName: Azure Retaliation Bolt Projectile
+	// AzureBulwarkCrescentProjectile.DisplayName: Azure Bulwark Crescent Projectile
+	// AzureBulwarkHolyBurstProjectile.DisplayName: Azure Bulwark Holy Burst Projectile
+	// AzureInquisitorShotVfxProjectile.DisplayName: Azure Inquisitor Shot Vfx Projectile
 }
 
 MonsterAffixes: {
@@ -633,6 +651,41 @@ Buffs: {
 		// DisplayName: Shattered Shell Debuff
 		// Description: Mods.helluvia01.Buffs.ShatteredShellDebuff.Description
 	}
+
+	FlawlessAdvanceBuff: {
+		// DisplayName: Flawless Advance Buff
+		// Description: Mods.helluvia01.Buffs.FlawlessAdvanceBuff.Description
+	}
+
+	PenitentShackleDebuff: {
+		// DisplayName: Penitent Shackle Debuff
+		// Description: Mods.helluvia01.Buffs.PenitentShackleDebuff.Description
+	}
+
+	SanctumBrandDebuff: {
+		// DisplayName: Sanctum Brand Debuff
+		// Description: Mods.helluvia01.Buffs.SanctumBrandDebuff.Description
+	}
+
+	AzureBlindnessDebuff: {
+		// DisplayName: Azure Blindness Debuff
+		// Description: Mods.helluvia01.Buffs.AzureBlindnessDebuff.Description
+	}
+
+	AzureDisarmDebuff: {
+		// DisplayName: Azure Disarm Debuff
+		// Description: Mods.helluvia01.Buffs.AzureDisarmDebuff.Description
+	}
+
+	AzurePolymorphDebuff: {
+		// DisplayName: Azure Polymorph Debuff
+		// Description: Mods.helluvia01.Buffs.AzurePolymorphDebuff.Description
+	}
+
+	AzureStuporDebuff: {
+		// DisplayName: Azure Stupor Debuff
+		// Description: Mods.helluvia01.Buffs.AzureStuporDebuff.Description
+	}
 }
 
 DamageClasses: {
@@ -674,6 +727,11 @@ NPCs: {
 	}
 
 	// MestarienMestari.DisplayName: Mestarien Mestari
+	// AzureAdjudicatorNPC.DisplayName: Azure Adjudicator N P C
+	// AzureBulwarkNPC.DisplayName: Azure Bulwark N P C
+	// AzureFamiliarNPC.DisplayName: Azure Familiar N P C
+	// AzureInquisitorNPC.DisplayName: Azure Inquisitor N P C
+	// AzurePriestNPC.DisplayName: Azure Priest N P C
 }
 
 Biomes: {

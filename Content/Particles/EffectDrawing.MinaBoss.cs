@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.GameContent;
 using Terraria.ModLoader;
+using helluvia01.Content.Graphics;
 
 namespace helluvia01.Content.Particles;
 
@@ -68,7 +69,6 @@ public static partial class EffectDrawing
     // 1. SIGNATURE DASH LAUNCH PORTAL (THE CORE VISUAL IDENTITY OF MINA)
     //    - NO trail behind the witch! All violence erupts at launch & backward.
     //    - 2.5D Pentagram + 3D Gyroscope Ring + Dimensional Tear + Runic Arc
-    //    - Mestari Desperate Giant Occult Watcher Eye inside the portal
     //    - 3-4 cascading 2.5D shockwaves fired BACKWARD
     //    - Supersonic recoil fan of razor rays + Crimson & UltraHD lightning BACKWARD
     // =========================================================================
@@ -139,7 +139,7 @@ public static partial class EffectDrawing
             transformMatrix: transformMatrix
         );
 
-        // 3. Аккреционный вихрь + двойные встречные RadialRays (энергия гигантского глаза Mestari)
+        // 3. Аккреционный вихрь + двойные встречные RadialRays
         DrawAccretionVortex(
             worldCenter: worldOrigin,
             diameterPx: baseRadius * (isSuddenStrike ? 2.85f : 2.35f),
@@ -348,42 +348,7 @@ public static partial class EffectDrawing
             );
         }
 
-        // 9. ГИГАНТСКИЙ ОККУЛЬТНЫЙ ГЛАЗ MESTARI ПРЯМО В ПОРТАЛЕ (рисуем поверх, чтобы читался идеально!)
-        float eyeSize = isSuddenStrike ? 152f : 92f;
-        float eyeOpen = MathHelper.SmoothStep(0f, 1f, Math.Clamp(progress / 0.12f, 0f, 1f))
-            * MathHelper.SmoothStep(0f, 1f, Math.Clamp((1f - progress) / 0.32f, 0f, 1f));
-
-        DrawOccultWatcherEye(
-            sb: sb,
-            screenCenter: screenCenter + forward * 5f,
-            sizePx: eyeSize * (0.94f + 0.14f * flash),
-            lookAngle: dashAngle,
-            openProgress: eyeOpen,
-            chargeProgress: isSuddenStrike ? 1f : 0.85f,
-            opacity: fade,
-            darkColor: obsidian,
-            crimsonColor: primary,
-            goldColor: gold,
-            coreColor: core
-        );
-
-        // Переднее фокусирующее 2.5D-кольцо поверх глаза
-        DrawPerspectiveAlchemicalCircle(
-            sb: sb,
-            screenCenter: screenCenter + forward * (16f * open),
-            radiusPx: baseRadius * 0.88f,
-            aimRotation: dashAngle,
-            spinRotation: -time * 6.5f,
-            opacity: fade * 0.92f,
-            darkColor: obsidian,
-            primaryColor: gold,
-            coreColor: core,
-            foreshorten: foreshorten,
-            flashProgress: 0f,
-            isFrontRing: true
-        );
-
-        // 10. Острая вспышка-крест прорыва и диагональный блик зрачка
+        // 10. Острая вспышка-крест прорыва и диагональный блик
         DrawSharpCrossFlare(
             screenPos: screenCenter,
             forwardRotation: dashAngle,
@@ -694,6 +659,64 @@ public static partial class EffectDrawing
             0f, bloom.Size() * 0.5f, maxDim / bloom.Width, SpriteEffects.None, 0f);
     }
 
+    internal static void DrawMinaConstellationBackdrop(SpriteBatch sb, float white, float flare)
+    {
+        float intensity = Math.Max(white, flare);
+        if (Main.dedServ || intensity <= 0.005f) return;
+
+        EnsureMinaStarsInitialized();
+        Rectangle bounds = GetFullViewportRect(Matrix.Identity);
+        Vector2 span = new(bounds.Width, bounds.Height);
+        Vector2 camera = Main.screenPosition;
+        float time = Main.GlobalTimeWrappedHourly;
+        Matrix inverseView = Matrix.Invert(Main.GameViewMatrix.TransformationMatrix);
+        Vector2 padding = MinaGravityWake.Padding();
+        Color tint = new(246, 247, 255);
+        Texture2D diamond = SoftSharpDiamond, bloom = SoftBloomCircle;
+        Vector2 diamondOrigin = diamond.Size() * 0.5f, bloomOrigin = bloom.Size() * 0.5f;
+        for (int i = 0; i < _minaStars.Length; i++)
+        {
+            ref readonly MinaVioletStar s = ref _minaStars[i];
+            Vector2 relative = s.NormalizedPos * span - camera * s.Parallax;
+            Vector2 p = bounds.TopLeft() + new Vector2(
+                relative.X - MathF.Floor(relative.X / span.X) * span.X,
+                relative.Y - MathF.Floor(relative.Y / span.Y) * span.Y);
+
+            MinaGravityWake.WarpStar(sb, ref p, padding, inverseView, tint, intensity);
+            bool accent = i % 3 == 0;
+            if (flare > 0f)
+            {
+                // Fixed star positions, only a single committed pulse. Most stars stay small and red;
+                // the larger crosses get a narrow warm-white pin so the field still reads scarlet.
+                Color scarlet = new(255, 32, 64);
+                float sizeRed = s.Scale * (5f + 6f * flare);
+                float redLight = flare * (0.66f + 0.16f * MathF.Sin(s.Phase));
+                float angle = -0.12f;
+                sb.Draw(diamond, p, null, Emission(scarlet, redLight), angle, diamondOrigin,
+                    new Vector2(sizeRed * 1.32f, sizeRed * 0.72f) / diamond.Size(), SpriteEffects.None, 0f);
+                if (accent)
+                {
+                    sb.Draw(bloom, p, null, Emission(new Color(220, 13, 48), redLight * 0.34f), 0f,
+                        bloomOrigin, sizeRed * 2.35f / bloom.Width, SpriteEffects.None, 0f);
+                    sb.Draw(diamond, p, null, Emission(scarlet, redLight * 0.65f), angle + MathHelper.PiOver2,
+                        diamondOrigin, new Vector2(sizeRed * 1.12f, sizeRed * 0.55f) / diamond.Size(), SpriteEffects.None, 0f);
+                    sb.Draw(diamond, p, null, Emission(new Color(255, 230, 225), 0.37f * flare * flare), angle,
+                        diamondOrigin, new Vector2(sizeRed * 0.38f, sizeRed * 0.24f) / diamond.Size(), SpriteEffects.None, 0f);
+                }
+                continue;
+            }
+
+            float twinkle = 0.58f + 0.42f * MathF.Sin(time * s.Speed + s.Phase);
+            float light = white * (0.58f + 0.41f * twinkle);
+            float size = s.Scale * 3.6f;
+            sb.Draw(diamond, p, null, Emission(tint, light), -0.12f, diamondOrigin,
+                new Vector2(size) / diamond.Size(), SpriteEffects.None, 0f);
+            if (accent)
+                sb.Draw(bloom, p, null, Emission(tint, light * 0.2f), 0f,
+                    bloomOrigin, size * 2f / bloom.Width, SpriteEffects.None, 0f);
+        }
+    }
+
     public static void DrawMinaVioletStarfield(
         SpriteBatch sb,
         Matrix transform,
@@ -718,6 +741,8 @@ public static partial class EffectDrawing
         Rectangle bounds = GetFullViewportRect(transform, minPaddingPx: 0);
         float spanW = Math.Max(1f, bounds.Width);
         float spanH = Math.Max(1f, bounds.Height);
+        Matrix inverseView = Matrix.Invert(Main.GameViewMatrix.TransformationMatrix);
+        Vector2 padding = beginEndBatch ? Vector2.Zero : MinaGravityWake.Padding();
 
         if (beginEndBatch)
         {
@@ -737,6 +762,7 @@ public static partial class EffectDrawing
             float size = 15f * s.Scale * (0.72f + 0.38f * twinkle);
             Color starCol = s.ColorKind == 1 ? p.AmuletGold : (s.ColorKind == 2 ? p.AmuletRuby : p.ArcaneViolet);
 
+            MinaGravityWake.WarpStar(sb, ref pos, padding, inverseView, starCol, alpha);
             sb.Draw(bloom, pos, null, Emission(starCol, 0.48f * alpha),
                 0f, bloom.Size() * 0.5f, (size * 1.75f) / bloom.Width, SpriteEffects.None, 0f);
             sb.Draw(flare, pos, null, Emission(starCol, 0.94f * alpha),
@@ -934,6 +960,90 @@ public static partial class EffectDrawing
                 crossRatio: 0.68f
             );
         }
+    }
+
+    internal static void DrawMinaRubyRecallCharge(SpriteBatch sb, Vector2 center, float radius,
+        float length, float opacity, float snap, float fill, float flash, int recall)
+    {
+        if (opacity <= 0f) return;
+        float heat = 1f - MathF.Exp(-snap * 0.38f);
+        float pulse = 0.5f + 0.5f * MathF.Cos(recall * MathHelper.TwoPi / 15f);
+        float charge = MathF.Sqrt(fill);
+        float edge = radius * 0.88f * charge;
+        Texture2D bloom = SoftBloomCircle;
+        // Translucent pigment instead of additive screen wash keeps the original
+        // player pixels visible against the light. The needle cores are brighter.
+        sb.Draw(bloom, center, null, Surface(Color.White, (0.65f + 0.08f * heat + 0.03f * pulse) * charge),
+            0f, bloom.Size() * 0.5f, edge * 3.8f / bloom.Width, SpriteEffects.None, 0f);
+        // The half diamond narrows from its root all the way to a point,
+        // unlike a ribbon with only an opacity gradient.
+        Texture2D ray = SoftSharpDiamond;
+        Rectangle blade = new(ray.Width / 2, 0, ray.Width / 2, ray.Height);
+        Vector2 root = new(0f, ray.Height * 0.5f);
+        for (int i = 0; i < 12; i++)
+        {
+            float angle = (i + 0.5f) * MathHelper.TwoPi / 12f;
+            int family = Math.Min(i % 6, 5 - i % 6);
+            float reach = (radius * (1.1f + 0.27f * family) * charge + edge * 0.37f) * (0.97f + 0.06f * pulse);
+            sb.Draw(ray, center, blade, Emission(Color.White, fill * (0.30f + 0.14f * heat + 0.10f * pulse)),
+                angle, root, new Vector2(reach / blade.Width, charge * (9f + 5f * family) / blade.Height), SpriteEffects.None, 0f);
+        }
+
+        sb.Draw(bloom, center, null, Surface(Color.White, opacity * (0.10f + 0.18f * pulse + 0.12f * heat + 0.20f * flash)),
+            0f, bloom.Size() * 0.5f, (38f + 36f * pulse + 28f * heat + 64f * flash) * MathF.Sqrt(opacity) / bloom.Width,
+            SpriteEffects.None, 0f);
+        DrawSymmetricStar(sb, center, length * (1f + 0.08f * pulse * (1f - flash)),
+            (4.6f + 3.6f * pulse + 5f * heat + 20f * flash) * MathF.Sqrt(opacity),
+            Color.White, opacity * (0.50f + 0.24f * pulse + 0.24f * heat + 0.75f * flash), translucent: true);
+    }
+
+    internal const float MinaRubyInkNominalRadius = 0.77f;
+
+    internal static Texture2D CreateMinaRubyInk(GraphicsDevice device)
+    {
+        const int side = 512;
+        // These strokes change direction across their length and merge into the
+        // pool below its edge. They are not angular protrusions of a hard outline.
+        ReadOnlySpan<(float origin, float curl, float width, float end, float density)> pulls = stackalloc[]
+        {
+            (0.04f, 0.68f, 0.26f, 0.98f, 0.91f),
+            (1.08f, 0.52f, 0.33f, 0.90f, 0.74f),
+            (2.11f, 0.75f, 0.29f, 0.99f, 0.95f),
+            (-2.79f, 0.56f, 0.22f, 0.94f, 0.83f),
+            (-1.50f, 0.70f, 0.25f, 0.97f, 0.90f),
+        };
+        var pixels = new Color[side * side];
+        for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+        {
+            Vector2 p = (new Vector2(x + 0.5f, y + 0.5f) / side - new Vector2(0.5f)) * 2f;
+            float r = p.Length();
+            if (r < 0.59f) { pixels[x + y * side] = Color.Black; continue; }
+            if (r >= 1f) continue;
+            float a = p.ToRotation();
+            float edge = 0.730f + 0.028f * MathF.Sin(a + 0.52f)
+                + 0.034f * MathF.Sin(3f * a + 0.36f) + 0.012f * MathF.Sin(5f * a - 0.56f);
+            float feather = 0.082f + 0.032f * (0.5f + 0.5f * MathF.Sin(3f * a - 1.3f));
+            float ink = MathHelper.SmoothStep(1f, 0f, 0.5f + (r - edge) / feather);
+            foreach (var (origin, curl, width, end, density) in pulls)
+            {
+                if (r >= end) continue;
+                float t = (r - 0.59f) / (end - 0.59f);
+                float bend = origin + curl * t * (0.45f + 0.55f * t);
+                float delta = MathHelper.WrapAngle(a - bend);
+                float taper = width * (1f - 0.82f * t * t);
+                float dissolve = MathHelper.SmoothStep(1f, 0f, (t - 0.59f) / 0.41f);
+                float body = MathHelper.SmoothStep(1f, 0f, MathF.Abs(delta) / taper);
+                // Translucent ink dragged along the outer shoulder, not a separate spike.
+                float wisp = MathHelper.SmoothStep(1f, 0f, MathF.Abs(delta + 0.62f * taper) / (0.37f * taper));
+                float pigment = dissolve * density * (body + (1f - body) * 0.36f * wisp);
+                ink += (1f - ink) * pigment;
+            }
+            pixels[x + y * side] = Color.Black * ink;
+        }
+        var texture = new Texture2D(device, side, side);
+        texture.SetData(pixels);
+        return texture;
     }
 
     public static void DrawMinaPalmStrikeAura(

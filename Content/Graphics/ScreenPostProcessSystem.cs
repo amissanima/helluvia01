@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 using helluvia01.Content.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -12,13 +13,13 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.Graphics
 {
-      public enum BwMaskShape : byte
+    public enum BwMaskShape : byte
     {
         Corridor = 0,
         Circle = 1,
         Box = 2,
         Ring = 3,
-       HalfPlane = 4,
+        HalfPlane = 4,
         FullScreen = 5,
         AngularSweep = 6
     }
@@ -35,7 +36,7 @@ namespace helluvia01.Content.Graphics
         public BwMaskShape Shape;
         public Vector2 WorldCenter;
         public float Rotation;
-        public Vector2 SizeWorldPx; // До применения зума камеры
+        public Vector2 SizeWorldPx;
         public bool InvertMask;
         public float FeatherPx;
         public float Intensity;
@@ -112,9 +113,7 @@ namespace helluvia01.Content.Graphics
             Contrast = contrast,
             FlashBoost = flashBoost
         };
-        /// <summary>
-        /// Чистый двухцветный силуэт внутри или снаружи круга (Атака 2: чёрные объекты на белом фоне вне стягивающегося круга).
-        /// </summary>
+
         public static MaskedBwParams CircleSilhouette(
             Vector2 centerWorld, float radiusPx,
             Color bgColor, Color fgColor,
@@ -136,9 +135,6 @@ namespace helluvia01.Content.Graphics
             FgColor = fgColor
         };
 
-        /// <summary>
-        /// Диагональный срез силуэтного ЧБ по движущейся плоскости (Атака 3: сразу за прокрутом 2.5D-круга).
-        /// </summary>
         public static MaskedBwParams DiagonalWipeSilhouette(
             Vector2 originWorld, float sweepAngleRad, float signedOffsetPx,
             Color bgColor, Color fgColor,
@@ -160,9 +156,6 @@ namespace helluvia01.Content.Graphics
             FgColor = fgColor
         };
 
-        /// <summary>
-        /// Полноэкранный чистый двухцветный силуэт (Атака 5: красные объекты/игрок на чёрном фоне).
-        /// </summary>
         public static MaskedBwParams FullScreenSilhouette(
             Color bgColor, Color fgColor,
             float intensity = 1f, float threshold = 0.032f, float contrast = 16f) => new()
@@ -181,9 +174,7 @@ namespace helluvia01.Content.Graphics
             BgColor = bgColor,
             FgColor = fgColor
         };
-    /// <summary>
-        /// Круговое стирание силуэтного ЧБ вслед за вращающимся полноэкранным кругом вокруг босса.
-        /// </summary>
+
         public static MaskedBwParams AngularSweepSilhouette(
             Vector2 centerWorld, float startAngleRad, float sweptRadians, float innerClearRadiusPx,
             Color bgColor, Color fgColor,
@@ -204,10 +195,11 @@ namespace helluvia01.Content.Graphics
             FgColor = fgColor
         };
     }
+
     public struct VolumetricFogParams
     {
         public bool Active;
-        public bool UnderMaskedBw; // true = до MaskedBw (внутри маски станет ЧБ, по краям цветным), false = поверх сцены
+        public bool UnderMaskedBw;
         public Vector2 WorldCenter;
         public float Density;
         public float Turbulence;
@@ -243,8 +235,7 @@ namespace helluvia01.Content.Graphics
             ScatterColor = scatterColor
         };
     }
-    /// Декларативное описание визуальной платы (Sensory Tax) для перков, оружия и баффов.
-    /// Переводит параметры в канальные запросы ScreenPostProcessSystem.
+
     public readonly record struct ScreenDistortionProfile(
         float Desaturate = 0f,
         float WorldWarp = 0f,
@@ -252,8 +243,7 @@ namespace helluvia01.Content.Graphics
         float Fisheye = 0f,
         float BlindspotIntensity = 0f,
         float EdgeDepth = 0f)
-    {           
-  
+    {
         public static readonly ScreenDistortionProfile None = default;
 
         public bool IsEmpty =>
@@ -309,29 +299,22 @@ namespace helluvia01.Content.Graphics
         }
     }
 
-    /// <summary>
-    /// Настраиваемый пакет постобработки для Covenant of Nine Lives (и других кошмарных эффектов):
-    /// GlowDarks, s_EdgeRays, агрессивный PixelSort, постоянный обратный Fisheye, MotionBlur и VolumetricBlackFog.
-    /// </summary>
     public struct NineLivesPostProcessParams
     {
         public bool Active;
         public Vector2 PlayerWorldCenter;
         public Vector2 VelocityUv;
 
-        // 1. GlowDarks
         public float GlowDarksIntensity;
         public float GlowDarksThreshold;
         public float GlowDarksRadius;
         public Color GlowDarksTint;
 
-        // 2. s_EdgeRays
         public float EdgeRaysIntensity;
         public float EdgeRaysThreshold;
         public float EdgeRaysLength;
         public Color EdgeRaysColor;
 
-        // 3. Aggressive PixelSort
         public float PixelSortIntensity;
         public float PixelSortStreak;
         public float PixelSortThresholdLow;
@@ -339,12 +322,10 @@ namespace helluvia01.Content.Graphics
         public float PixelSortAngle;
         public float PixelSortChroma;
 
-        // 4. Reverse Fisheye + Motion Blur
         public float ReverseFisheyeStrength;
         public float MotionBlurStrength;
         public float RadialBlurStrength;
 
-        // 5. AAA Volumetric Black Fog + Heartbeat Shockwave
         public float FogDensity;
         public float FogTurbulence;
         public float FogClearRadius;
@@ -354,23 +335,18 @@ namespace helluvia01.Content.Graphics
         public Color FogDarkColor;
         public Color FogScatterColor;
         public Vector2 BlurClearWorldCenter;
-        public float BlurClearRadius; 
+        public float BlurClearRadius;
     }
 
-    /// <summary>
-    /// Контракт для сложных многослойных сцен со строгим порядком отрисовки внутри ScreenPostProcessSystem.
-    /// </summary>
     public interface ICinematicScenePass
-{
-    int Priority { get; }
-    bool IsActive { get; }
+    {
+        int Priority { get; }
+        bool IsActive { get; }
 
-    void DrawBackgroundLayer(SpriteBatch sb) { }
+        void DrawBackgroundLayer(SpriteBatch sb) { }
 
-    void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) {
-        
-     }
-}
+        void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight) { }
+    }
 
     public sealed class ScreenPostProcessSystem : ModSystem
     {
@@ -388,14 +364,11 @@ namespace helluvia01.Content.Graphics
         private static readonly List<ICinematicScenePass> ScenePasses = new();
         private static readonly List<ScorchCrack> Cracks = new(64);
 
-
-        // 1. Обесцвечивание / Затмение (Desaturate)
         private static float _desaturateTarget;
         private static float _desaturateIntensity;
         private static float _desaturateRise = 0.16f;
         private static float _desaturateFall = 0.05f;
 
-        // 2. Огромный фоновый варп (World Space Warp)
         private static float _worldWarpTarget;
         private static float _worldWarpIntensity;
         private static Vector2 _worldWarpCenter;
@@ -405,7 +378,6 @@ namespace helluvia01.Content.Graphics
         private static float _worldWarpRise = 0.48f;
         private static float _worldWarpFall = 0.035f;
 
-        // 3. Мягкий фокусный варп (Focus / Spear Warp)
         private static float _focusWarpTarget;
         private static float _focusWarpIntensity;
         private static Vector2 _focusWarpCenter;
@@ -415,29 +387,24 @@ namespace helluvia01.Content.Graphics
         private static float _focusWarpRise = 0.25f;
         private static float _focusWarpFall = 0.14f;
 
-        // 4. Центральная сингулярность поверх цветного слоя (Core Singularity Warp)
         private static float _coreWarpThreshold = 0.85f;
         private static float _coreWarpPowerScale = 0.65f;
         private static float _coreWarpMaxRadius = 0.167f;
 
-        // 5. Радиальная линза из центра (FisheyeWarp.fxb)
         private static float _fisheyeIntensity;
         private static Vector2 _fisheyeWorldCenter;
         private static float _fisheyeRadius = 1.05f;
         private static float _fisheyeDecay = 0.055f;
 
-        // 5b. Туннельное растяжение краёв экрана с чистым центром (EdgeDepthWarp.fxb)
         private static float _edgeDepthIntensity;
         private static Vector2 _edgeDepthWorldCenter;
         private static float _edgeDepthRadius = 1.30f;
         private static float _edgeDepthDecay = 0.14f;
 
-        // 6. Impact-кадры инверсии
         private static int _impactFrameTicks;
         private static Vector2 _impactEpicenter;
         private static bool _impactRequestedDesaturate;
 
-        // Мягкая вспышка экрана с плавным нарастанием и экспоненциальным затуханием
         private static Color _softFlashColor = new(255, 45, 70);
         private static float _softFlashPeakAlpha;
         private static int _softFlashElapsed;
@@ -445,7 +412,6 @@ namespace helluvia01.Content.Graphics
         private static int _softFlashFadeOutTicks = 22;
         private static Vector2? _softFlashWorldCenter;
 
-        // 7. Визуальная плата (затемнение периферии / слепая зона)
         private static float _blindspotTarget;
         private static float _blindspotIntensity;
         private static MaskedBwParams _pendingMaskedBw;
@@ -463,7 +429,6 @@ namespace helluvia01.Content.Graphics
             AlphaBlendFunction = BlendFunction.Add
         };
 
-        // 8. Pixel sort сдвиг пикселей
         private static float _pixelSortIntensity;
         private static Vector2 _pixelSortWorldCenter;
         private static float _pixelSortAngle = -0.42f;
@@ -471,7 +436,6 @@ namespace helluvia01.Content.Graphics
         private static float _pixelSortStreak = 0.13f;
         private static float _pixelSortDecay = 0.18f;
 
-        // Эффект вспышки ядерного взрыва черно-белый экран
         private static float _nuclearBwIntensity;
         private static Vector2 _nuclearBwCenter;
         private static float _nuclearBwContrast = 4.2f;
@@ -481,7 +445,20 @@ namespace helluvia01.Content.Graphics
 
         private static int _pureInvertTicks;
 
-        // 9. Комплекс шейдеров Covenant of Nine Lives (GlowDarks, EdgeRays, MotionBlur, VolumetricBlackFog)
+        // Многоразовый шейдер пульсирующей подсветки экрана (ScreenFlicker.fxb)
+        private static float _screenFlickerTarget;
+        private static float _screenFlickerIntensity;
+        private static float _screenFlickerFrequency = 8.0f;
+        private static float _screenFlickerExposure = 0.26f;
+        private static float _screenFlickerVignetteBias = 0.35f;
+        private static Color _screenFlickerTint = new(226, 240, 255);
+
+        // Многоразовый короткий BW-фликер на чёрном фоне (через ScreenDuotone.fxb)
+        private static int _bwFlickerTicks;
+        private static int _bwFlickerDuration = 12;
+        private static float _bwFlickerThreshold = 0.15f;
+        private static float _bwFlickerContrast = 22f;
+
         private static NineLivesPostProcessParams _nineLivesTarget;
         private static NineLivesPostProcessParams _nineLivesActive;
 
@@ -491,6 +468,7 @@ namespace helluvia01.Content.Graphics
         public static float FisheyeIntensity => _fisheyeIntensity;
         public static float EdgeDepthIntensity => _edgeDepthIntensity;
         public static float BlindspotIntensity => _blindspotIntensity;
+        public static float ScreenFlickerIntensity => _screenFlickerIntensity;
         public static int ImpactFrameTicks => _impactFrameTicks;
         public static Vector2 ImpactEpicenter => _impactEpicenter;
 
@@ -519,15 +497,19 @@ namespace helluvia01.Content.Graphics
 
         private static int _minaPulseTicks;
         private static bool _minaShatter;
-        internal static void MinaImpact(bool shatter)
+        private static bool _minaMonochromeShatter;
+        internal static void MinaImpact(bool shatter, bool monochromeShatter = false)
         {
             if (Main.dedServ || (!shatter && _minaShatter && _minaPulseTicks > 0)) return;
             _minaShatter = shatter;
+            _minaMonochromeShatter = monochromeShatter;
             _minaPulseTicks = shatter ? RubyFlashTicks : 14;
         }
 
         public static bool IsPostProcessingActive =>
             _minaPulseTicks > 0 ||
+            _bwFlickerTicks > 0 ||
+            _screenFlickerIntensity > 0.004f ||
             MinaRupture.Active ||
             _desaturateIntensity > 0.01f ||
             _worldWarpIntensity > 0.01f ||
@@ -550,6 +532,33 @@ namespace helluvia01.Content.Graphics
         {
             _nineLivesTarget = parameters;
             _nineLivesTarget.Active = true;
+        }
+
+        public static void RequestScreenFlicker(
+            float intensity,
+            float frequencyHz = 8.0f,
+            float exposureBoost = 0.26f,
+            float vignetteBias = 0.35f,
+            Color? tint = null)
+        {
+            float clamped = Math.Clamp(intensity, 0f, 1.25f);
+            if (clamped >= _screenFlickerTarget)
+            {
+                _screenFlickerTarget = clamped;
+                _screenFlickerFrequency = Math.Max(0.5f, frequencyHz);
+                _screenFlickerExposure = Math.Clamp(exposureBoost, 0f, 1.2f);
+                _screenFlickerVignetteBias = Math.Clamp(vignetteBias, 0f, 1f);
+                _screenFlickerTint = tint ?? new Color(226, 240, 255);
+            }
+        }
+
+        public static void TriggerBwFlicker(int durationTicks = 12, float threshold = 0.15f, float contrast = 22f)
+        {
+            if (Main.dedServ) return;
+            _bwFlickerDuration = Math.Max(6, durationTicks);
+            _bwFlickerTicks = Math.Max(_bwFlickerTicks, _bwFlickerDuration);
+            _bwFlickerThreshold = Math.Clamp(threshold, 0.01f, 0.50f);
+            _bwFlickerContrast = Math.Max(4f, contrast);
         }
 
         public static void RegisterScenePass(ICinematicScenePass pass)
@@ -584,12 +593,12 @@ namespace helluvia01.Content.Graphics
         {
             _pureInvertTicks = Math.Max(_pureInvertTicks, ticks);
         }
-      
 
         public static void RequestMaskedBw(in MaskedBwParams parameters)
         {
             _pendingMaskedBw = parameters;
         }
+
         public static void RequestVolumetricFog(in VolumetricFogParams parameters)
         {
             if (!_pendingVolumetricFog.Active || parameters.Density >= _pendingVolumetricFog.Density)
@@ -736,7 +745,6 @@ namespace helluvia01.Content.Graphics
 
         public static void TriggerFisheye(Vector2 worldCenter, float strength = 1.0f, float radius = 1.05f, float decay = 0.055f)
         {
-            // Используем модуль силы, чтобы поддерживались и положительные (выпуклые), и отрицательные (обратные) линзы
             if (MathF.Abs(strength) >= MathF.Abs(_fisheyeIntensity))
             {
                 _fisheyeWorldCenter = worldCenter;
@@ -820,7 +828,8 @@ namespace helluvia01.Content.Graphics
         public override void Unload()
         {
             MinaRupture.Reset();
-            _minaPulseTicks = _rubyBlurTicks = 0;
+            _minaPulseTicks = _rubyBlurTicks = _bwFlickerTicks = 0;
+            _screenFlickerTarget = _screenFlickerIntensity = 0f;
             if (!Main.dedServ)
             {
                 if (Filters.Scene != null)
@@ -841,7 +850,8 @@ namespace helluvia01.Content.Graphics
         public override void OnWorldUnload()
         {
             MinaRupture.Reset();
-            _minaPulseTicks = _rubyBlurTicks = 0;
+            _minaPulseTicks = _rubyBlurTicks = _bwFlickerTicks = 0;
+            _screenFlickerTarget = _screenFlickerIntensity = 0f;
             Cracks.Clear();
             _desaturateTarget = 0f;
             _desaturateIntensity = 0f;
@@ -871,11 +881,12 @@ namespace helluvia01.Content.Graphics
         {
             if (_rubyBlurTicks > 0) _rubyBlurTicks--;
             if (_minaPulseTicks > 0) _minaPulseTicks--;
-            // Переносим запрос текущего тика в активный буфер и обнуляем target на следующий кадр
+            if (_bwFlickerTicks > 0) _bwFlickerTicks--;
+
             _nineLivesActive = _nineLivesTarget;
             _nineLivesTarget = default;
             _activeMaskedBw = _pendingMaskedBw;
-            _pendingMaskedBw = default; // Если в следующем тике AI() не вызовет RequestMaskedBw, эффект выключится ровно через тик
+            _pendingMaskedBw = default;
             _activeVolumetricFog = _pendingVolumetricFog;
             _pendingVolumetricFog = default;
 
@@ -896,8 +907,6 @@ namespace helluvia01.Content.Graphics
             {
                 _impactRequestedDesaturate = false;
             }
-            
-            
 
             if (_pureInvertTicks > 0)
                 _pureInvertTicks--;
@@ -929,6 +938,15 @@ namespace helluvia01.Content.Graphics
                 if (_softFlashElapsed >= _softFlashFadeInTicks + _softFlashFadeOutTicks)
                     _softFlashPeakAlpha = 0f;
             }
+
+            _screenFlickerIntensity = MathHelper.Lerp(
+                _screenFlickerIntensity,
+                _screenFlickerTarget,
+                _screenFlickerTarget > _screenFlickerIntensity ? 0.24f : 0.14f
+            );
+            if (_screenFlickerIntensity < 0.003f && _screenFlickerTarget <= 0.001f)
+                _screenFlickerIntensity = 0f;
+            _screenFlickerTarget = 0f;
 
             _desaturateIntensity = MathHelper.Lerp(
                 _desaturateIntensity,
@@ -1071,7 +1089,7 @@ namespace helluvia01.Content.Graphics
             }
         }
 
-       private static void CapturePostProcessing(
+        private static void CapturePostProcessing(
             On_FilterManager.orig_EndCapture orig,
             FilterManager self,
             RenderTarget2D finalTexture,
@@ -1089,7 +1107,12 @@ namespace helluvia01.Content.Graphics
             GraphicsDevice gd = Main.graphics.GraphicsDevice;
             SpriteBatch sb = Main.spriteBatch;
 
-            // Локальный хелпер для чистого ping-pong переключения буферов без копипасты
+            MinaScenePass? mina = null;
+            foreach (var scene in ScenePasses)
+                if (scene is MinaScenePass activeMina && activeMina.IsActive) { mina = activeMina; break; }
+            Rectangle refugeCrop = mina?.PreserveRefugeWorld(sb, screenTarget1) ?? Rectangle.Empty;
+            float rubyAccentStretch = mina?.RubyAccentStretch ?? 0f;
+
             RenderTarget2D currentSource = screenTarget1;
             RenderTarget2D currentDest = screenTarget2;
 
@@ -1107,12 +1130,13 @@ namespace helluvia01.Content.Graphics
                 return true;
             }
 
-            // 1. Обесцвечивание игрового мира (screenTarget1 -> screenTarget2 -> Swap => currentSource = screenTarget2)
+            // 1. Обесцвечивание игрового мира
             EffectDrawing.ApplyDesaturatePass(screenTarget1, screenTarget2, _desaturateIntensity);
             currentSource = screenTarget2;
             currentDest = screenTarget1;
             if (MinaRupture.Active) TryRunPass(MinaRupture.Draw);
-            // 1a. Независимый VolumetricBlackFog ДО MaskedBw: внутри маски станет жёстким ЧБ, за маской останется цветным
+
+            // 1a. Независимый VolumetricBlackFog ДО MaskedBw
             if (_activeVolumetricFog.Active && _activeVolumetricFog.UnderMaskedBw && _activeVolumetricFog.Density > 0.004f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
@@ -1130,7 +1154,7 @@ namespace helluvia01.Content.Graphics
                 ));
             }
 
-            // 1b. Локальный ядрёный ЧБ по SDF-маске (до цветного слоя стен и до Warp/Fisheye)
+            // 1b. Локальный ЧБ по SDF-маске
             if (_activeMaskedBw.Active && _activeMaskedBw.Intensity > 0.005f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, in _activeMaskedBw));
@@ -1159,7 +1183,6 @@ namespace helluvia01.Content.Graphics
                     chromaStrength: _focusWarpChroma
                 ));
             }
-            
 
             // 3. Цветные слои поверх обесцвеченного/скрученного мира
             float padX = (currentSource.Width - Main.screenWidth) * 0.5f;
@@ -1177,7 +1200,6 @@ namespace helluvia01.Content.Graphics
 
             if (Cracks.Count > 0)
                 DrawScorchCracksWithTransform(sb, targetTransform);
-
 
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, targetTransform);
@@ -1198,7 +1220,7 @@ namespace helluvia01.Content.Graphics
             }
 
             // 5a. Радиальная линза / обратный фишай (FisheyeWarp.fxb)
-            float effectiveFisheye = _fisheyeIntensity;
+            float effectiveFisheye = rubyAccentStretch > 0f ? 0f : _fisheyeIntensity;
             Vector2 effectiveFisheyeCenter = _fisheyeWorldCenter;
             float effectiveFisheyeRadius = _fisheyeRadius;
 
@@ -1221,7 +1243,7 @@ namespace helluvia01.Content.Graphics
             }
 
             // 5b. Туннельное растяжение краёв (EdgeDepthWarp.fxb)
-            if (_edgeDepthIntensity > 0.004f)
+            if (_edgeDepthIntensity > 0.004f && rubyAccentStretch <= 0f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyEdgeDepthPass(
                     source: src,
@@ -1259,7 +1281,7 @@ namespace helluvia01.Content.Graphics
                 ));
             }
 
-            // 5e. AAA VolumetricBlackFog поверх сцены (если вызван с UnderMaskedBw == false или из NineLives)
+            // 5e. AAA VolumetricBlackFog поверх сцены
             if (_activeVolumetricFog.Active && !_activeVolumetricFog.UnderMaskedBw && _activeVolumetricFog.Density > 0.004f)
             {
                 TryRunPass((src, dst) => EffectDrawing.ApplyVolumetricBlackFogPass(
@@ -1304,6 +1326,13 @@ namespace helluvia01.Content.Graphics
                     motionStrength: 0.17f * impulse, radialStrength: 0.105f * impulse,
                     clearWorldCenter: _rubyOrigin, clearRadius: 0.055f));
             }
+            else if (mina is not null && mina.TryGetRecallBlur(out Vector2 recallOrigin, out float recallStrength))
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyMotionBlurPass(
+                    source: src, destination: dst, worldCenter: recallOrigin,
+                    velocityUV: Vector2.Zero, motionStrength: 0f, radialStrength: recallStrength,
+                    clearWorldCenter: recallOrigin, clearRadius: 0.055f));
+            }
 
             // 5f. MotionBlur
             if (_nineLivesActive.Active
@@ -1335,7 +1364,21 @@ namespace helluvia01.Content.Graphics
                 ));
             }
 
-            // 6a. Виньетка слепой зоны и мягкая вспышка экрана (на весь размер буфера без обрезки при зуме)
+            // 5h. Многоразовый оптический фликер (ScreenFlicker.fxb)
+            if (_screenFlickerIntensity > 0.004f)
+            {
+                TryRunPass((src, dst) => EffectDrawing.ApplyScreenFlickerPass(
+                    source: src,
+                    destination: dst,
+                    intensity: _screenFlickerIntensity,
+                    frequencyHz: _screenFlickerFrequency,
+                    exposureBoost: _screenFlickerExposure,
+                    vignetteBias: _screenFlickerVignetteBias,
+                    tint: _screenFlickerTint
+                ));
+            }
+
+            // 6a. Виньетка слепой зоны и мягкая вспышка экрана
             if (_blindspotIntensity > 0.01f)
             {
                 gd.SetRenderTarget(currentSource);
@@ -1381,7 +1424,7 @@ namespace helluvia01.Content.Graphics
                 sb.End();
             }
 
-            // 6b. PixelSort ПОВЕРХ всего (размазывает сцену, лучи, вспышки и клубы тумана)
+            // 6b. PixelSort ПОВЕРХ всего
             float effectiveSortIntensity = _pixelSortIntensity;
             Vector2 effectiveSortCenter = _pixelSortWorldCenter;
             float effectiveSortAngle = _pixelSortAngle;
@@ -1433,27 +1476,87 @@ namespace helluvia01.Content.Graphics
                 sb.End();
             }
 
-            // Composite after normal desaturation and inversion so the red survives.
+            // 6d. Короткий многоразовый ЧБ-фликер на чёрном фоне (чистый плавный дуотон без блинов от блума!)
+            if (_bwFlickerTicks > 0)
+            {
+                int age = Math.Max(0, _bwFlickerDuration - _bwFlickerTicks);
+                float weight = (age % 5) switch
+                {
+                    0 or 1 or 2 => 0.96f,
+                    3 => 0.45f,
+                    _ => 0.0f
+                };
+                if (weight > 0.01f)
+                {
+                    float floor = Math.Clamp(_bwFlickerThreshold + 0.08f, 0.18f, 0.40f);
+                    float ceil = Math.Clamp(floor + 0.44f, 0.56f, 0.86f);
+                    if (TryRunPass((src, dst) => EffectDrawing.ApplyScreenDuotonePass(
+                        src, dst, Color.Black, Color.White, weight,
+                        shadowFloor: floor, highlightCeil: ceil, edgeAccent: 0.42f)))
+                    {
+                        refugeCrop = Rectangle.Empty;
+                    }
+                }
+            }
+
+            // 6e. Дуотон-импакт Мины (плавный графический дуотон: блумы, лучи и небо не превращаются в плоские кляксы!)
             if (_minaPulseTicks > 0)
             {
                 int age = (_minaShatter ? RubyFlashTicks : 14) - _minaPulseTicks;
-                Color red = new Color(222, 8, 32);
-                MaskedBwParams mask;
+                Color deepCrimson = new(198, 10, 34);
+                Color brightCrimson = new(242, 22, 54);
+                Color bg, fg;
+                float weight, floor, ceil;
+
                 if (_minaShatter)
                 {
-                    // Four ticks per silhouette, two clear ticks between hits.
-                    Color background = age / 6 == 1 ? Color.White : Color.Black;
-                    float weight = (age % 6) switch { 0 or 1 or 2 => 1f, 3 => 0.55f, _ => 0f };
-                    mask = MaskedBwParams.FullScreenSilhouette(background, red, weight);
+                    weight = (age % 6) switch { 0 or 1 or 2 => 0.94f, 3 => 0.48f, _ => 0f };
+                    if (_minaMonochromeShatter)
+                    {
+                        bg = Color.Black;
+                        fg = Color.White;
+                        floor = 0.24f;
+                        ceil = 0.68f;
+                    }
+                    else
+                    {
+                        bool invertedBeat = age / 6 == 1;
+                        bg = invertedBeat ? new Color(246, 240, 244) : Color.Black;
+                        fg = invertedBeat ? deepCrimson : brightCrimson;
+                        floor = 0.24f;
+                        ceil = 0.66f;
+                    }
                 }
                 else
                 {
                     bool hot = age < 4;
-                    float weight = hot ? 0.74f : (age % 5 < 3 ? 0.90f : 0.32f);
-                    mask = MaskedBwParams.FullScreenSilhouette(hot ? red : Color.Black,
-                        hot ? Color.White : red, weight);
+                    weight = hot ? 0.72f : (age % 5 < 3 ? 0.84f : 0.28f);
+                    bg = hot ? deepCrimson : Color.Black;
+                    fg = hot ? Color.White : brightCrimson;
+                    floor = hot ? 0.28f : 0.24f;
+                    ceil = hot ? 0.74f : 0.68f;
                 }
-                TryRunPass((src, dst) => EffectDrawing.ApplyMaskedBwPass(src, dst, mask));
+
+                if (weight > 0.01f &&
+                    TryRunPass((src, dst) => EffectDrawing.ApplyScreenDuotonePass(
+                        src, dst, bg, fg, weight,
+                        shadowFloor: floor, highlightCeil: ceil, edgeAccent: 0.36f)) &&
+                    _minaMonochromeShatter)
+                {
+                    refugeCrop = Rectangle.Empty;
+                }
+            }
+
+            if (rubyAccentStretch > 0f)
+            {
+                if (TryRunPass((src, dst) => EffectDrawing.ApplyScreenDuotonePass(
+                    src, dst, Color.Black, Color.White, 1.0f,
+                    shadowFloor: 0.20f, highlightCeil: 0.64f, edgeAccent: 0.38f)))
+                {
+                    refugeCrop = Rectangle.Empty;
+                    TryRunPass((src, dst) => EffectDrawing.ApplyEdgeDepthPass(src, dst,
+                        Main.LocalPlayer.Center, rubyAccentStretch, radius: 0.78f));
+                }
             }
 
             // 7. Финальный вывод на экран
@@ -1465,7 +1568,16 @@ namespace helluvia01.Content.Graphics
             int outH = finalTexture?.Height ?? gd.PresentationParameters.BackBufferHeight;
             sb.Draw(currentSource, new Rectangle(0, 0, outW, outH), Color.White);
             sb.End();
+
+            if (mina is not null)
+            {
+                Matrix outputScale = Matrix.CreateScale(outW / (float)currentSource.Width, outH / (float)currentSource.Height, 1f);
+                Vector2 scale = new(outputScale.M11, outputScale.M22);
+                mina.DrawBattleGuides(sb, refugeCrop, targetTransform * outputScale, outputScale,
+                    new Vector2(padX, padY) * scale, new Vector2(Main.screenWidth, Main.screenHeight) * scale);
+            }
         }
+
         private static void DrawBlindspotVignette(SpriteBatch sb, int canvasWidth, int canvasHeight)
         {
             Texture2D bloom = EffectDrawing.SoftBloomCircle;
@@ -1473,7 +1585,6 @@ namespace helluvia01.Content.Graphics
             Vector2 center = new(canvasWidth * 0.5f, canvasHeight * 0.5f);
             float maxDim = Math.Max(canvasWidth, canvasHeight) * 1.35f;
 
-            // Рисуем без screenOffset на весь размер RenderTarget2D (включая offScreenRange при отдалении камеры)
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone);
 

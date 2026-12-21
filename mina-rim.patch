@@ -1,0 +1,36 @@
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+index 92ae1fc..d3c2930 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+@@ -185,17 +185,26 @@ public sealed class MinaArenaPlayer : ModPlayer
+         EffectDrawing.DrawIvoryCurtain(sb,camera+center.X*0.12f,tick/60f);
+         sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,
+             RasterizerState.CullNone,null,Matrix.CreateScale(Main.screenWidth/Width));
+-        void Fill(float x,float y,float w,float h,Color c) =>
+-            sb.Draw(TextureAssets.MagicPixel.Value,new Vector2(x,y),null,c,0,Vector2.Zero,new Vector2(w,h),SpriteEffects.None,0);
++        // MagicPixel is not guaranteed to be 1x1. Use arena units for both corners.
++        void Fill(float x,float y,float w,float h,Color c)
++        {
++            if(w<=0 || h<=0) return;
++            int left=(int)MathF.Round(x), top=(int)MathF.Round(y);
++            int right=(int)MathF.Round(x+w), bottom=(int)MathF.Round(y+h);
++            if(right<=left || bottom<=top) return;
++            sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(left,top,right-left,bottom-top),c);
++        }
+         Vector2 pos=center-new Vector2(camera,0);
+         Fill(0,0,Width,roof,Color.Black);
+         Fill(0,floor,Width,Height-floor,Color.Black);
+         if(tunnel)
+         {
+-            for(float x=-(camera%80);x<Width;x+=80)
++            // Thin rim outside the playable gap. Let the aurora carry the motion.
++            for(int i=0;i<8;i++)
+             {
+-                Fill(x,floor,32,2,Color.Red);
+-                Fill(x,roof-2,32,2,Color.Red);
++                Color rim=new Color(185,7,34)*MathF.Exp(-i*0.46f);
++                Fill(0,floor+i,Width,1,rim);
++                Fill(0,roof-1-i,Width,1,rim);
+             }
+             EffectDrawing.DrawIvoryGate(sb,new Vector2(Exit-camera,Height/2),tick/60f);
+         }

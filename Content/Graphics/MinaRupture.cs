@@ -12,16 +12,20 @@ internal static class MinaRupture
 {
     private const string Asset = "helluvia01/Content/Effects/MinaRupture";
     private const int Lifetime = 10;
+    private static bool _palm;
+    private static ulong Duration => _palm ? 23UL : (ulong)Lifetime;
     private static Vector2 _start, _end;
     private static ulong _birth;
     private static bool _valid, _checked;
     private static float _amplitude;
     private static Effect? _effect;
-    public static bool Active => _valid && Main.GameUpdateCount - _birth < Lifetime;
+    public static bool Active => _valid && Main.GameUpdateCount - _birth < Duration;
 
     public static void Trace(Vector2 from, Vector2 to, bool palm)
     {
         if (Main.dedServ || Vector2.DistanceSquared(from, to) < 16f) return;
+        if (palm) MinaGravityWake.Trace(from, to);
+        _palm = palm;
         _start = from;
         _end = to;
         _amplitude = palm ? 13f : 7f;
@@ -31,6 +35,7 @@ internal static class MinaRupture
 
     public static void Reset()
     {
+        MinaGravityWake.Reset();
         _valid = _checked = false;
         _effect = null; // Owned by EffectDrawing's cache.
     }
@@ -47,6 +52,11 @@ internal static class MinaRupture
 
         float t = (Main.GameUpdateCount - _birth) / (float)Lifetime;
         float amount = _amplitude * (1f - t);
+        if (_palm && t > 0.7f)
+        {
+            float release = Math.Clamp((t - 0.7f) / 1.6f, 0f, 1f);
+            amount = 0.3f * _amplitude * MathF.Cos(release * MathHelper.TwoPi) * (1f - release);
+        }
         if (_effect == null || _effect.IsDisposed)
         {
             // Shipped shader: keep the pressure front at the leading edge.

@@ -6,6 +6,7 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
+using helluvia01.Content.Mechanics.Accessories;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
@@ -17,7 +18,40 @@ public sealed partial class MinaDashPlayer : ModPlayer
     public override void PostUpdate()
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
-        if (!DashEdge() || Player.dead) return;
+        bool dashStarted = DashEdge();
+        if (Player.GetModPlayer<MinaArenaPlayer>().Active) return;
+        int dashSector = -1;
+
+        if (dashStarted && !Player.dead)
+        {
+            var vecPlayer = Player.GetModPlayer<VectorOfPerditionPlayer>();
+            if (vecPlayer.IsDashing && vecPlayer.DashDirection != Vector2.Zero)
+            {
+                dashSector = MinaTheWitchBoss.GetSectorFromVector(vecPlayer.DashDirection);
+            }
+            else
+            {
+                int heldSector = MinaTheWitchBoss.GetSectorFromHeldWASD(Player);
+                if (heldSector >= 0)
+                {
+                    dashSector = heldSector;
+                    if (MinaScenePass.IsPhase2RushActive)
+                    {
+                        Vector2 dir8 = MinaTheWitchBoss.SectorUnitVector(heldSector);
+                        float spd = Math.Max(18.5f, Player.velocity.Length());
+                        Player.velocity = dir8 * spd;
+                    }
+                }
+                else if (Player.velocity.LengthSquared() > 4f)
+                {
+                    dashSector = MinaTheWitchBoss.GetSectorFromVector(Player.velocity);
+                }
+            }
+        }
+
+        if (Player.GetModPlayer<MinaCommittedPalmPlayer>().ObserveDash(dashStarted, dashSector) || !dashStarted || Player.dead)
+            return;
+
         foreach (NPC npc in Main.ActiveNPCs)
         {
             if (npc.ModNPC is not MinaTheWitchBoss boss || !boss.CanCounter(Player)) continue;
@@ -50,8 +84,9 @@ public sealed partial class MinaDashPlayer : ModPlayer
 
 public sealed partial class MinaTheWitchBoss
 {
-    private const int MaxPalmGap = 144, Pursuit = 6, FollowThrough = 8;
+    private const int MaxPalmGap = 300, Pursuit = 6, FollowThrough = 8;
     private int _palmAge, _counterTick, _counterTarget = -1;
+    private bool CounterPursuing => _counterTarget >= 0 && _counterTick <= Pursuit;
     private ulong _starsUntil;
     internal bool RubySkyRevealed { get; private set; }
     internal bool StarsOpen => Main.GameUpdateCount < _starsUntil;
@@ -77,7 +112,7 @@ public sealed partial class MinaTheWitchBoss
     private bool _waitingForRuby;
     private bool HoldForRuby()
     {
-        if (RubyWard?.Holding != true || _state == BossPhaseState.DeathSupernova)
+        if (!AnyWardHolding || _state == BossPhaseState.DeathSupernova)
         {
             if (_waitingForRuby)
             {
@@ -93,39 +128,40 @@ public sealed partial class MinaTheWitchBoss
             _waitingForRuby = true;
             ResetAttackTransientState();
             ClearTransientAttackProjectiles(includeWards: false);
-            _palmAge = 0;
             SetAnimState(MinaAnimState.Hover, forceRestart: true);
             NPC.netUpdate = true;
         }
         NPC.damage = 0;
         NPC.velocity = new Vector2(0f, 0.45f * MathF.Sin(Main.GameUpdateCount * 0.08f));
+        if (WhiteWard is { WhiteFieldActive: true }) NPC.velocity = Vector2.Zero;
         NPC.rotation *= 0.72f;
         _spriteBlurIntensity *= 0.78f;
         _palmAuraIntensity *= 0.78f;
         return true;
     }
-    internal bool CanSendRuby => _state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana;
+
+    // Сферы Триады (Красная/Чёрная/Белая) работают в 1-й фазе; 2-я фаза имеет собственный чистый пайплайн!
+    internal bool CanSendRuby => _state == BossPhaseState.Phase1_HexWaltz;
 
     internal bool CanCounter(Player player) =>
-        (CanSendRuby || _state == BossPhaseState.Desperate_SampoCollapse) &&
-        !_miniMeditationActive && !StarsOpen && _charge == 0 && _counterTarget < 0 &&
-        (!_isSuddenStrikeActive || _strikeTicks > _strikeRushTicks) &&
+        (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana or BossPhaseState.Desperate_SampoCollapse) &&
+        !_miniMeditationActive && !StarsOpen && !AnyWardHolding && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
+        (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;
 
     internal void StartCounter(Player target)
     {
-        if (_isFeintDashing) NeedlePath(_feintStartPos, NPC.Center, false);
+        if (_isFeintDashing) ResonantNeedlePath(_feintStartPos, NPC.Center, false);
         ResetAttackTransientState();
         _counterTarget = target.whoAmI;
-        _palmAge = 0;
+        _counterTick = -PalmStarLeadTicks;
         _palmOrigin = NPC.Center;
         _strikeDir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         _strikeAngle = _strikeDir.ToRotation();
         NPC.velocity = Vector2.Zero;
         NPC.damage = 0;
         NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
-        SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
-        EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true);
+        SetAnimFrameDirect(MinaAnimState.PalmStrike, 0);
         NPC.netUpdate = true;
     }
 
@@ -139,9 +175,25 @@ public sealed partial class MinaTheWitchBoss
             NPC.netUpdate = true;
             return true;
         }
-        NPC.damage = 0; // Only the locked target takes one explicit hit.
+        NPC.damage = 0;
+        if (_counterTick < 0)
+        {
+            _strikeDir = (target.Center - NPC.Center).SafeNormalize(_strikeDir);
+            _strikeAngle = _strikeDir.ToRotation();
+            NPC.spriteDirection = _strikeDir.X >= 0f ? 1 : -1;
+            NPC.velocity = Vector2.Zero;
+            SetAnimFrameDirect(MinaAnimState.PalmStrike, _counterTick <= -ChargeTicks ? 0 : 1);
+            if (++_counterTick == 0)
+            {
+                _palmOrigin = NPC.Center;
+                SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
+                EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true, suppressScreenDistort: IsPhase2FallActive);
+                NPC.netUpdate = true;
+            }
+            return true;
+        }
         _counterTick++;
-        _palmAge++;
+        if (_counterTick == 1) _palmAge = 0;
         if (_counterTick <= Pursuit)
         {
             Vector2 delta = target.Center - NPC.Center;
@@ -171,7 +223,7 @@ public sealed partial class MinaTheWitchBoss
         MinaRupture.Trace(_palmOrigin, NPC.Center, true);
         if (_counterTick >= Pursuit + FollowThrough)
         {
-            NeedlePath(_palmOrigin, NPC.Center, true);
+            ResonantNeedlePath(_palmOrigin, NPC.Center, true);
             NPC.velocity = Vector2.Zero;
             NPC.damage = Balance.BaseContactDamage;
             _counterTarget = -1;
@@ -203,23 +255,25 @@ public sealed partial class MinaTheWitchBoss
             }
         }
         if (damage <= 0) return;
+        player.GetModPlayer<FlawlessAdvancePlayer>().BreakOnPalmHit();
         ScreenPostProcessSystem.MinaImpact(false);
-        TriggerThroughPierceEruption(player, direction);
+        TriggerThroughPierceEruption(player, direction, confirmedDashHit: true);
     }
 
-    private static void MovingNeedles(Vector2 from, Vector2 to, bool palm)
+    private void MovingNeedles(Vector2 from, Vector2 to, bool palm)
     {
         if (Main.dedServ || Vector2.DistanceSquared(from, to) < 25f) return;
         Vector2 movement = to - from;
+        var palette = ResonantPalette();
         int count = Math.Clamp((int)(movement.Length() / 26f), 1, 10);
         for (int i = 0; i < count; i++)
             EffectDrawing.SpawnParallaxNeedleWave(from + movement * ((i + 0.5f) / count),
-                1, 8f, palm ? 24f : 16f, palm ? Visuals.Palette.AmuletRuby : Visuals.Palette.ArcaneViolet,
-                Visuals.Palette.HotCore, drag: 0.89f, minLife: 8, maxLife: 15,
+                1, 8f, palm ? 24f : 16f, palm ? palette.AmuletRuby : palette.ArcaneViolet,
+                palette.HotCore, drag: 0.89f, minLife: 8, maxLife: 15,
                 lengthScale: 1.22f, coneAngle: movement.ToRotation(), coneSpread: 0.08f);
     }
 
-    internal static void NeedlePath(Vector2 from, Vector2 to, bool palm, bool orb = false)
+    internal static void NeedlePath(Vector2 from, Vector2 to, bool palm, bool orb = false, EffectDrawing.MinaBossPalette? palette = null)
     {
         if (Main.dedServ) return;
         Vector2 delta = to - from;
@@ -228,8 +282,10 @@ public sealed partial class MinaTheWitchBoss
         float angle = delta.ToRotation();
         Vector2 side = new Vector2(-delta.Y, delta.X) / length;
         int count = Math.Clamp((int)(length / (orb ? 45f : 26f)), 5, orb ? 20 : 40);
-        Color glow = palm ? new Color(248, 12, 52) : Visuals.Palette.ArcaneViolet;
-        Color core = orb ? new Color(255, 125, 128) : palm ? Visuals.Palette.AmuletGold : Visuals.Palette.HotCore;
+        Color glow = palette != null ? (palm ? palette.AmuletRuby : palette.ArcaneViolet) :
+            palm ? new Color(248, 12, 52) : Visuals.Palette.ArcaneViolet;
+        Color core = orb ? new Color(255, 125, 128) :
+            palm ? (palette ?? Visuals.Palette).AmuletGold : (palette ?? Visuals.Palette).HotCore;
         for (int i = 0; i < count; i++)
         {
             Vector2 position = from + delta * ((i + 0.5f) / count) + side * Main.rand.NextFloat(-7f, 7f);

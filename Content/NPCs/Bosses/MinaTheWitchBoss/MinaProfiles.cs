@@ -8,17 +8,16 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 /// <summary>
 /// Баланс, пороги фаз и тайминги MinaTheWitchBoss.
 /// Главная фишка — непредсказуемые цепочки резких рывков, одиночные рывки на КД
-/// и внезапный удар без телеграфа (~230ms на реакцию).
+/// и внезапный удар с резким телеграфом.
 /// </summary>
 public sealed record MinaBalanceProfile
 {
     public int BaseMaxLife { get; init; } = 280_000;
     public int BaseDefense { get; init; } = 38;
-    public int BaseContactDamage { get; init; } = 90;
+    public int BaseContactDamage { get; init; } = 0;
     public int BasePalmStrikeDamage { get; init; } = 145;
     public int BaseProjectileDamage { get; init; } = 105;
 
-    // Параметры главной фишки: резкость и окно реакции ~230ms (14 тиков при 60 FPS)
     public int BaseStrikeReactionTicks { get; init; } = 14;
     public float FeintRingMinDistancePx { get; init; } = 420f;
     public float FeintRingMaxDistancePx { get; init; } = 560f;
@@ -27,14 +26,13 @@ public sealed record MinaBalanceProfile
     public float StrikeMaxSpeed { get; init; } = 46f;
     public int StrikeOvershootTicks { get; init; } = 7;
 
-    // Одиночные рывки вместо обычного полёта, пока комбо в КД
     public int IdleSnapCooldownMinTicks { get; init; } = 42;
     public int IdleSnapCooldownMaxTicks { get; init; } = 68;
 
     public float WardDamageMultiplier { get; init; } = 0.40f;
     public int BaseWardRebuildTicks { get; init; } = 1080;
 
-    public float Phase2HealthRatio { get; init; } = 0.70f;
+    public float Phase2HealthRatio { get; init; } = 0.75f;
     public float Phase25HealthRatio { get; init; } = 0.35f;
     public float DesperateHealthRatio { get; init; } = 0.15f;
 
@@ -122,10 +120,6 @@ public sealed record MinaOrbScaleProfile
     }
 }
 
-/// <summary>
-/// Покадровые нормализованные якоря для каждого кадра сетки 4×4 (лево-ориентированный спрайт):
-/// EyeMidX/Y = центр между глазами, EyeHalfSpreadX = полрасстояния между глазами, AmuletX/Y = центр рубина.
-/// </summary>
 public readonly record struct MinaFrameAnchors(
     float EyeMidX,
     float EyeMidY,
@@ -146,7 +140,6 @@ public sealed record MinaVisualProfile
 
     public Vector2 StrikePalmNormalized { get; init; } = new(0.14f, 0.53f);
 
-    // Откалибровано под каждый из 16 кадров 4×4 (учитывает сильный наклон вперёд в рывке!)
     public MinaFrameAnchors[] FrameAnchors { get; init; } =
     [
         // Ряд 0: Hover (0..3)
@@ -155,7 +148,7 @@ public sealed record MinaVisualProfile
         new(0.475f, 0.390f, 0.044f, 0.470f, 0.620f),
         new(0.475f, 0.390f, 0.044f, 0.470f, 0.620f),
 
-        // Ряд 1: SnapDash (4..7 — кадр 6 сильно наклонен вперёд и опущен ниже)
+        // Ряд 1: SnapDash (4..7)
         new(0.445f, 0.435f, 0.044f, 0.470f, 0.640f),
         new(0.405f, 0.445f, 0.044f, 0.455f, 0.665f),
         new(0.345f, 0.545f, 0.042f, 0.465f, 0.710f),
