@@ -1,8 +1,7 @@
-# Компилирует HLSL-шейдеры Мины (.fx -> .fxb) через системный Windows d3dcompiler_47.dll
+# Компилирует HLSL-шейдеры (.fx -> .fxb) через системный Windows d3dcompiler_47.dll
 # Запуск из корня мода helluvia01:
 # powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
 
-param([switch]$IvoryOnly)
 $ErrorActionPreference = "Stop"
 
 Add-Type -TypeDefinition @"
@@ -57,15 +56,16 @@ public static class D3DCompiler47
 "@
 
 $shaders = @(
-    "Content\Effects\MinaIvorySanctum.fx",
     "Content\Effects\MinaVoidCone.fx",
     "Content\Effects\MinaVoidFlame.fx",
     "Content\Effects\MinaCosmicInk.fx",
     "Content\Effects\BurningShockwave.fx",
-    "Content\Effects\MinaOverdriveTunnel.fx"
+    "Content\Effects\MinaOverdriveTunnel.fx",
+    "Content\Effects\MinaIvorySanctum.fx",
+    "Content\Effects\ScreenFlicker.fx",
+    "Content\Effects\ScreenDuotone.fx"
 )
 
-if ($IvoryOnly) { $shaders = @("Content\Effects\MinaIvorySanctum.fx") }
 foreach ($relPath in $shaders) {
     if (-not (Test-Path $relPath)) {
         Write-Host "[SKIP] $relPath not found" -ForegroundColor DarkGray
@@ -77,7 +77,6 @@ foreach ($relPath in $shaders) {
     $codeBlob = [IntPtr]::Zero
     $errBlob = [IntPtr]::Zero
 
-    # D3DCOMPILE_OPTIMIZATION_LEVEL3 = 1 << 15 = 32768
     $hr = [D3DCompiler47]::D3DCompileFromFile(
         $fullPath, [IntPtr]::Zero, [IntPtr]::Zero, $null, "fx_2_0", 32768, 0,
         [ref]$codeBlob, [ref]$errBlob
@@ -101,5 +100,4 @@ foreach ($relPath in $shaders) {
     Write-Host "[OK] Compiled $relPath -> $([System.IO.Path]::GetFileName($outPath)) ($($bytecode.Length) bytes)" -ForegroundColor Green
 }
 
-Write-Host "`nAll Mina shaders compiled to .fxb successfully!" -ForegroundColor Cyan
-
+Write-Host "`nAll shaders compiled to .fxb successfully!" -ForegroundColor Cyan

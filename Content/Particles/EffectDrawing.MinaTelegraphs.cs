@@ -71,40 +71,77 @@ public static partial class EffectDrawing
         }
     }
 
+    // Предупреждающий крест рывка Мины:
+    // появляется сразу большим, уменьшается в ease-out по мере приближения рывка,
+    // плавно закручивается и переходит в ослепительно белый цвет перед самым ударом!
     internal static void DrawMinaPalmWarning(SpriteBatch sb, Vector2 at, float progress, float scale = 1f)
     {
         float t = Math.Clamp(progress, 0f, 1f);
-        float onset = MathF.Pow(1f - t, 7f);
-        float imminent = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.68f) / 0.32f, 0f, 1f));
-        float length = (154f + 58f * onset + 42f * imminent) * scale;
-        float thickness = (14.5f + 5.0f * imminent) * scale;
+        float easeOut = 1f - MathF.Pow(1f - t, 2.55f);
+        float whiteShift = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.14f) / 0.86f, 0f, 1f));
+        float peakWhite = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.78f) / 0.22f, 0f, 1f));
+
+        // Сразу крупный (350px) -> плавно сжимается в ease-out к моменту рывка (98px)
+        float length = MathHelper.Lerp(350f, 98f, easeOut) * scale;
+        float thickness = MathHelper.Lerp(26f, 13.5f, easeOut) * scale;
+        float glowSize = MathHelper.Lerp(255f, 118f, easeOut) * scale;
+
+        // Закручивание креста (135° с мягким подхватом к самому старту рывка)
+        float spin = MathHelper.ToRadians(135f) * (0.38f * easeOut + 0.62f * t * t);
 
         Texture2D flare = SoftSharpDiamond, glow = SoftBloomCircle;
-        Color ruby = new(255, 20, 54), pink = new(255, 112, 130), ink = new(33, 3, 17);
+        Color ruby = new(255, 20, 54);
+        Color pink = new(255, 118, 142);
+        Color ink = new(33, 3, 17);
 
-        sb.Draw(glow, at, null, Emission(ruby, 0.48f + 0.22f * onset + 0.14f * imminent), 0f,
-            glow.Size() * 0.5f, (132f + 38f * onset + 24f * imminent) * scale / glow.Width, SpriteEffects.None, 0f);
+        Color outerCol = Color.Lerp(ruby, Color.White, whiteShift);
+        Color midCol = Color.Lerp(pink, Color.White, Math.Clamp(whiteShift * 1.25f, 0f, 1f));
+        Color glowCol = Color.Lerp(ruby, Color.White, whiteShift * 0.90f);
 
+        sb.Draw(glow, at, null, Emission(glowCol, 0.52f + 0.34f * peakWhite), 0f,
+            glow.Size() * 0.5f, glowSize / glow.Width, SpriteEffects.None, 0f);
+
+        // Вторичные диагональные белые иглы, закручивающиеся и смыкающиеся к моменту рывка
+        if (whiteShift > 0.12f)
+        {
+            float diagAlpha = MathHelper.SmoothStep(0f, 1f, Math.Clamp((whiteShift - 0.12f) / 0.88f, 0f, 1f));
+            float diagLen = length * MathHelper.Lerp(0.46f, 0.68f, peakWhite);
+            float diagThick = thickness * 0.44f;
+            Vector2 diagSize = new Vector2(diagLen, diagThick) / flare.Size();
+            for (int d = 0; d < 2; d++)
+            {
+                float dAng = -spin * 0.75f + MathHelper.PiOver4 + d * MathHelper.PiOver2;
+                sb.Draw(flare, at, null, Emission(outerCol, 0.76f * diagAlpha), dAng, flare.Size() * 0.5f, diagSize, SpriteEffects.None, 0f);
+                sb.Draw(flare, at, null, Emission(Color.White, 0.96f * diagAlpha), dAng, flare.Size() * 0.5f,
+                    diagSize * new Vector2(0.72f, 0.44f), SpriteEffects.None, 0f);
+            }
+        }
+
+        // Главный закручивающийся крест
         for (int i = 0; i < 2; i++)
         {
-            float angle = i * MathHelper.PiOver2;
+            float angle = spin + i * MathHelper.PiOver2;
             float arm = i == 0 ? length : length * 0.88f;
             Vector2 size = new Vector2(arm, thickness) / flare.Size();
-            sb.Draw(flare, at, null, Surface(ink, 0.94f), angle, flare.Size() * 0.5f,
-                size * new Vector2(1.04f, 1.72f), SpriteEffects.None, 0f);
-            sb.Draw(flare, at, null, Emission(ruby, 1f), angle, flare.Size() * 0.5f, size, SpriteEffects.None, 0f);
-            sb.Draw(flare, at, null, Emission(pink, 0.95f), angle, flare.Size() * 0.5f,
-                size * new Vector2(0.80f, 0.54f), SpriteEffects.None, 0f);
-            sb.Draw(flare, at, null, Emission(Color.White, 0.98f), angle, flare.Size() * 0.5f,
-                size * new Vector2(0.36f, 0.26f), SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Surface(ink, MathHelper.Lerp(0.92f, 0.72f, peakWhite)), angle, flare.Size() * 0.5f,
+                size * new Vector2(1.04f, 1.68f), SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(outerCol, 1f), angle, flare.Size() * 0.5f, size, SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(midCol, 0.96f), angle, flare.Size() * 0.5f,
+                size * new Vector2(0.84f, 0.58f), SpriteEffects.None, 0f);
+            sb.Draw(flare, at, null, Emission(Color.White, 1f), angle, flare.Size() * 0.5f,
+                size * new Vector2(MathHelper.Lerp(0.40f, 0.92f, whiteShift), MathHelper.Lerp(0.28f, 0.48f, whiteShift)), SpriteEffects.None, 0f);
+        }
+
+        // Белая фокусная вспышка прямо в сердцевине в финальный момент перед рывком
+        if (peakWhite > 0.02f)
+        {
+            sb.Draw(glow, at, null, Emission(Color.White, 0.88f * peakWhite), 0f,
+                glow.Size() * 0.5f, (66f + 44f * peakWhite) * scale / glow.Width, SpriteEffects.None, 0f);
         }
     }
 
     // =========================================================================
     // PHASE 2 OVERDRIVE: 8-SECTOR DIRECTIONAL PARRY-DASH COMPASS ON PLAYER
-    // - При sectorLocked == true (Мина остановилась для выпада) угол закреплён
-    //   и визуально расширен (+8.5° в каждую сторону -> 62°), чтобы игрок чётко
-    //   видел стабильную зону и расширенную погрешность!
     // =========================================================================
     internal static void DrawMinaPhase2SectorCompass(
         SpriteBatch sb,
@@ -148,11 +185,10 @@ public static partial class EffectDrawing
         const float innerRadius = 34f;
         const float idleLineLen = 435f;
         const float activeLineLen = 590f;
-        const float halfSector = MathHelper.Pi / 8f; // 22.5°
+        const float halfSector = MathHelper.Pi / 8f;
         float lockedExpand = sectorLocked ? MathHelper.ToRadians(8.5f) : 0f;
-        float activeHalf = halfSector + lockedExpand; // 22.5° в финтах, 31.0° (62° сектор) при закреплении!
+        float activeHalf = halfSector + lockedExpand;
 
-        // 1. RADIAL RAYS ИЗНУТРИ АКТИВНОГО СЕКТОРА (заполняют расширенный угол при закреплении!)
         if ((uint)activeSector < 8)
         {
             float midAngle = -MathHelper.PiOver2 + activeSector * MathHelper.PiOver4;
@@ -201,7 +237,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 2. НЕАКТИВНЫЕ ГРАНИЦЫ СЕКТОРОВ + 2 КРАСНЫЕ (И РАСШИРЕННЫЕ ПРИ ЗАКРЕПЛЕНИИ!) ГРАНИ АКТИВНОГО УГЛА
         int activeEdgeA = (uint)activeSector < 8 ? activeSector : -1;
         int activeEdgeB = (uint)activeSector < 8 ? ((activeSector + 1) & 7) : -1;
 
@@ -255,7 +290,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 3. ЦЕНТРАЛЬНОЕ КОЛЬЦО ВОКРУГ ИГРОКА + РАСШИРЕННАЯ КРАСНАЯ ДУГА + ИНДИКАТОР WASD
         float ringDiam = innerRadius * 2f / 0.84f;
         sb.Draw(shock, center, null, Surface(darkInk, 0.72f * opacity),
             0f, shock.Size() * 0.5f, (ringDiam * 1.04f) / shock.Width, SpriteEffects.None, 0f);
@@ -293,7 +327,6 @@ public static partial class EffectDrawing
                 SpriteEffects.None, 0f);
         }
 
-        // 4. ПОДПИСИ КОМБИНАЦИЙ ВО ВСЕХ 8 СЕКТОРАХ
         DynamicSpriteFont font = FontAssets.MouseText.Value;
         int labelCount = Math.Min(8, labels.Length);
         for (int i = 0; i < labelCount; i++)
@@ -354,6 +387,9 @@ public static partial class EffectDrawing
         (0.67f, 0.70f, 130f, 0.09f)
     ];
 
+    // Красные звёзды предупреждения в Тёмной сфере:
+    // горят ярко-красным во время заряда и вспыхивают ослепительным БЕЛЫМ в последний момент,
+    // когда Мина уже начинает рывок!
     internal static void DrawMinaBlackSphereCrossFlareStars(
         SpriteBatch sb,
         Vector2 bossWorld,
@@ -369,12 +405,20 @@ public static partial class EffectDrawing
 
         float t = Math.Clamp(progress, 0f, 1f);
         float imminent = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.65f) / 0.35f, 0f, 1f));
+        // Вспышка в чистый белый в последние ~4 тика до старта и на самом запуске рывка (t == 1f)
+        float whiteFlash = MathHelper.SmoothStep(0f, 1f, Math.Clamp((t - 0.82f) / 0.18f, 0f, 1f));
+        float launchPop = t >= 0.96f ? 1f : whiteFlash * whiteFlash;
+
         float time = Main.GlobalTimeWrappedHourly;
         Texture2D bloom = SoftBloomCircle;
 
         Color darkInk = new(28, 2, 12);
         Color vividRed = new(255, 16, 48);
         Color hotCore = new(255, 232, 238);
+
+        Color starGlowCol = Color.Lerp(vividRed, Color.White, whiteFlash);
+        Color starCoreCol = Color.Lerp(hotCore, Color.White, whiteFlash);
+        Color starDarkCol = Color.Lerp(darkInk, new Color(90, 96, 120), launchPop * 0.55f);
 
         for (int i = 0; i < BlackSphereWarningStars.Length; i++)
         {
@@ -384,14 +428,14 @@ public static partial class EffectDrawing
 
             float onsetPop = MathHelper.SmoothStep(0f, 1f, Math.Clamp(localT / 0.16f, 0f, 1f));
             float flicker = 0.84f + 0.16f * MathF.Sin(time * 28f + i * 1.9f);
-            float starAlpha = onsetPop * (0.82f + 0.18f * imminent) * flicker * opacity;
-            float starLen = s.Size * (0.76f + 0.42f * onsetPop + 0.32f * imminent);
-            float starThick = (9.5f + 4.5f * imminent) * (0.85f + 0.15f * onsetPop);
+            float starAlpha = Math.Clamp(onsetPop * (0.82f + 0.18f * imminent + 0.18f * launchPop) * flicker * opacity, 0f, 1f);
+            float starLen = s.Size * (0.76f + 0.42f * onsetPop + 0.32f * imminent + 0.36f * launchPop);
+            float starThick = (9.5f + 4.5f * imminent + 5.5f * launchPop) * (0.85f + 0.15f * onsetPop);
 
             Vector2 pos = viewportOrigin + new Vector2(s.NormX * viewportSize.X, s.NormY * viewportSize.Y);
 
-            sb.Draw(bloom, pos, null, Emission(vividRed, 0.38f * starAlpha),
-                0f, bloom.Size() * 0.5f, (starLen * 0.92f) / bloom.Width, SpriteEffects.None, 0f);
+            sb.Draw(bloom, pos, null, Emission(starGlowCol, (0.38f + 0.44f * launchPop) * starAlpha),
+                0f, bloom.Size() * 0.5f, (starLen * (0.92f + 0.25f * launchPop)) / bloom.Width, SpriteEffects.None, 0f);
 
             DrawSharpCrossFlare(
                 screenPos: pos,
@@ -399,12 +443,29 @@ public static partial class EffectDrawing
                 progress: 0.15f,
                 maxLengthPx: starLen,
                 maxThicknessPx: starThick,
-                darkColor: darkInk,
-                glowColor: vividRed,
-                coreColor: hotCore,
+                darkColor: starDarkCol,
+                glowColor: starGlowCol,
+                coreColor: starCoreCol,
                 opacity: starAlpha,
                 crossRatio: 0.90f
             );
+
+            // Диагональная чисто-белая вспышка на каждой звезде в момент старта рывка!
+            if (whiteFlash > 0.15f)
+            {
+                DrawSharpCrossFlare(
+                    screenPos: pos,
+                    forwardRotation: MathHelper.PiOver4,
+                    progress: 0.15f,
+                    maxLengthPx: starLen * (0.58f + 0.24f * launchPop),
+                    maxThicknessPx: starThick * 0.56f,
+                    darkColor: starDarkCol,
+                    glowColor: Color.White,
+                    coreColor: Color.White,
+                    opacity: starAlpha * whiteFlash,
+                    crossRatio: 0.94f
+                );
+            }
         }
 
         Vector2 bossOut = Vector2.Transform(bossWorld - Main.screenPosition, worldToOutput);
@@ -419,12 +480,12 @@ public static partial class EffectDrawing
         }
 
         float onsetBoss = MathF.Pow(1f - t, 6f);
-        float bossStarLen = 195f + 55f * onsetBoss + 48f * imminent;
-        float bossStarThick = 13f + 5f * imminent;
-        float bossAlpha = (0.90f + 0.10f * imminent) * opacity;
+        float bossStarLen = 195f + 55f * onsetBoss + 48f * imminent + 64f * launchPop;
+        float bossStarThick = 13f + 5f * imminent + 6f * launchPop;
+        float bossAlpha = Math.Clamp((0.90f + 0.10f * imminent + 0.10f * launchPop) * opacity, 0f, 1f);
 
-        sb.Draw(bloom, bossOut, null, Emission(vividRed, 0.50f * bossAlpha),
-            0f, bloom.Size() * 0.5f, (bossStarLen * 0.85f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, bossOut, null, Emission(starGlowCol, (0.50f + 0.45f * launchPop) * bossAlpha),
+            0f, bloom.Size() * 0.5f, (bossStarLen * (0.85f + 0.22f * launchPop)) / bloom.Width, SpriteEffects.None, 0f);
 
         DrawSharpCrossFlare(
             screenPos: bossOut,
@@ -432,8 +493,8 @@ public static partial class EffectDrawing
             progress: 0.15f,
             maxLengthPx: bossStarLen,
             maxThicknessPx: bossStarThick,
-            darkColor: darkInk,
-            glowColor: vividRed,
+            darkColor: starDarkCol,
+            glowColor: starGlowCol,
             coreColor: Color.White,
             opacity: bossAlpha,
             crossRatio: 0.92f
@@ -445,12 +506,12 @@ public static partial class EffectDrawing
                 screenPos: bossOut,
                 forwardRotation: MathHelper.PiOver4,
                 progress: 0.16f,
-                maxLengthPx: bossStarLen * 0.58f * imminent,
-                maxThicknessPx: bossStarThick * 0.55f,
-                darkColor: darkInk,
-                glowColor: vividRed,
-                coreColor: hotCore,
-                opacity: bossAlpha * imminent,
+                maxLengthPx: bossStarLen * (0.58f * imminent + 0.24f * launchPop),
+                maxThicknessPx: bossStarThick * (0.55f + 0.18f * launchPop),
+                darkColor: starDarkCol,
+                glowColor: starGlowCol,
+                coreColor: Color.White,
+                opacity: bossAlpha * Math.Max(imminent, whiteFlash),
                 crossRatio: 0.95f
             );
         }

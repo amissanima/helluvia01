@@ -3,219 +3,299 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
-using Terraria.GameContent;
-using Terraria.ModLoader;
+using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
-using helluvia01.Content.Configs;
+using Terraria.ModLoader;
+using helluvia01.Content.Graphics;
+using helluvia01.Content.Mechanics.Accessories;
 using helluvia01.Content.Particles;
+using static helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaAmuletWardOrbProjectile;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
-public sealed partial class MinaScenePass
+public sealed class MinaArenaPlayer : ModPlayer
 {
-    internal static RenderTarget2D? GlassWorld;
-    private static Projectile? sourceWard;
-    internal static readonly float[] contour=new float[240];
-    private static bool sampled;
+    private const int EvadeClashTicks = MinaCommittedPalmPlayer.NormalParryClashTicks;
+    private const int SpikeDamage = 75;
+    private const int SpikeCooldownTicks = 32;
 
-    private static void ReleaseGlass()
+    private MinaAmuletWardOrbProjectile? ward;
+    private ushort sequence;
+    private Vector2 home;
+    private int dash, dashCooldown, dashGrace, dashDir, tap, tapDir, previousAxis;
+    private int spikeCooldown;
+    private bool movedToTunnel;
+
+    private bool _evadeClashActive;
+    private ulong _evadeClashBirth;
+    private Vector2 _evadeClashOrigin;
+    private float _evadeClashToMinaAngle;
+
+    internal bool Active => ward is { WhiteFieldActive: true, Span: > 0 } && ward.Projectile.active && !Player.dead;
+
+    private bool LocalClashVisible =>
+        _evadeClashActive && Main.GameUpdateCount - _evadeClashBirth < EvadeClashTicks && Player.active && !Player.dead;
+
+    internal static bool LocalEvadeVisible =>
+        !Main.dedServ && !Main.gameMenu && Main.LocalPlayer.GetModPlayer<MinaArenaPlayer>().LocalClashVisible;
+
+    internal bool Dodged(int dir, bool vertical)
     {
-        var b=GlassWorld;
-        GlassWorld=null;
-        sourceWard=null;
-        sampled=false; Array.Clear(contour);
-        if(b!=null) Main.QueueMainThreadAction(()=>b.Dispose());
+        if (dash > 0 || dashGrace > 0)
+            return true;
+        var vec = Player.GetModPlayer<VectorOfPerditionPlayer>();
+        if (vec.IsDashing)
+            return true;
+        return Player.dashDelay < 0;
     }
 
-    private static void CaptureGlass(SpriteBatch sb, RenderTarget2D source)
+    internal void PlayIvoryEvadeClash(MinaTheWitchBoss boss, float strikeAngle)
     {
-        if(!TryGetActiveBoss(out var boss) || boss.WhiteWard is not {WhiteSpectacleVisible:true} ward)
+        if (Main.dedServ || Player.whoAmI != Main.myPlayer || Player.dead)
+            return;
+
+        float toMinaAngle = MathHelper.WrapAngle(strikeAngle + MathHelper.Pi);
+        Vector2 origin = Player.Center + toMinaAngle.ToRotationVector2() * 12f;
+
+        if (Player.HasBuff<FlawlessAdvanceBuff>())
         {
-            if(sourceWard!=null) ReleaseGlass();
+            Player.GetModPlayer<FlawlessAdvancePlayer>().TriggerAzureParryCounter(boss, origin, toMinaAngle);
             return;
         }
-        if(sourceWard!=ward.Projectile) ReleaseGlass();
-        sourceWard=ward.Projectile;
-        var gd=source.GraphicsDevice;
-        if(ward.WhiteFieldActive)
-        {
-            if(ward.StillTick<0) sampled=false;
-            if(!sampled && ward.StillTick>=38 && ward.StillTick<110)
-                sampled=MinaMirrorPlayerLayer.Measure(sb,gd,contour);
-            if(GlassWorld==null || GlassWorld.Width!=source.Width || GlassWorld.Height!=source.Height)
-            {
-                GlassWorld?.Dispose();
-                GlassWorld=new RenderTarget2D(gd,source.Width,source.Height);
-            }
-            gd.SetRenderTarget(GlassWorld);
-            sb.Begin(SpriteSortMode.Deferred,BlendState.Opaque,SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone);
-            sb.Draw(source,Vector2.Zero,Color.White);
-            sb.End();
-        }
-    }
-    private static void IvoryOverlay(SpriteBatch sb,Matrix matrix)
-    {
-        if(!TryGetActiveBoss(out var boss) || boss.WhiteWard is not {WhiteFieldActive:true} ward) return;
-        int tick=ward.StillTick;
-        float flash=ward.FractureAge<3?1f:Math.Clamp(1f-(ward.FractureAge-3)/13f,0,1);
-        if(ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes) flash*=0.15f;
-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,RasterizerState.CullNone,null,matrix);
-        if(flash>0) sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(0,0,Main.screenWidth,Main.screenHeight),Color.White*flash);
-        if(tick>=126)
-        {
-            Vector2 span=new(Main.screenWidth,Main.screenHeight);
-            EffectDrawing.MirrorCracks(sb,span*0.5f,span,Math.Clamp((tick-125)/9f,0,1),3,
-                Math.Clamp((176-tick)/34f,0,1));
-        }
-        if(tick>=0 && tick<126 && ward.InStillness(Main.LocalPlayer))
-        {
-            var font=FontAssets.DeathText.Value;
-            string title="DO NOT MOVE.";
-            Vector2 mid=new(Main.screenWidth*0.5f,Main.screenHeight*0.25f);
-            float scale=Math.Min(1f,Main.screenWidth*0.64f/font.MeasureString(title).X);
-            Utils.DrawBorderStringBig(sb,title,mid,Color.White,scale,0.5f,0.5f);
-        }
-        sb.End();
-    }
-}
 
-public sealed class MinaStillPlayer : ModPlayer
-{
-    internal Vector2 Center;
-    internal bool Failed;
-    private Projectile? active;
-    private int last=-1;
-    private bool resolved;
+        _evadeClashActive = true;
+        _evadeClashBirth = Main.GameUpdateCount;
+        _evadeClashOrigin = origin;
+        _evadeClashToMinaAngle = toMinaAngle;
+
+        MinaCommittedPalmPlayer.EmitParryImpactFeedback(origin, toMinaAngle, isPhase2Transition: false, streak: 1);
+    }
+
+    internal static void DrawLocalIvoryEvade(SpriteBatch sb, Matrix targetTransform)
+    {
+        if (!LocalEvadeVisible) return;
+        var ap = Main.LocalPlayer.GetModPlayer<MinaArenaPlayer>();
+        float t = (Main.GameUpdateCount - ap._evadeClashBirth) / (float)EvadeClashTicks;
+        EffectDrawing.DrawMinaParryClashImpact(
+            sb: sb,
+            originWorld: ap._evadeClashOrigin,
+            toMinaAngle: ap._evadeClashToMinaAngle,
+            progress: t,
+            streak: 1,
+            transformMatrix: targetTransform,
+            isPhase2Transition: false
+        );
+    }
+
+    private void Leave()
+    {
+        if (ward == null) return;
+        ward = null;
+        if (!Player.dead && Player.active)
+            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player, home);
+        dash = dashCooldown = dashGrace = tap = spikeCooldown = 0;
+    }
+
+    public override void UpdateDead() => Leave();
+
+    public override void OnEnterWorld()
+    {
+        ward = null;
+        _evadeClashActive = false;
+        dash = dashCooldown = dashGrace = tap = spikeCooldown = 0;
+    }
+
+    public override void PreUpdate()
+    {
+        if (Player.whoAmI != Main.myPlayer || Main.dedServ) return;
+        if (!Active) Leave();
+        if (Active || Player.dead || !MinaScenePass.IsBossFightActive) return;
+
+        foreach (var p in Main.ActiveProjectiles)
+        {
+            if (p.ModProjectile is not MinaAmuletWardOrbProjectile { WhiteFieldActive: true, Span: > 0 } w ||
+                w.ArenaOwner != Player.whoAmI)
+                continue;
+
+            ward = w;
+            sequence = w.ArenaSequence;
+            home = w.ReturnPoint;
+            if (Player.mount.Active) Player.mount.Dismount(Player);
+
+            Vector2 spawnPos = w.ArenaTick >= TunnelStart
+                ? new Vector2(w.LeftSpawnX, w.TunnelMidY)
+                : new Vector2(w.Left + w.Span * 0.5f, w.BaseFloor - w.Stage1Height * 0.45f);
+
+            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player, spawnPos);
+            movedToTunnel = w.ArenaTick >= TunnelStart;
+            previousAxis = 0;
+            dash = dashCooldown = dashGrace = 0;
+            spikeCooldown = 20;
+            return;
+        }
+    }
+
+    public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot) => !Active;
+    public override bool CanBeHitByProjectile(Projectile proj) => !Active;
+
+    public override void SetControls()
+    {
+        if (!Active || ward == null) return;
+        Player.controlHook = Player.controlMount = false;
+    }
+
     public override void PreUpdateMovement()
     {
-        if(Main.dedServ || Player.whoAmI!=Main.myPlayer || !MinaScenePass.IsBossFightActive) { active=null; return; }
-        foreach(var p in Main.ActiveProjectiles)
+        if (!Active || ward == null) return;
+        if (Player.mount.Active) Player.mount.Dismount(Player);
+
+        int tick = ward.ArenaTick;
+        bool inTransition = tick >= RhythmTicks && tick < TunnelStart;
+        bool inTunnel = tick >= TunnelStart;
+
+        Player.gravDir = 1;
+        Player.fallStart = (int)(Player.position.Y / 16f);
+        if (spikeCooldown > 0) spikeCooldown--;
+        if (dashCooldown > 0) dashCooldown--;
+        if (dashGrace > 0) dashGrace--;
+
+        if (Player.wingTimeMax > 0) Player.wingTime = Player.wingTimeMax;
+        if (Player.rocketTimeMax > 0) Player.rocketTime = Player.rocketTimeMax;
+
+        int axis = (Player.controlRight ? 1 : 0) - (Player.controlLeft ? 1 : 0);
+        bool pressed = axis != 0 && previousAxis != axis;
+        previousAxis = axis;
+        if (axis != 0) Player.ChangeDir(axis);
+
+        if (inTransition)
         {
-            if(p.ModProjectile is not MinaAmuletWardOrbProjectile w || !w.InStillness(Player)) continue;
-            int tick=w.StillTick;
-            if(active!=p || tick<last) {active=p;Failed=false;resolved=false;Center=Player.Center;}
-            last=tick;
-            if(tick<126)
+            if (!movedToTunnel)
             {
-                if(tick>=48 && (Player.controlLeft || Player.controlRight || Player.controlUp ||
-                    Player.controlDown || Player.controlJump || Player.controlHook || Player.controlMount))
-                    Failed=true;
-                Player.velocity*=tick<35?0.81f:0f;
-                Player.fallStart=(int)(Player.position.Y/16f);
-                Center=Player.Center;
+                movedToTunnel = true;
+                dash = dashCooldown = tap = 0;
+                Player.ChangeDir(1);
             }
-            else if(!resolved)
-            {
-                resolved=true;
-                if(Failed && !Player.creativeGodMode)
-                    Player.Hurt(PlayerDeathReason.ByNPC((int)p.ai[0]),p.damage*3,1,dodgeable:false);
-            }
+            Vector2 entryTarget = new(ward.LeftSpawnX, ward.TunnelMidY);
+            Vector2 next = Vector2.Lerp(Player.Center, entryTarget, 0.16f);
+            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player, next);
+            Player.velocity = Vector2.Zero;
             return;
         }
-        active=null;
-    }
-}
 
-// Copy the animated player layers, including the held item. Never mutate the real player or its draw cache.
-public sealed class MinaMirrorPlayerLayer : PlayerDrawLayer
-{
-    private sealed class Pose
-    {
-        internal readonly System.Collections.Generic.List<DrawData> Parts=new();
-        internal ulong Tick;
-        internal Player? Owner;
-    }
-    private static readonly Pose?[] frames=new Pose[180];
-    private static Pose? local;
-    public override Position GetDefaultPosition() => PlayerDrawLayers.AfterLastVanillaLayer;
-    protected override void Draw(ref PlayerDrawSet info)
-    {
-        if(Main.gameMenu || info.shadow!=0 || !MinaScenePass.IsBossFightActive) return;
-        Player player=info.drawPlayer;
-        if(Vector2.DistanceSquared(info.Position,player.position)>64*64) return;
-        foreach(var proj in Main.ActiveProjectiles)
+        Player.gravity = 0.22f;
+        float maxFlyY = inTunnel ? 8.2f : 9.0f;
+        if (Player.controlUp || Player.controlJump)
+            Player.velocity.Y = Math.Max(Player.velocity.Y - 0.90f, -maxFlyY);
+        else if (Player.controlDown)
+            Player.velocity.Y = Math.Min(Player.velocity.Y + 0.88f, maxFlyY);
+        else
+            Player.velocity.Y *= 0.85f;
+
+        if (tap > 0) tap--;
+        if (dash > 0 && --dash == 0)
         {
-            if(proj.ModProjectile is not MinaAmuletWardOrbProjectile {WhiteSpectacleVisible:true} ward) continue;
-            Pose pose;
-            if(ward.WhiteFieldActive)
+            Player.velocity.X = Math.Clamp(Player.velocity.X, -8.5f, 8.5f);
+            dashGrace = 3;
+            dashCooldown = inTunnel ? 4 : 7;
+        }
+
+        bool vecActive = Player.GetModPlayer<VectorOfPerditionPlayer>().IsDashing;
+        if (vecActive)
+            dashGrace = Math.Max(dashGrace, 3);
+
+        if (!vecActive)
+        {
+            bool trigger = VectorOfPerditionKeybinds.DashKey is { JustPressed: true } || (pressed && tap > 0 && tapDir == axis);
+            if (pressed) { tapDir = axis; tap = trigger ? 0 : 14; }
+            if (trigger && dash == 0 && dashCooldown == 0)
             {
-                if(player.whoAmI!=Main.myPlayer || !ward.Silence) return;
-                pose=local??=new Pose();
+                dash = inTunnel ? 8 : 9;
+                dashDir = axis != 0 ? axis : Player.direction;
+                if (!Main.dedServ)
+                {
+                    SoundEngine.PlaySound(SoundID.Item71 with { Pitch = inTunnel ? 0.30f : 0.24f, Volume = 0.55f }, Player.Center);
+                    EffectDrawing.SpawnParallaxNeedleWave(Player.Center, 8, 5f, 16f,
+                        new Color(145, 224, 255), Color.White, drag: 0.85f, minLife: 8, maxLife: 16, lengthScale: 0.68f,
+                        coneAngle: dashDir > 0 ? MathHelper.Pi : 0f, coneSpread: 0.65f);
+                }
+            }
+
+            if (dash > 0)
+            {
+                float spd = Player.HasBuff<FlawlessAdvanceBuff>() ? 24.0f : 19.2f;
+                Player.velocity.X = spd * dashDir;
+            }
+            else if (axis != 0)
+            {
+                Player.velocity.X = MathHelper.Lerp(Player.velocity.X, axis * 9.8f, 0.24f);
             }
             else
             {
-                if(player.whoAmI!=ward.SubjectIndex) return;
-                pose=frames[(int)(Main.GameUpdateCount%180)]??=new Pose();
+                Player.velocity.X *= 0.86f;
             }
-            pose.Tick=Main.GameUpdateCount;
-            pose.Owner=player;
-            pose.Parts.Clear();
-            foreach(var data in info.DrawDataCache)
-            {
-                if(data.texture==null || data.texture.IsDisposed) continue;
-                DrawData part=data;
-                part.position-=player.Center-Main.screenPosition;
-                pose.Parts.Add(part);
-            }
-            return;
         }
     }
-    internal static void Reflection(SpriteBatch sb,Vector2 at,int subject,float scale,float opacity,int lag=0)
+
+    public override void PostUpdate()
     {
-        if(Main.GameUpdateCount<90 || (uint)subject>=Main.maxPlayers) return;
-        ulong tick=Main.GameUpdateCount-90-(ulong)lag;
-        for(int back=0;back<6 && tick>=(ulong)back;back++)
+        if (ward == null) return;
+        if (!Active || sequence != ward.ArenaSequence) { Leave(); return; }
+
+        float ceilY = ward.Ceiling(Player);
+        float floorY = ward.Floor;
+        float minX = ward.PlayableLeft + 10f;
+        float maxX = ward.Right(Player) - Player.width - 10f;
+
+        float x = Math.Clamp(Player.position.X, minX, maxX);
+        float y = Math.Clamp(Player.position.Y, ceilY + 2f, floorY - Player.height);
+
+        if (x != Player.position.X) Player.velocity.X = 0f;
+        if (y != Player.position.Y) Player.velocity.Y = 0f;
+
+        Player.position = new Vector2(x, y);
+
+        if (!Main.dedServ)
+            Lighting.AddLight(Player.Center, 0.78f, 0.86f, 0.98f);
+
+        if (ward.SpikesArmed && spikeCooldown <= 0 && !Player.dead && !Player.creativeGodMode)
         {
-            ulong stamp=tick-(ulong)back;
-            var pose=frames[(int)(stamp%180)];
-            if(pose==null || pose.Tick!=stamp || pose.Owner!=Main.player[subject]) continue;
-            foreach(var data in pose.Parts)
+            bool hitCeilingSpikes = Player.Top.Y <= ceilY + SpikeHitDepth;
+            bool hitFloorSpikes = Player.Bottom.Y >= floorY - SpikeHitDepth;
+
+            if (hitCeilingSpikes || hitFloorSpikes)
             {
-                if(data.texture.IsDisposed) continue;
-                DrawData part=data;
-                part.position=at+new Vector2(-data.position.X,data.position.Y)*scale;
-                part.origin.X=(data.sourceRect?.Width??data.texture.Width)-data.origin.X;
-                part.effect^=SpriteEffects.FlipHorizontally;
-                part.rotation=-data.rotation;
-                part.scale*=scale;
-                part.color*=opacity;
-                part.Draw(sb);
+                spikeCooldown = SpikeCooldownTicks;
+                float bounceSign = hitCeilingSpikes ? 1f : -1f;
+                Player.velocity.Y = bounceSign * 7.2f;
+
+                if (hitCeilingSpikes)
+                    Player.position.Y = Math.Max(Player.position.Y, ceilY + SpikeHitDepth + 4f);
+                else
+                    Player.position.Y = Math.Min(Player.position.Y, floorY - SpikeHitDepth - Player.height - 4f);
+
+                PlayerDeathReason reason = (uint)ward.ArenaBoss < Main.maxNPCs
+                    ? PlayerDeathReason.ByNPC(ward.ArenaBoss)
+                    : PlayerDeathReason.ByOther(3);
+
+                Player.Hurt(reason, SpikeDamage, 0, dodgeable: false);
+
+                if (!Main.dedServ)
+                {
+                    Vector2 sparkPos = new(Player.Center.X, hitCeilingSpikes ? ceilY + 18f : floorY - 18f);
+                    SoundEngine.PlaySound(SoundID.Shatter with { Volume = 0.85f, Pitch = 0.15f }, sparkPos);
+                    SoundEngine.PlaySound(SoundID.NPCHit4 with { Volume = 0.70f, Pitch = 0.25f }, sparkPos);
+                    EffectDrawing.SpawnParallaxNeedleWave(sparkPos, 18, 6f, 22f,
+                        new Color(255, 36, 74), new Color(176, 236, 255), drag: 0.87f, minLife: 10, maxLife: 20, lengthScale: 1.0f);
+                    ScreenPostProcessSystem.RequestSoftScreenFlash(new Color(255, 42, 78), 0.16f, 1, 10, sparkPos);
+                }
             }
-            return;
         }
     }
-    internal static bool Measure(SpriteBatch sb,GraphicsDevice gd,float[] radii)
+
+    public override void ModifyScreenPosition()
     {
-        if(local==null || local.Parts.Count==0 || local.Owner!=Main.LocalPlayer) return false;
-        using var mask=new RenderTarget2D(gd,192,192,false,SurfaceFormat.Color,DepthFormat.None,0,RenderTargetUsage.PreserveContents);
-        gd.SetRenderTarget(mask);
-        gd.Clear(Color.Transparent);
-        sb.Begin();
-        foreach(var data in local.Parts)
-        {
-            if(data.texture.IsDisposed) continue;
-            DrawData d=data;
-            d.position+=new Vector2(96);
-            d.Draw(sb);
-        }
-        sb.End();
-        gd.SetRenderTarget(null);
-        Color[] pixels=new Color[192*192];
-        mask.GetData(pixels);
-        Array.Clear(radii);
-        for(int i=0;i<radii.Length;i++)
-        {
-            Vector2 n=(i*MathHelper.TwoPi/radii.Length).ToRotationVector2();
-            for(int r=94;r>0;r--)
-            {
-                Vector2 p=new Vector2(96)+n*r;
-                if(pixels[(int)p.Y*192+(int)p.X].A<48) continue;
-                radii[i]=r+5;
-                break;
-            }
-        }
-        return true;
+        if (Active && ward != null)
+            Main.screenPosition = ward.CameraCenter(Player) - new Vector2(Main.screenWidth, Main.screenHeight) * 0.5f;
     }
-    public override void Unload() { Array.Clear(frames); local=null; }
 }

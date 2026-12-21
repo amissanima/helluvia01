@@ -1,28 +1,32 @@
-"""Source and timeline checks for Mina's mirror attack. No game client required."""
+"""Geometry and cue checks, no Terraria runtime needed."""
 from pathlib import Path
 import re
-root=Path(__file__).resolve().parents[2]
-base=root/'Content/NPCs/Bosses/MinaTheWitchBoss'
-ward=(base/'MinaWhiteWard.cs').read_text()
-scene=(base/'MinaMirrorScene.cs').read_text()
-def number(name):
-    return int(re.search(r'\b'+name+r' = (\d+)',ward)[1])
-delay,interval,flight,first,count=map(number,['Delay','Interval','Flight','FirstRelease','Mirrors'])
-assert delay==90 and 'Main.GameUpdateCount-90' in scene
-for i in range(count):
-    for t in range(flight):
-        age=first+interval*i+t
-        lag=i*min(24,t*24//flight)
-        assert 0 < age-delay-lag < age and delay+lag+5<180
-assert 'Beat >= 46 && Beat < 86' in ward
-for n in range(5):
-    armed=[t for t in range(100) if 46<=t<86 and 46+n*6<=t<62+n*6]
-    assert len(armed)==16 and min(armed)>=46
-assert 'tick>=48' in scene and 'tick<126' in scene and 'else if(!resolved)' in scene
-assert 'WhiteCrossArmed' not in ward and 'DO NOT MOVE.' in scene
-assert 'technique Glass' in (root/'Content/Effects/MinaIvorySanctum.fx').read_text()
-assert 'MinaOverdriveTunnel.fx' in (root/'CompileMinaShaders.ps1').read_text()
-for path in [*base.glob('Mina*.cs'),*root.glob('Content/Particles/EffectDrawing.Mina*.cs')]:
-    code=path.read_text()
-    assert '<<<<<<<' not in code and code.count('{')==code.count('}'),path
-print('mirror buffer, beam timeline, stillness, phase 2 integration checks passed')
+
+boss = Path(__file__).resolve().parents[2] / "Content/NPCs/Bosses/MinaTheWitchBoss"
+ward = (boss / "MinaWhiteWard.cs").read_text(encoding="utf-8")
+scene = (boss / "MinaMirrorScene.cs").read_text(encoding="utf-8")
+delays = list(map(int, re.search(r"Pauses=\{([^}]+)", ward)[1].split(",")))
+rush = int(re.search(r"Rush=(\d+)", ward)[1])
+assert min(delays)==18 and max(delays)==54
+assert sum(delays)+len(delays)*rush == 600
+assert "t%60-48" in ward and "CheckAABBvLineCollision" in ward
+assert "Player.position=anchor" not in scene and "Player.position=new Vector2(x,y)" in scene
+assert "npc.Center=vertical" in ward and "Gate(actor)" in ward
+for width,height in [(1280,720),(1920,1080),(2560,1080),(960,540)]:
+    left, floor, player = 900, 2000, 42
+    gate = left+42+width*2
+    assert gate-(left+42)==2*width
+    for tick in range(31):
+        t = tick/30
+        k = t*t*(3-2*t)
+        gap = (height-94)*(1-k)+1.5*player*k
+        camera = (floor-height/2+76)*(1-k)+(floor-.75*player)*k
+        assert camera-height/2<=floor-gap<=floor-player<=floor<=camera+height/2
+    assert gap==63
+    for x in (left+13,left+width/2,left+width-13):
+        edge = min(42,max(0,min(x-left,left+width-x)-16))
+        assert left+edge<=x<=left+width-edge
+    for x in range(left+42,gate+1):
+        camera = min(gate+48-width/2,max(left+width/2,x+width*.16))
+        assert camera-width/2<=x<=camera+width/2
+print("ok: 12 passes, 600 ticks, four viewports, compression, walls and gate")

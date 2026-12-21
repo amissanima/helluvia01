@@ -19,6 +19,7 @@ public sealed partial class MinaDashPlayer : ModPlayer
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
         bool dashStarted = DashEdge();
+        if (Player.GetModPlayer<MinaArenaPlayer>().Active) return;
         int dashSector = -1;
 
         if (dashStarted && !Player.dead)
@@ -132,8 +133,7 @@ public sealed partial class MinaTheWitchBoss
         }
         NPC.damage = 0;
         NPC.velocity = new Vector2(0f, 0.45f * MathF.Sin(Main.GameUpdateCount * 0.08f));
-        if(WhiteWard is {Silence:true} && (uint)NPC.target<Main.maxPlayers)
-            NPC.velocity=(Main.player[NPC.target].Center-new Vector2(0,190)-NPC.Center)*0.12f;
+        if(WhiteWard is {WhiteFieldActive:true}) NPC.velocity=Vector2.Zero;
         NPC.rotation *= 0.72f;
         _spriteBlurIntensity *= 0.78f;
         _palmAuraIntensity *= 0.78f;

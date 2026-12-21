@@ -106,7 +106,12 @@ public sealed class MinaDebugCommand : ModCommand
         {
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.DebugWard(2, key, caller.Player);
-            caller.Reply(key == "verdict" ? "Mina -> Absolute Stillness" : key == "prism" ? "Mina -> Shattered Reality" : "Mina -> Mirrors", Color.LightCyan);
+            caller.Reply(key == "verdict"
+                ? "Mina -> Ivory Spiked Flight Tunnel + Vertical Slams!"
+                : key == "prism"
+                    ? "Mina -> Mirror Shatter -> Ivory Spiked Tunnel!"
+                    : "Mina -> Ivory Mirror Sanctum (Mirror Veil Duel -> Spiked Tunnel!)",
+                Color.LightCyan);
             return;
         }
 
@@ -224,4 +229,3 @@ public sealed partial class MinaTheWitchBoss
             BeginPhase2RushTransition(player);
     }
 }
-

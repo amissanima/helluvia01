@@ -98,7 +98,6 @@ public sealed partial class MinaScenePass
 
     internal Rectangle PreserveRefugeWorld(SpriteBatch sb, RenderTarget2D source)
     {
-        CaptureGlass(sb, source);
         PrepareVoidAbyssTarget(sb, source);
 
         if (FindRefuge() is not { } ward) return Rectangle.Empty;
@@ -147,9 +146,6 @@ public sealed partial class MinaScenePass
         bool hasStaggerSpeech = hasBoss && boss!.IsPhase2Staggered;
         var ivory = boss?.WhiteWard;
         bool hasIvory = ivory?.WhiteGuidesVisible == true;
-        if (ivory?.WhiteFieldActive == true)
-            IvoryOverlay(sb, Matrix.CreateScale(viewportSize.X/Main.screenWidth,viewportSize.Y/Main.screenHeight,1f) *
-                Matrix.CreateTranslation(viewportOrigin.X,viewportOrigin.Y,0f));
         if (ward is null && !hasDash && !hasIvory && !hasPhase2Compass && !hasStaggerSpeech) return;
 
         if (ward is not null && crop.Width > 0 && _refugeWorld is not null)
@@ -159,6 +155,10 @@ public sealed partial class MinaScenePass
             sb.Draw(_refugeWorld, crop.TopLeft(), new Rectangle(0, 0, crop.Width, crop.Height), Color.White * calm);
             sb.End();
         }
+
+        // Шейдерная завеса разбитого хрустального зеркала за спиной игрока (Stage 1 Белой сферы)
+        if (hasIvory)
+            ivory!.DrawWhiteMirrorVeilOverlay(sb, worldToOutput, viewportOrigin, viewportSize);
 
         Vector2 tip = Vector2.Zero, direction = Vector2.Zero;
         bool offscreen = ward is not null && TryRefugeDirection(Vector2.Transform(ward.Core - Main.screenPosition, worldToOutput),

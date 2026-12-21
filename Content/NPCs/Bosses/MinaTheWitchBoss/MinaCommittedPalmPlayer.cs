@@ -7,6 +7,7 @@ using MonoMod.RuntimeDetour;
 using Terraria;
 using Terraria.DataStructures;
 using Terraria.Audio;
+using Terraria.Graphics.CameraModifiers;
 using Microsoft.Xna.Framework.Graphics;
 using helluvia01.Content.Particles;
 using Terraria.ID;
@@ -19,17 +20,19 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
 {
     private const int Slot = ImmunityCooldownID.Bosses;
     private const int PreLaunchGraceTicks = 5;
+    private const int EarlyDashMercyTicks = 8; // ~133 мс пощады за чуть ранний дэш в обычном состоянии и Чёрной сфере
     private static ulong _nextStrike;
     private readonly Dictionary<int, DashWindow> _windows = new();
 
     private ulong _lastDashTick;
     private int _lastDashSector = -1;
 
-    private sealed class DashWindow(MinaTheWitchBoss boss, ulong sequence, byte allowedSectorMask)
+    private sealed class DashWindow(MinaTheWitchBoss boss, ulong sequence, byte allowedSectorMask, float toMinaAngle)
     {
         internal readonly MinaTheWitchBoss Boss = boss;
         internal readonly ulong Sequence = sequence;
         internal readonly byte AllowedSectorMask = allowedSectorMask; // 0 = обычный рывок; >0 = битовая маска допустимых секторов 0..7
+        internal readonly float ToMinaAngle = toMinaAngle;            // Точное направление ОТ игрока В СТОРОНУ Мины
         internal int Remaining = MinaTheWitchBoss.PalmPursuitTicks;
         internal bool Evaded;
         internal bool ResultReceived;
@@ -57,16 +60,14 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         return orig(player, source, slot, dodgeable);
     }
 
-    private const int EvadeCueTicks = 17;
-    private const int ParryClashTicks = 24;
-    private bool _evadeCue;
-    private ulong _evadeCueBirth;
-    private Vector2 _evadeOrigin, _evadeAxis;
+    internal const int NormalParryClashTicks = 23;
+    private const int Phase2ParryClashTicks = 25;
 
     private bool _parryClashActive;
+    private bool _parryClashIsPhase2;
     private ulong _parryClashBirth;
     private Vector2 _parryClashOrigin;
-    private float _parryClashAngle;
+    private float _parryClashToMinaAngle;
     private int _phase2ParryStreak;
 
     internal void ResetPhase2ParryStreak() => _phase2ParryStreak = 0;
@@ -74,61 +75,110 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
     public override void OnEnterWorld()
     {
         _windows.Clear();
-        _evadeCue = false;
         _parryClashActive = false;
+        _parryClashIsPhase2 = false;
         _phase2ParryStreak = 0;
         _lastDashTick = 0;
         _lastDashSector = -1;
     }
 
+    private int CurrentParryDuration => _parryClashIsPhase2 ? Phase2ParryClashTicks : NormalParryClashTicks;
+
     private bool EvadeCueActive =>
-        ((_evadeCue && Main.GameUpdateCount - _evadeCueBirth < EvadeCueTicks) ||
-         (_parryClashActive && Main.GameUpdateCount - _parryClashBirth < ParryClashTicks)) &&
+        _parryClashActive && Main.GameUpdateCount - _parryClashBirth < (ulong)CurrentParryDuration &&
         Player.active && !Player.dead;
 
     internal static bool LocalEvadeCueActive => !Main.dedServ && !Main.gameMenu &&
         (Main.LocalPlayer.GetModPlayer<MinaCommittedPalmPlayer>().EvadeCueActive || FlawlessAdvancePlayer.LocalBurstActive);
 
-    private void PlayEvadeCue(MinaTheWitchBoss? evadedBoss = null)
+    /// <summary>
+    /// Единая тактильная отдача успешного парирования/блокирования рывка Мины
+    /// (используется и в обычном бою, и в переходной фазе, и в Белой сфере; без black+red).
+    /// </summary>
+    internal static void EmitParryImpactFeedback(Vector2 originWorld, float toMinaAngle, bool isPhase2Transition, int streak = 1)
     {
-        if (Main.dedServ || Player.whoAmI != Main.myPlayer || Player.dead) return;
-        _evadeCueBirth = Main.GameUpdateCount;
-        _evadeCue = true;
-        _evadeOrigin = Player.Center;
-        _evadeAxis = Player.velocity.SafeNormalize(new Vector2(Player.direction, 0f));
-        Color pearl = new(181, 221, 255);
-        EffectDrawing.SpawnParallaxNeedleWave(_evadeOrigin, 10, 3f, 14f, pearl, Color.White,
-            drag: 0.87f, minLife: 8, maxLife: 17, lengthScale: 0.78f,
-            coneAngle: _evadeAxis.ToRotation() + MathHelper.Pi, coneSpread: 0.62f);
-        SoundEngine.PlaySound(SoundID.Item29 with { Volume = 0.34f, Pitch = 0.58f }, _evadeOrigin);
+        if (Main.dedServ)
+            return;
 
-        if (evadedBoss is { IsPhase2RushActive: true })
-            PlayPhase2ParryClash(evadedBoss);
-        else if (evadedBoss is not null && Player.HasBuff<FlawlessAdvanceBuff>())
-            Player.GetModPlayer<FlawlessAdvancePlayer>().TriggerAzureParryCounter(evadedBoss, _evadeOrigin, _evadeAxis.ToRotation());
+        Vector2 recoilDir = -toMinaAngle.ToRotationVector2();
+        float pitchUp = isPhase2Transition ? Math.Min(0.45f, Math.Max(0, streak - 1) * 0.08f) : 0f;
+        Color flashCol = isPhase2Transition && streak >= 3 ? new Color(255, 214, 122) : new Color(128, 232, 255);
+
+        // 1. Чёткий металлический звон + энергия отражения
+        SoundEngine.PlaySound(SoundID.Item71 with { Volume = isPhase2Transition ? 0.84f : 0.72f, Pitch = (isPhase2Transition ? 0.22f : 0.30f) + pitchUp }, originWorld);
+        SoundEngine.PlaySound(SoundID.Item29 with { Volume = isPhase2Transition ? 0.70f : 0.62f, Pitch = (isPhase2Transition ? 0.45f : 0.56f) + pitchUp }, originWorld);
+        SoundEngine.PlaySound(SoundID.Tink with { Volume = isPhase2Transition ? 0.68f : 0.58f, Pitch = (isPhase2Transition ? 0.58f : 0.66f) + pitchUp }, originWorld);
+        if (isPhase2Transition)
+            SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.70f, Pitch = 0.30f + pitchUp }, originWorld);
+
+        // 2. Короткий направленный толчок камеры по отдаче от блока
+        Main.instance.CameraModifiers.Add(new PunchCameraModifier(
+            originWorld,
+            recoilDir,
+            strength: isPhase2Transition ? 13.5f : 8.5f,
+            vibrationCyclesPerSecond: isPhase2Transition ? 17f : 18f,
+            frames: isPhase2Transition ? 13 : 10,
+            distanceFalloff: 2000f,
+            uniqueIdentity: "MinaParryClash"
+        ));
+
+        // 3. Лёгкий оптический импульс кадра (чисто-лазурный/золотой, БЕЗ black+red!)
+        ScreenPostProcessSystem.RequestSoftScreenFlash(flashCol, isPhase2Transition ? 0.16f : 0.11f, 1, isPhase2Transition ? 10 : 8, originWorld);
+        ScreenPostProcessSystem.TriggerFisheye(originWorld, strength: isPhase2Transition ? -0.26f : -0.17f, radius: isPhase2Transition ? 0.96f : 0.86f, decay: 0.24f);
+        ScreenPostProcessSystem.TriggerPixelSort(originWorld, strength: isPhase2Transition ? 0.74f : 0.38f, angle: toMinaAngle,
+            threshold: isPhase2Transition ? 0.15f : 0.20f, streakLength: isPhase2Transition ? 0.21f : 0.12f, decay: isPhase2Transition ? 0.22f : 0.28f);
+
+        if (isPhase2Transition)
+            ScreenPostProcessSystem.TriggerEdgeDepth(originWorld, strength: 0.44f, radius: 1.15f, decay: 0.22f);
+
+        // 4. Иглы и искры строго в боковые крылья и обратно к Мине
+        EffectDrawing.SpawnMinaParryDeflectParticles(originWorld, toMinaAngle, isPhase2Transition, streak);
     }
 
-    private void PlayPhase2ParryClash(MinaTheWitchBoss boss)
+    private void PlayEvadeCue(MinaTheWitchBoss? evadedBoss, float toMinaAngle)
+    {
+        if (Main.dedServ || Player.whoAmI != Main.myPlayer || Player.dead) return;
+
+        Vector2 toMinaDir = toMinaAngle.ToRotationVector2();
+        Vector2 clashOrigin = Player.Center + toMinaDir * 12f;
+
+        // 1. Переходная 2-я фаза
+        if (evadedBoss is { IsPhase2RushActive: true })
+        {
+            PlayPhase2ParryClash(evadedBoss, clashOrigin, toMinaAngle);
+            return;
+        }
+
+        // 2. Усиленная контратака под баффом FLAWLESS ADVANCE
+        if (evadedBoss is not null && Player.HasBuff<FlawlessAdvanceBuff>())
+        {
+            Player.GetModPlayer<FlawlessAdvancePlayer>().TriggerAzureParryCounter(evadedBoss, clashOrigin, toMinaAngle);
+            return;
+        }
+
+        // 3. Постоянный эффект блокирования (эффектный, но легче переходной фазы и без black+red!)
+        _parryClashActive = true;
+        _parryClashIsPhase2 = false;
+        _parryClashBirth = Main.GameUpdateCount;
+        _parryClashOrigin = clashOrigin;
+        _parryClashToMinaAngle = toMinaAngle;
+
+        EmitParryImpactFeedback(clashOrigin, toMinaAngle, isPhase2Transition: false, streak: 1);
+    }
+
+    private void PlayPhase2ParryClash(MinaTheWitchBoss boss, Vector2 clashOrigin, float toMinaAngle)
     {
         _phase2ParryStreak++;
         _parryClashActive = true;
+        _parryClashIsPhase2 = true;
         _parryClashBirth = Main.GameUpdateCount;
-        _parryClashOrigin = Player.Center + _evadeAxis * 14f;
-        _parryClashAngle = _evadeAxis.ToRotation();
+        _parryClashOrigin = clashOrigin;
+        _parryClashToMinaAngle = toMinaAngle;
 
         boss.NotifyPhase2ParryClash(_parryClashOrigin, _phase2ParryStreak);
-
-        float pitchUp = Math.Min(0.45f, (_phase2ParryStreak - 1) * 0.08f);
-        SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.72f, Pitch = 0.30f + pitchUp }, _parryClashOrigin);
-        SoundEngine.PlaySound(SoundID.Item71 with { Volume = 0.85f, Pitch = 0.22f + pitchUp }, _parryClashOrigin);
+        EmitParryImpactFeedback(_parryClashOrigin, toMinaAngle, isPhase2Transition: true, streak: _phase2ParryStreak);
 
         Color clashCol = _phase2ParryStreak >= 3 ? new Color(255, 214, 112) : new Color(128, 232, 255);
-        EffectDrawing.SpawnParallaxNeedleWave(_parryClashOrigin, 28, 12f, 36f, clashCol, Color.White,
-            drag: 0.88f, minLife: 12, maxLife: 24, lengthScale: 1.35f);
-
-        ScreenPostProcessSystem.TriggerPixelSort(_parryClashOrigin, 0.80f, _parryClashAngle, 0.14f, 0.22f, 0.22f);
-        ScreenPostProcessSystem.RequestSoftScreenFlash(clashCol, 0.18f, 1, 10, _parryClashOrigin);
-
         string label = _phase2ParryStreak >= 5
             ? $"OVERDRIVE x{_phase2ParryStreak}!"
             : (_phase2ParryStreak > 1 ? $"PARRY x{_phase2ParryStreak}!" : "PARRY!");
@@ -140,29 +190,23 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         if (!LocalEvadeCueActive) return;
         var cue = Main.LocalPlayer.GetModPlayer<MinaCommittedPalmPlayer>();
 
-        if (cue._evadeCue && Main.GameUpdateCount - cue._evadeCueBirth < EvadeCueTicks)
+        if (cue._parryClashActive)
         {
-            float t = (Main.GameUpdateCount - cue._evadeCueBirth) / (float)EvadeCueTicks;
-            float ease = 1f - (1f - t) * (1f - t);
-            float fade = (1f - t) * (1f - t);
-            Vector2 p = cue._evadeOrigin - Main.screenPosition + cue._evadeAxis * (16f * ease);
-            float angle = cue._evadeAxis.ToRotation();
-            Texture2D ring = EffectDrawing.SoftShockwaveRing;
-            Color pearl = new(190, 229, 255);
-            float diameter = 26f + 94f * ease;
-            sb.Draw(ring, p, null, EffectDrawing.Emission(pearl, 0.55f * fade),
-                angle, ring.Size() * 0.5f, new Vector2(diameter * 0.35f / ring.Width, diameter / ring.Height),
-                SpriteEffects.None, 0f);
-            EffectDrawing.DrawSharpCrossFlare(p, angle, 0.16f + 0.68f * t, 78f, 5f,
-                new Color(30, 42, 72), pearl, Color.White, fade * 0.85f, 0.35f);
-        }
-
-        if (cue._parryClashActive && Main.GameUpdateCount - cue._parryClashBirth < ParryClashTicks)
-        {
-            float p = (Main.GameUpdateCount - cue._parryClashBirth) / (float)ParryClashTicks;
-            EffectDrawing.DrawMinaParryClashImpact(
-                sb, cue._parryClashOrigin, cue._parryClashAngle, p, Math.Max(1, cue._phase2ParryStreak), targetTransform
-            );
+            int dur = cue.CurrentParryDuration;
+            ulong age = Main.GameUpdateCount - cue._parryClashBirth;
+            if (age < (ulong)dur)
+            {
+                float p = age / (float)dur;
+                EffectDrawing.DrawMinaParryClashImpact(
+                    sb: sb,
+                    originWorld: cue._parryClashOrigin,
+                    toMinaAngle: cue._parryClashToMinaAngle,
+                    progress: p,
+                    streak: cue._parryClashIsPhase2 ? Math.Max(1, cue._phase2ParryStreak) : 1,
+                    transformMatrix: targetTransform,
+                    isPhase2Transition: cue._parryClashIsPhase2
+                );
+            }
         }
 
         FlawlessAdvancePlayer.DrawLocalAzureParry(sb, targetTransform);
@@ -230,15 +274,29 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
     {
         int slot = boss.NPC.whoAmI;
         if (_windows.TryGetValue(slot, out var previous) && sequence <= previous.Sequence) return;
-        var window = new DashWindow(boss, sequence, allowedSectorMask);
 
-        bool recentDash = !Player.dead && _lastDashTick != 0 && Main.GameUpdateCount - _lastDashTick <= PreLaunchGraceTicks;
-        if (recentDash &&
-            ((allowedSectorMask != 0 && SectorMatchesMask(allowedSectorMask, _lastDashSector)) ||
-             (allowedSectorMask == 0 && Player.HasBuff<FlawlessAdvanceBuff>())))
+        Vector2 toBoss = boss.NPC.Center - Player.Center;
+        float toMinaAngle = toBoss.LengthSquared() > 16f
+            ? toBoss.ToRotation()
+            : (boss.NPC.spriteDirection >= 0 ? MathHelper.Pi : 0f);
+
+        var window = new DashWindow(boss, sequence, allowedSectorMask, toMinaAngle);
+
+        if (!Player.dead && _lastDashTick != 0)
         {
-            window.Evaded = true;
-            PlayEvadeCue(boss);
+            ulong dashAge = Main.GameUpdateCount - _lastDashTick;
+            bool allowNormalOrBlackMercy = allowedSectorMask == 0 && !boss.IsPhase2RushActive && !boss.StarsOpen && !boss.IvorySkyActive;
+            bool preLaunchEvade =
+                (allowedSectorMask != 0 && dashAge <= PreLaunchGraceTicks && SectorMatchesMask(allowedSectorMask, _lastDashSector)) ||
+                (allowNormalOrBlackMercy && dashAge <= EarlyDashMercyTicks) ||
+                (allowedSectorMask == 0 && Player.HasBuff<FlawlessAdvanceBuff>() && dashAge <= PreLaunchGraceTicks);
+
+            if (preLaunchEvade)
+            {
+                window.Evaded = true;
+                _lastDashTick = 0;
+                PlayEvadeCue(boss, window.ToMinaAngle);
+            }
         }
 
         _windows[slot] = window;
@@ -265,6 +323,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         bool usedForPalm = false;
         bool newEvade = false;
         MinaTheWitchBoss? evadedBoss = null;
+        float evadedToMinaAngle = 0f;
 
         foreach (var entry in _windows)
         {
@@ -285,6 +344,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
                     {
                         newEvade = true;
                         evadedBoss = window.Boss;
+                        evadedToMinaAngle = window.ToMinaAngle;
                     }
                     window.Evaded = usedForPalm = true;
                 }
@@ -296,7 +356,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
             if (--window.Remaining == 0 && window.ResultReceived && !window.Evaded)
                 Apply(window.Boss, window.Angle);
         }
-        if (newEvade) PlayEvadeCue(evadedBoss);
+        if (newEvade) PlayEvadeCue(evadedBoss, evadedToMinaAngle);
         return usedForPalm;
     }
 
@@ -330,7 +390,6 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         }
         if (damage <= 0) return;
 
-        // Palmhit снимает бафф FLAWLESS ADVANCE!
         Player.GetModPlayer<FlawlessAdvancePlayer>().BreakOnPalmHit();
         ScreenPostProcessSystem.MinaImpact(false);
         boss.TriggerThroughPierceEruption(Player, direction, confirmedDashHit: true);

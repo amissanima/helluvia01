@@ -76,12 +76,26 @@ public sealed partial class MinaTransientVfxProjectile : ModProjectile, IMinaDef
         float open = Math.Clamp(Age / 5f, 0f, 1f);
         Color gold = new Color(255, 159, 48, 0) * fade;
         Color white = new Color(255, 241, 202, 0) * fade;
+        Texture2D diamond = EffectDrawing.SoftSharpDiamond;
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        // Острые сужающиеся лучи разлома прямо из центральной точки (без блочного прямоугольника!)
         for (int i = -2; i <= 2; i++)
         {
-            Vector2 knuckle = center + normal * (i * 6f);
-            Vector2 finger = knuckle + axis * (32f - i * i * 4f) + normal * (i * 3f);
-            MinaTheWitchBoss.Stroke(sb, knuckle - axis * 11f, knuckle + axis * 6f, 6f, gold);
-            MinaTheWitchBoss.Stroke(sb, knuckle + axis * 7f, finger, 3f, white);
+            Vector2 root = center + normal * (i * 3.2f);
+            Vector2 finger = center + axis * (30f - i * i * 3.5f) + normal * (i * 8.5f);
+            Vector2 seg = finger - root;
+            float segLen = seg.Length();
+            if (segLen > 1f)
+            {
+                float segRot = seg.ToRotation();
+                Vector2 mid = (root + finger) * 0.5f;
+                sb.Draw(diamond, mid, null, gold * 0.85f, segRot, diamOrig,
+                    new Vector2(segLen / diamond.Width, 4.6f / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, mid, null, white * 0.92f, segRot, diamOrig,
+                    new Vector2((segLen * 0.86f) / diamond.Width, 2.0f / diamond.Height), SpriteEffects.None, 0f);
+            }
+
             Vector2 prev = finger;
             for (int j = 1; j <= 6; j++)
             {
@@ -259,7 +273,7 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
     {
         0 => (Firing || StarsArmed) ? null : false,
         1 => BlackCanDamage ? null : false,
-        2 => WhiteCanDamage ? null : false,
+        2 => false,
         _ => false
     };
 
@@ -274,17 +288,12 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
         {
             modifiers.Knockback *= 0.25f;
         }
-        else if (SlotIndex == 2 && WhiteWaveFiring)
-        {
-            modifiers.SetMaxDamage(11);
-            modifiers.Knockback *= 0.12f;
-        }
     }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
     {
         if (SlotIndex == 1) return BlackColliding(targetHitbox);
-        if (SlotIndex == 2) return WhiteColliding(targetHitbox);
+        if (SlotIndex == 2) return false;
 
         if (StarsArmed) return TouchesStar(targetHitbox);
         if (!Firing) return false;
@@ -320,7 +329,8 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
         if (!WardCasting && Age > 0 && Age <= 9)
             boss.PublishWardGesture(SlotIndex, 1, (Age - 1f) / 9f);
 
-        if (!Scattered && !BlackFieldActive && !WhiteFieldActive)
+        bool whiteArenaOpen = boss.WhiteWard is { WhiteFieldActive: true };
+        if (!Scattered && !BlackFieldActive && !WhiteFieldActive && !whiteArenaOpen)
             Lighting.AddLight(Projectile.Center, SlotIndex switch
             {
                 0 => new Vector3(1.1f, 0.03f, 0.07f),
@@ -331,6 +341,11 @@ public sealed partial class MinaAmuletWardOrbProjectile : ModProjectile
 
     public override bool PreDraw(ref Color lightColor)
     {
+        int bi = BossIndex;
+        if (bi >= 0 && bi < Main.maxNPCs && Main.npc[bi].active &&
+            Main.npc[bi].ModNPC is MinaTheWitchBoss boss && boss.WhiteWard is { WhiteFieldActive: true })
+            return false;
+
         DrawWard(Main.spriteBatch);
         return false;
     }

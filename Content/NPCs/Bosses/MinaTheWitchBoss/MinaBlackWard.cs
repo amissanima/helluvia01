@@ -15,25 +15,21 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaAmuletWardOrbProjectile
 {
-    // --- ЧЁРНАЯ СФЕРА (SlotIndex == 1): Безопасный Конус Бездны под Рывки Мины ---
-    // Акт 1: 5 перестановок (Сверху/Снизу/Слева/Справа -> 2.0 сек активного конуса)
-    // Акт 2 (Финал): Статичный конус -> Превращение глифов в звёзды (56 тиков)
-    //        -> Протекание линий созвездий (64 тика) -> Вспышка -> Плавное вращение (7.0 сек)!
     private const int BlackStaticShots = 5;
     private const int BlackJump = 8;
     private const int BlackTelegraph = 30;
     private const int BlackLocked = 14;
-    private const int BlackHold = 120;      // 2.0 секунды
+    private const int BlackHold = 120;
     private const int BlackFade = 12;
-    private const int BlackCycle = BlackJump + BlackTelegraph + BlackHold + BlackFade; // 170 тиков
+    private const int BlackCycle = BlackJump + BlackTelegraph + BlackHold + BlackFade;
 
-    private const int BlackStaticEnd = BlackStaticShots * BlackCycle; // 850
+    private const int BlackStaticEnd = BlackStaticShots * BlackCycle;
     private const int BlackSpinPrep = 24;
     private const int BlackSpinJump = 10;
     private const int BlackSpinTelegraph = 32;
-    private const int BlackMorphTicks = 56;       // Глифы превращаются в красные и белые звёзды
-    private const int BlackThreadTicks = 64;      // Линии созвездий текут между звёздами
-    private const int BlackSpinRotateHold = 420;  // 7.0 сек медленного вращения после вспышки!
+    private const int BlackMorphTicks = 56;
+    private const int BlackThreadTicks = 64;
+    private const int BlackSpinRotateHold = 420;
     private const int BlackSpinFade = 24;
 
     private const int BlackSpinStart = BlackStaticEnd + BlackSpinPrep;
@@ -47,14 +43,14 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
     private const float BlackSpawnOffsetPx = 245f;
     private const float BlackSafeConeHalfAngle = 0.52f;
-    private const float BlackSpinAngularSpeed = 0.0076f;  // Чуть медленнее (~26°/сек), удобно следить за Миной!
+    private const float BlackSpinAngularSpeed = 0.0076f;
     private const float BlackBeamLength = 2600f;
 
     private int _blackLastCardinal = -1;
     private float _blackSpinDir = 1f;
     private float _blackFlashPulse;
+    private float _blackDashStarFlash;
 
-    // Параметры ИЗОЛИРОВАННОГО PixelSort (применяется ТОЛЬКО к RenderTarget тьмы, не задевая игрока и лазеры!)
     private float _voidSortIntensity;
     private float _voidSortAngle;
     private float _voidSortStreak = 0.28f;
@@ -100,6 +96,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         _fracturePlayed = false;
         _blackLastCardinal = -1;
         _voidSortIntensity = 0f;
+        _blackDashStarFlash = 0f;
 
         if (key is "spin" or "collapse")
         {
@@ -138,6 +135,17 @@ public sealed partial class MinaAmuletWardOrbProjectile
         if (_blackFlashPulse > 0f)
             _blackFlashPulse = Math.Max(0f, _blackFlashPulse - 0.08f);
 
+        // Вспышка красных звёзд Бездны белым в последний момент, когда Мина начинает рывок!
+        float targetDashStarFlash = 0f;
+        if (boss.IsPalmLaunchFlash)
+            targetDashStarFlash = 1.0f;
+        else if (boss.PalmWarningTicks is > 0 and <= 4)
+            targetDashStarFlash = MathHelper.SmoothStep(0.35f, 0.95f, (5 - boss.PalmWarningTicks) / 4f);
+
+        _blackDashStarFlash = targetDashStarFlash > _blackDashStarFlash
+            ? targetDashStarFlash
+            : Math.Max(0f, _blackDashStarFlash - 0.16f);
+
         if (_voidSortIntensity > 0.002f)
         {
             _voidSortIntensity = MathHelper.Lerp(_voidSortIntensity, 0f, _voidSortDecay);
@@ -151,7 +159,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
         if (boss.NPC.target >= Main.maxPlayers) return;
         Player target = Main.player[boss.NPC.target];
 
-        // Во ВСЮ активную фазу Чёрной сферы — сильно сдвигаем углы экрана на игрока (эффект глубины в центре)!
         if (BlackAbyssOpen && !Main.dedServ && Main.LocalPlayer.active)
         {
             float breathe = 0.10f * MathF.Sin(Main.GlobalTimeWrappedHourly * 4.5f);
@@ -160,9 +167,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
             ScreenPostProcessSystem.TriggerFisheye(Main.LocalPlayer.Center, strength: BlackSpinRotating ? -0.24f : -0.18f, radius: 1.06f, decay: 0.16f);
         }
 
-        // =====================================================================
-        // АКТ 1: 5 СТАТИЧНЫХ БЕЗОПАСНЫХ КОНУСОВ (Сверху / Снизу / Слева / Справа)
-        // =====================================================================
         if (BlackInStatic)
         {
             int step = BlackStep;
@@ -218,7 +222,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
             return;
         }
 
-        // Короткий треск перед финальным конусом
         if (Age > BlackStaticEnd && Age <= BlackSpinStart)
         {
             if (Age == BlackStaticEnd + 1 && !Main.dedServ)
@@ -229,9 +232,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
             return;
         }
 
-        // =====================================================================
-        // АКТ 2 (ФИНАЛ): МОРФ ГЛИФОВ В ЗВЁЗДЫ -> ЛИНИИ СОЗВЕЗДИЙ -> ВСПЫШКА -> МЕДЛЕННОЕ ВРАЩЕНИЕ
-        // =====================================================================
         if (BlackInSpin)
         {
             int spinAge = Age - BlackSpinStart;
@@ -278,25 +278,21 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
             if (BlackSpinFiring)
             {
-                // 1. Старт конуса + превращение глифов в красные и белые звёзды (лазеры ПОКА стоят на месте!)
                 if (Age == BlackSpinFireAt && !Main.dedServ)
                 {
                     PlayVoidConeOpenBurst(isFinale: false);
                     SoundEngine.PlaySound(SoundID.Item29 with { Pitch = 0.25f, Volume = 0.95f }, Projectile.Center);
                 }
 
-                // Лёгкий abyss-only PixelSort во время морфа глифов
                 if (Age >= BlackSpinFireAt && Age < BlackSpinThreadAt && !Main.dedServ && (Age - BlackSpinFireAt) == 24)
                     TriggerVoidOnlyPixelSort(0.88f, _aim + MathHelper.PiOver2, streak: 0.28f, decay: 0.14f);
 
-                // 2. Старт протекания линий созвездий между звёздами (лазеры всё ещё СТОЯТ на месте!)
                 if (Age == BlackSpinThreadAt && !Main.dedServ)
                 {
                     SoundEngine.PlaySound(SoundID.Item119 with { Pitch = 0.15f, Volume = 1.0f }, Projectile.Center);
                     TriggerVoidOnlyPixelSort(0.95f, _aim, streak: 0.32f, decay: 0.13f);
                 }
 
-                // 3. ТОЛЬКО ПОСЛЕ СОЗВЕЗДИЯ -> МОЩНАЯ ВСПЫШКА И СТАРТ ПЛАВНОГО ВРАЩЕНИЯ ЛАЗЕРОВ!
                 if (Age == BlackSpinRotateAt && !Main.dedServ)
                     PlayVoidConeOpenBurst(isFinale: true);
 
@@ -311,14 +307,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 }
                 else if (!Main.dedServ)
                 {
-                    // Во время морфа и созвездий чёрный огонь и дым уже бьют наружу от лазеров
                     TickVoidAbyssAtmosphere(Age - BlackSpinFireAt, isFinale: false, suppressInverts: true);
                 }
             }
             return;
         }
 
-        // Стыковка обратно на орбиту
         float back = (Age - BlackDockAt) / (float)BlackDock;
         if (Age == BlackDockAt)
             _fracture = Projectile.Center;
@@ -328,6 +322,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
             Projectile.ai[2] = -BlackCooldown;
             _fieldAnchored = false;
             _voidSortIntensity = 0f;
+            _blackDashStarFlash = 0f;
             if (Main.netMode != NetmodeID.MultiplayerClient)
                 boss.ReleaseWardSlot(1);
             Projectile.netUpdate = Main.netMode != NetmodeID.MultiplayerClient;
@@ -346,7 +341,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
         ShakeVoid(isFinale ? 25f : 13f);
 
-        // PixelSort запускаем ТОЛЬКО на изолированный слой тьмы!
         TriggerVoidOnlyPixelSort(isFinale ? 1.18f : 0.92f, _aim + MathHelper.PiOver2, streak: isFinale ? 0.42f : 0.28f, decay: 0.13f);
 
         if (!reduce)
@@ -377,7 +371,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
         bool reduce = ModContent.GetInstance<MinaVisualConfig>().ReduceFlashes;
         var pal = EffectDrawing.MinaVoidWardPalette.Default;
 
-        // Постоянный выплеск чёрного дыма и багровых искр строго НАРУЖУ от границ конуса
         if (holdTick % 3 == 0)
         {
             for (int side = -1; side <= 1; side += 2)
@@ -402,7 +395,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
             }
         }
 
-        // Сильный ИЗОЛИРОВАННЫЙ PixelSort исключительно по глифам и звёздам во тьме!
         int sortPeriod = isFinale ? 58 : 42;
         if (holdTick > 0 && holdTick % sortPeriod == 0)
         {
@@ -413,7 +405,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
         if (suppressInverts) return;
 
-        // Пара резких BW-инверсий / мерцаний
         bool invertBeat = isFinale
             ? (holdTick is 84 or 90 or 204 or 210 or 324 or 330)
             : (holdTick is 52 or 58 or 96);
@@ -529,7 +520,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
             abyssAlpha: abyssOpacity,
             morphProgress: BlackMorphProgress,
             constellationProgress: BlackConstellationProgress,
-            flashPulse: _blackFlashPulse
+            flashPulse: _blackFlashPulse,
+            dashStarFlash: _blackDashStarFlash
         );
     }
 
@@ -558,7 +550,8 @@ public sealed partial class MinaAmuletWardOrbProjectile
             targetTransform: transform,
             canvasWidth: canvasWidth,
             canvasHeight: canvasHeight,
-            preSortedAbyssTexture: preSortedAbyss
+            preSortedAbyssTexture: preSortedAbyss,
+            dashStarFlash: _blackDashStarFlash
         );
 
         DrawBlackOrbBody(sb, firing ? 1f : telegraphT, isFinale, transform);

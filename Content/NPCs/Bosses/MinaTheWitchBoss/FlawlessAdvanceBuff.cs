@@ -37,7 +37,7 @@ public sealed class FlawlessAdvanceBuff : ModBuff
 public sealed class FlawlessAdvancePlayer : ModPlayer
 {
     private const int HistoryCapacity = 10;
-    private const int AzureParryBurstTicks = 30;
+    private const int AzureParryBurstTicks = 28;
 
     private readonly Vector2[] _posHistory = new Vector2[HistoryCapacity];
     private int _historyCount;
@@ -46,7 +46,7 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
     private bool _azureBurstActive;
     private ulong _azureBurstBirth;
     private Vector2 _azureBurstOrigin;
-    private float _azureBurstAngle;
+    private float _azureBurstToMinaAngle;
 
     public bool IsActive => Player.HasBuff<FlawlessAdvanceBuff>();
 
@@ -73,10 +73,6 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
         _lastVanillaDashDelay = 0;
     }
 
-    /// <summary>
-    /// Снимает бафф FLAWLESS ADVANCE, если игрок получил удар рывком ладони Мины (palmhit).
-    /// Флаг FlawlessPhase2RushAchieved на самом боссе при этом сохраняется для особого лута.
-    /// </summary>
     internal void BreakOnPalmHit()
     {
         if (!IsActive)
@@ -94,7 +90,6 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
 
     public override void OnHurt(Player.HurtInfo info)
     {
-        // Любой полученный урон во время 15-секундной переходной атаки снимает условие безупречного прохождения
         if (!MinaScenePass.IsPhase2RushActive)
             return;
 
@@ -194,7 +189,7 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
         azureOffset = rawAzure;
     }
 
-    internal void TriggerAzureParryCounter(MinaTheWitchBoss boss, Vector2 clashWorld, float dashAngle)
+    internal void TriggerAzureParryCounter(MinaTheWitchBoss boss, Vector2 clashWorld, float toMinaAngle)
     {
         if (!IsActive || Player.dead)
             return;
@@ -202,25 +197,34 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
         _azureBurstActive = true;
         _azureBurstBirth = Main.GameUpdateCount;
         _azureBurstOrigin = clashWorld;
-        _azureBurstAngle = dashAngle;
+        _azureBurstToMinaAngle = toMinaAngle;
 
-        boss.ApplyFlawlessAdvanceParryDamage(Player, dashAngle.ToRotationVector2());
+        boss.ApplyFlawlessAdvanceParryDamage(Player, toMinaAngle.ToRotationVector2());
 
         if (Main.dedServ || Player.whoAmI != Main.myPlayer)
             return;
 
         Color electricAzure = new(52, 220, 255);
 
-        SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.95f, Pitch = 0.25f }, clashWorld);
-        SoundEngine.PlaySound(SoundID.Item74 with { Volume = 0.85f, Pitch = 0.35f }, clashWorld);
-        SoundEngine.PlaySound(SoundID.Shatter with { Volume = 0.65f, Pitch = 0.40f }, clashWorld);
+        SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.84f, Pitch = 0.25f }, clashWorld);
+        SoundEngine.PlaySound(SoundID.Item74 with { Volume = 0.72f, Pitch = 0.35f }, clashWorld);
+        SoundEngine.PlaySound(SoundID.Shatter with { Volume = 0.55f, Pitch = 0.40f }, clashWorld);
 
-        ScreenPostProcessSystem.RequestSoftScreenFlash(electricAzure, peakAlpha: 0.36f, fadeInTicks: 1, fadeOutTicks: 16, worldCenter: clashWorld);
-        ScreenPostProcessSystem.TriggerPixelSort(clashWorld, 0.95f, dashAngle, 0.12f, 0.28f, 0.18f);
-        ScreenPostProcessSystem.TriggerEdgeDepth(clashWorld, 0.88f, 1.20f, 0.14f);
+        ScreenPostProcessSystem.RequestSoftScreenFlash(electricAzure, peakAlpha: 0.20f, fadeInTicks: 1, fadeOutTicks: 13, worldCenter: clashWorld);
+        ScreenPostProcessSystem.TriggerPixelSort(clashWorld, 0.75f, toMinaAngle, 0.14f, 0.22f, 0.22f);
+        ScreenPostProcessSystem.TriggerEdgeDepth(clashWorld, 0.65f, 1.18f, 0.18f);
 
-        EffectDrawing.SpawnParallaxNeedleWave(clashWorld, 36, 14f, 44f, electricAzure, Color.White,
-            drag: 0.88f, minLife: 14, maxLife: 28, lengthScale: 1.55f);
+        // Лазурный выброс по боковым крыльям + обратная волна в сторону Мины
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float wingAng = toMinaAngle + side * EffectDrawing.ParryDeflectWingAngleRad;
+            EffectDrawing.SpawnParallaxNeedleWave(clashWorld, 12, 10f, 36f, electricAzure, Color.White,
+                drag: 0.88f, minLife: 12, maxLife: 24, lengthScale: 1.35f,
+                coneAngle: wingAng, coneSpread: 0.38f);
+        }
+        EffectDrawing.SpawnParallaxNeedleWave(clashWorld, 12, 12f, 38f, electricAzure, Color.White,
+            drag: 0.89f, minLife: 12, maxLife: 22, lengthScale: 1.30f,
+            coneAngle: toMinaAngle, coneSpread: 0.38f);
 
         CombatText.NewText(Player.Hitbox, electricAzure, "FLAWLESS COUNTER!", dramatic: true);
     }
@@ -233,7 +237,7 @@ public sealed class FlawlessAdvancePlayer : ModPlayer
         EffectDrawing.DrawMinaFlawlessAzureParry(
             sb,
             modPlayer._azureBurstOrigin,
-            modPlayer._azureBurstAngle,
+            modPlayer._azureBurstToMinaAngle,
             p,
             targetTransform
         );

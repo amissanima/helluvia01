@@ -36,7 +36,7 @@ public sealed partial class MinaTheWitchBoss
     private int _strikeFollowupCount;
     private bool _palmFallbackCharging;
     private const int FinalPalmPauseTicks = 3;
-    internal const int PalmStarLeadTicks = 27; // +100ms (450 ms at 60 updates/s) before pursuit movement.
+    internal const int PalmStarLeadTicks = 27;
     internal const int PalmPursuitTicks = 6;
     private const int PalmRecoveryTicks = 11;
     private bool PalmPursuing => _isSuddenStrikeActive && _strikeTicks < PalmPursuitTicks;
@@ -210,7 +210,8 @@ public sealed partial class MinaTheWitchBoss
         if (TickSharpDashEngine(target))
             return;
 
-        int cycle = ScaledTicks(195);
+        // В 1-й фазе Мина не выпускает никаких снарядов сама — чистые финты, удары ладонью и триада сфер!
+        int cycle = ScaledTicks(144);
         int local = _stateTimer % cycle;
         HoverWithPeriodicReposition(target, 430f, 210f, 0.11f, 17f, allowChain: local != 10);
 
@@ -235,14 +236,6 @@ public sealed partial class MinaTheWitchBoss
             {
                 StartFeintChain(target, feintCount: Main.rand.Next(2, 4), strikesAtEnd: 1);
             }
-        }
-        else if (local == 118)
-        {
-            FireAxiomSparkFan(target, count: _orbProfile.SparkFanCount, spreadRad: 1.05f);
-            if (_orbProfile.UnlocksAxiomPrismNodes && _attackCycleIndex % 2 == 0)
-                SpawnAxiomPrismTriangle(target);
-            else if (_attackCycleIndex % 2 == 1)
-                FireMinaBlackHole(target);
         }
 
         if (local == cycle - 1)
@@ -507,7 +500,7 @@ public sealed partial class MinaTheWitchBoss
         StartFeintChain(target, feintCount: 1, strikesAtEnd: 0);
     }
 
-    internal void EmitSignatureDashLaunchVfx(Vector2 originWorld, float dashAngle, bool isSuddenStrike)
+    internal void EmitSignatureDashLaunchVfx(Vector2 originWorld, float dashAngle, bool isSuddenStrike, bool suppressScreenDistort = false)
     {
         if (!Main.dedServ) CaptureEcho(originWorld);
         if (_weaving) RecordSeal(originWorld, isSuddenStrike);
@@ -515,7 +508,7 @@ public sealed partial class MinaTheWitchBoss
         float backAngle = dashAngle + MathHelper.Pi;
 
         MinaAudio.PlayOneShot(isSuddenStrike ? MinaCue.SuddenStrikeLaunch : MinaCue.FeintSnap, originWorld);
-        PulseCamera(originWorld, backward, strength: isSuddenStrike ? 17.5f : 9.5f, vibrationCps: 16f, frames: isSuddenStrike ? 15 : 9);
+        PulseCamera(originWorld, backward, strength: isSuddenStrike ? (suppressScreenDistort ? 11.5f : 17.5f) : 9.5f, vibrationCps: 16f, frames: isSuddenStrike ? (suppressScreenDistort ? 11 : 15) : 9);
 
         EffectDrawing.SpawnParallaxNeedleWave(
             epicenterWorld: originWorld,
@@ -549,19 +542,26 @@ public sealed partial class MinaTheWitchBoss
 
         if (!Main.dedServ)
         {
-            ScreenPostProcessSystem.TriggerPixelSort(
-                worldCenter: originWorld,
-                strength: isSuddenStrike ? 0.88f : 0.69f,
-                angle: backAngle,
-                threshold: isSuddenStrike ? 0.12f : 0.16f,
-                streakLength: isSuddenStrike ? 0.27f : 0.18f,
-                decay: isSuddenStrike ? 0.16f : 0.22f
-            );
-            ScreenPostProcessSystem.TriggerFisheye(originWorld, strength: isSuddenStrike ? -0.38f : -0.22f, radius: isSuddenStrike ? 1.08f : 0.88f, decay: 0.16f);
-            ScreenPostProcessSystem.TriggerEdgeDepth(originWorld, strength: isSuddenStrike ? 0.56f : 0.30f, radius: 1.25f, decay: 0.16f);
+            if (!suppressScreenDistort)
+            {
+                ScreenPostProcessSystem.TriggerPixelSort(
+                    worldCenter: originWorld,
+                    strength: isSuddenStrike ? 0.88f : 0.69f,
+                    angle: backAngle,
+                    threshold: isSuddenStrike ? 0.12f : 0.16f,
+                    streakLength: isSuddenStrike ? 0.27f : 0.18f,
+                    decay: isSuddenStrike ? 0.16f : 0.22f
+                );
+                ScreenPostProcessSystem.TriggerFisheye(originWorld, strength: isSuddenStrike ? -0.38f : -0.22f, radius: isSuddenStrike ? 1.08f : 0.88f, decay: 0.16f);
+                ScreenPostProcessSystem.TriggerEdgeDepth(originWorld, strength: isSuddenStrike ? 0.56f : 0.30f, radius: 1.25f, decay: 0.16f);
 
-            if (isSuddenStrike && !IsPhase2RushActive)
-                ScreenPostProcessSystem.TriggerNuclearBw(originWorld, strength: 0.62f, contrast: 5.4f, flashBoost: 0.24f, decay: 0.28f);
+                if (isSuddenStrike && !IsPhase2RushActive)
+                    ScreenPostProcessSystem.TriggerNuclearBw(originWorld, strength: 0.62f, contrast: 5.4f, flashBoost: 0.24f, decay: 0.28f);
+            }
+            else
+            {
+                ScreenPostProcessSystem.TriggerFisheye(originWorld, strength: -0.14f, radius: 0.92f, decay: 0.20f);
+            }
 
             int dustCount = isSuddenStrike ? 38 : 24;
             for (int i = 0; i < dustCount; i++)

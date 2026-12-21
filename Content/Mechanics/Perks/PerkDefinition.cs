@@ -11,6 +11,7 @@ using Terraria.ModLoader.IO;
 using helluvia01.Content.Graphics;
 using helluvia01.Content.UI;
 using ReLogic.Graphics;
+using helluvia01.Content.Mechanics.Righteousness;
 
 namespace helluvia01.Content.Mechanics.Perks
 {
@@ -243,6 +244,20 @@ namespace helluvia01.Content.Mechanics.Perks
                 CustomTitleFont: gothicFont,
                 HeaderIcon: Icon
             );
+        }
+        /// <summary>Базовый сдвиг шкалы Праведности за интервал (отрицательный = Корапт).</summary>
+        public virtual float BaseRighteousnessDelta => RighteousnessConfig.GetDefaultPerkDelta(Rarity);
+
+        /// <summary>Итоговый сдвиг с учётом стаков и Палладиевой печати.</summary>
+        public virtual float GetRighteousnessDelta(Player player, int stacks)
+        {
+            if (stacks <= 0 || BaseRighteousnessDelta == 0f)
+                return 0f;
+
+            float scaled = BaseRighteousnessDelta * (1f + 0.5f * (stacks - 1));
+            return scaled < 0f
+                ? -PerkStatPipeline.ResolveDownside(player, Name, "CorruptionDrift", -scaled)
+                : PerkStatPipeline.Resolve(player, Name, "RighteousnessDrift", scaled);
         }
 
         public virtual void UpdatePassive(Player player, int stacks) { }
@@ -583,9 +598,14 @@ namespace helluvia01.Content.Mechanics.Perks
             ScreenDistortionProfile cd = cov.GetDistortion(Player, this);
             totalDistortion = ScreenDistortionProfile.Max(in totalDistortion, in cd);
              }
+
+             
             
             if (!Main.dedServ && Main.myPlayer == Player.whoAmI && !totalDistortion.IsEmpty)
             {
+                if (Player.TryGetModPlayer(out RighteousnessPlayer rp) && rp.DistortionMultiplier < 0.999f)
+                    totalDistortion = totalDistortion.Scale(rp.DistortionMultiplier);
+
                 totalDistortion.SubmitTo(Player.MountedCenter);
             }
         }

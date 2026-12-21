@@ -39,7 +39,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             GrantHellImmunities: false),
         Visual: VectorVisualProfile.Ashen);
 
-    // Сверхбыстрый 8-направленный профиль рывка под баффом FLAWLESS ADVANCE (если Vector of Perdition не надет)
     private static readonly AshenVectorProfile FlawlessAdvanceOmniDashProfile = new(
         Dash: new VectorDashProfile(
             DashSpeed: 27.5f,
@@ -122,12 +121,13 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     {
         if (!flawlessAdvance)
             return cfg.DashSpeed;
-        // Если надет Vector of Perdition / Ashen Vector — заметно разгоняем его; для FlawlessAdvanceOmniDashProfile уже 27.5f
         return cfg.DashSpeed >= 27f ? cfg.DashSpeed : cfg.DashSpeed * 1.38f;
     }
 
-    private int EffectiveCooldown(int baseCooldown, bool phase2Rush, bool flawlessAdvance)
+    private int EffectiveCooldown(int baseCooldown, bool phase2Rush, bool flawlessAdvance, bool whiteTunnel)
     {
+        if (whiteTunnel)
+            return Math.Min(baseCooldown, 5);
         if (flawlessAdvance)
             return Math.Max(7, Math.Min(10, (int)MathF.Round(baseCooldown * 0.40f)));
         return phase2Rush ? Math.Min(baseCooldown, 14) : baseCooldown;
@@ -181,12 +181,15 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         }
 
         bool phase2Rush = MinaScenePass.IsPhase2RushActive;
+        bool whiteTunnel = MinaScenePass.IsWhiteTunnelActive;
         bool flawless = HasFlawlessAdvance;
         var cfg = profile.Dash;
         var vis = profile.Visual;
         float speed = EffectiveDashSpeed(cfg, flawless);
 
-        if (flawless && cooldownTimer > 10)
+        if (whiteTunnel && cooldownTimer > 5)
+            cooldownTimer = 5;
+        else if (flawless && cooldownTimer > 10)
             cooldownTimer = 10;
         else if (phase2Rush && cooldownTimer > 14)
             cooldownTimer = 14;
@@ -207,7 +210,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         {
             Vector2 inputDir = ReadDashInput(cfg.AllowDiagonals || phase2Rush || flawless);
             if (inputDir != Vector2.Zero)
-                StartDash(inputDir, cfg, vis, speed);
+                StartDash(inputDir, cfg, vis, speed, whiteTunnel);
         }
 
         if (IsDashing)
@@ -241,7 +244,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             {
                 Player.velocity = dashDirection * (speed * cfg.ExitVelocityRetention);
                 int baseCd = triggeredVerticalRamThisDash ? cfg.VerticalRamCooldownTicks : cfg.CooldownTicks;
-                cooldownTimer = EffectiveCooldown(baseCd, phase2Rush, flawless);
+                cooldownTimer = EffectiveCooldown(baseCd, phase2Rush, flawless, whiteTunnel);
                 if (activeDashUsesHellTrail)
                     trailFadeTimer = TrailFadeDuration;
                 hitNpcIndices.Clear();
@@ -340,10 +343,10 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         return Vector2.Zero;
     }
 
-    private void StartDash(Vector2 direction, VectorDashProfile cfg, VectorVisualProfile vis, float speed)
+    private void StartDash(Vector2 direction, VectorDashProfile cfg, VectorVisualProfile vis, float speed, bool whiteTunnel)
     {
         dashDirection = direction;
-        dashTimer = cfg.DashDurationTicks;
+        dashTimer = whiteTunnel ? Math.Min(cfg.DashDurationTicks, 8) : cfg.DashDurationTicks;
         trailFadeTimer = 0;
         triggeredVerticalRamThisDash = false;
         activeDashUsesHellTrail = vis.UseHellTrail;

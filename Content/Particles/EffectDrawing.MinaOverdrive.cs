@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Graphics;
 using Terraria;
 using Terraria.GameContent;
+using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace helluvia01.Content.Particles;
@@ -264,95 +265,521 @@ public static partial class EffectDrawing
         }
     }
 
+    // =========================================================================
+    // REUSABLE 2.5D DIRECTIONAL SHOCKWAVE, AEGIS ARC & PARRY SIDE-DEFLECTION
+    // =========================================================================
+
+    /// <summary>
+    /// Угол разлёта отражённой энергии удара Мины по бокам от игрока при успешном блокировании
+    /// (~64° от направления на Мину: два симметричных боковых крыла вместо пробития сквозь спину).
+    /// </summary>
+    public const float ParryDeflectWingAngleRad = 1.12f;
+
+    /// <summary>
+    /// Изогнутая светящаяся дуга щита парирования перед игроком, обращённая навстречу удару Мины:
+    /// визуально ловит импульс и рассекает его в два боковых крыла!
+    /// </summary>
+    public static void DrawParryAegisArc(
+        SpriteBatch sb,
+        Vector2 originScreen,
+        float toMinaAngle,
+        float progress,
+        float startRadiusPx,
+        float endRadiusPx,
+        float maxThicknessPx,
+        Color primaryColor,
+        Color accentColor,
+        Color coreColor,
+        float opacity = 1f)
+    {
+        if (Main.dedServ || progress < 0f || progress >= 1f || opacity <= 0.01f)
+            return;
+
+        float p = Math.Clamp(progress, 0f, 1f);
+        float ease = 1f - MathF.Pow(1f - p, 2.8f);
+        float fade = MathF.Pow(1f - p, 1.42f) * opacity;
+        if (fade <= 0.01f)
+            return;
+
+        float radius = MathHelper.Lerp(startRadiusPx, endRadiusPx, ease);
+        float halfSpan = MathHelper.Lerp(0.86f, 1.16f, ease);
+        Vector2 centerBack = originScreen - toMinaAngle.ToRotationVector2() * (radius * 0.56f);
+
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        const int segs = 16;
+        Vector2 prev = centerBack + (toMinaAngle - halfSpan).ToRotationVector2() * radius;
+        for (int i = 1; i <= segs; i++)
+        {
+            float u = i / (float)segs;
+            float uMid = (i - 0.5f) / segs;
+            float a = MathHelper.Lerp(toMinaAngle - halfSpan, toMinaAngle + halfSpan, u);
+            Vector2 cur = centerBack + a.ToRotationVector2() * radius;
+            Vector2 delta = cur - prev;
+            float len = delta.Length();
+
+            if (len > 0.5f)
+            {
+                float rot = delta.ToRotation();
+                float archTaper = MathF.Pow(MathF.Sin(uMid * MathHelper.Pi), 0.72f);
+                float thick = maxThicknessPx * archTaper * (0.55f + 0.45f * fade);
+                float segAlpha = fade * (0.35f + 0.65f * archTaper);
+
+                sb.Draw(ribbon, prev, null, Emission(primaryColor, 0.58f * segAlpha),
+                    rot, ribOrig, new Vector2((len * 1.18f) / ribbon.Width, (thick * 2.25f) / ribbon.Height), SpriteEffects.None, 0f);
+                sb.Draw(ribbon, prev, null, Emission(accentColor, 0.88f * segAlpha),
+                    rot, ribOrig, new Vector2((len * 1.12f) / ribbon.Width, (thick * 1.10f) / ribbon.Height), SpriteEffects.None, 0f);
+                sb.Draw(ribbon, prev, null, Emission(coreColor, 0.98f * segAlpha),
+                    rot, ribOrig, new Vector2((len * 1.06f) / ribbon.Width, (thick * 0.42f) / ribbon.Height), SpriteEffects.None, 0f);
+            }
+            prev = cur;
+        }
+
+        // Яркая точка стыка прямо по центру щита (где удар Мины расщепляется!)
+        Vector2 apex = centerBack + toMinaAngle.ToRotationVector2() * radius;
+        float perpRot = toMinaAngle + MathHelper.PiOver2;
+        float apexLen = radius * 1.45f * (0.75f + 0.25f * ease);
+        sb.Draw(diamond, apex, null, Emission(primaryColor, 0.82f * fade),
+            perpRot, diamOrig, new Vector2(apexLen / diamond.Width, (maxThicknessPx * 1.15f) / diamond.Height), SpriteEffects.None, 0f);
+        sb.Draw(diamond, apex, null, Emission(coreColor, 0.98f * fade),
+            perpRot, diamOrig, new Vector2((apexLen * 0.74f) / diamond.Width, (maxThicknessPx * 0.44f) / diamond.Height), SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Направленный каскад 2.5D shockwave-колец (перспективно сжатые эллипсы + воздушный
+    /// конус прорыва, выстреливающие от игрока строго в сторону Мины!).
+    /// </summary>
+    public static void DrawDirectional25DShockwave(
+        SpriteBatch sb,
+        Vector2 originScreen,
+        float directionAngle,
+        float progress,
+        int ringCount,
+        float maxTravelPx,
+        float startDiamPx,
+        float maxDiamPx,
+        float foreshorten,
+        Color darkColor,
+        Color primaryColor,
+        Color secondaryColor,
+        Color coreColor,
+        float opacity = 1f)
+    {
+        if (Main.dedServ || progress < 0f || progress >= 1f || ringCount <= 0 || opacity <= 0.01f)
+            return;
+
+        float p = Math.Clamp(progress, 0f, 1f);
+        Vector2 dir = directionAngle.ToRotationVector2();
+        Texture2D shock = SoftShockwaveRing;
+        Texture2D needle = ElongatedNeedleRay;
+        Texture2D ribbon = SoftBeamRibbon;
+        Vector2 shockOrig = shock.Size() * 0.5f;
+        Vector2 needleOrig = new(0f, needle.Height * 0.5f);
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+
+        // 1. Скоростной конус обратного импульса, соединяющий 2.5D-кольца вдоль оси к Мине
+        float jetEase = 1f - MathF.Pow(1f - Math.Clamp(p / 0.36f, 0f, 1f), 2.8f);
+        float jetFade = MathF.Pow(1f - p, 1.55f) * opacity;
+        if (jetFade > 0.015f)
+        {
+            float jetLen = maxTravelPx * MathHelper.Lerp(0.45f, 1.12f, jetEase);
+            float jetThick = Math.Clamp(maxDiamPx * 0.14f, 14f, 44f) * (0.55f + 0.45f * jetFade);
+            sb.Draw(ribbon, originScreen + dir * 6f, null, Emission(primaryColor, 0.36f * jetFade),
+                directionAngle, ribOrig, new Vector2(jetLen / ribbon.Width, (jetThick * 1.45f) / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, originScreen + dir * 8f, null, Emission(coreColor, 0.72f * jetFade),
+                directionAngle, needleOrig, new Vector2((jetLen * 0.88f) / needle.Width, (jetThick * 0.34f) / needle.Height), SpriteEffects.None, 0f);
+
+            // Тонкие грани конуса звукового удара (подчёркивают 2.5D-перспективу полёта колец)
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float coneEdgeAng = directionAngle + s * 0.23f;
+                sb.Draw(needle, originScreen + dir * 10f, null, Emission(secondaryColor, 0.48f * jetFade),
+                    coneEdgeAng, needleOrig, new Vector2((jetLen * 0.82f) / needle.Width, (jetThick * 0.26f) / needle.Height), SpriteEffects.None, 0f);
+            }
+        }
+
+        // 2. Каскад перспективно сжатых 2.5D-колец
+        for (int i = 0; i < ringCount; i++)
+        {
+            float delay = i * 0.068f;
+            float span = Math.Max(0.35f, 1f - delay);
+            float lt = (p - delay) / span;
+            if (lt <= 0f || lt >= 1f)
+                continue;
+
+            float ease = 1f - MathF.Pow(1f - lt, 2.55f);
+            float fade = MathF.Pow(1f - lt, 1.30f) * opacity;
+            if (fade <= 0.01f)
+                continue;
+
+            float ringScale = 1f - i * 0.09f;
+            float travel = MathHelper.Lerp(12f, maxTravelPx * ringScale, ease);
+            float diam = MathHelper.Lerp(startDiamPx, maxDiamPx * ringScale, ease);
+            float localForeshorten = Math.Clamp(foreshorten + 0.06f * lt, 0.20f, 0.44f);
+
+            Vector2 pos = originScreen + dir * travel;
+            Vector2 scale25D = new((diam * localForeshorten) / shock.Width, diam / shock.Height);
+            Color ringCol = (i % 2 == 0) ? primaryColor : secondaryColor;
+
+            sb.Draw(shock, pos, null, Surface(darkColor, 0.36f * fade),
+                directionAngle, shockOrig, scale25D * 1.07f, SpriteEffects.None, 0f);
+            sb.Draw(shock, pos, null, Emission(ringCol, 0.94f * fade),
+                directionAngle, shockOrig, scale25D, SpriteEffects.None, 0f);
+            sb.Draw(shock, pos, null, Emission(coreColor, 0.84f * fade),
+                directionAngle, shockOrig, scale25D * 0.91f, SpriteEffects.None, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Рисует два симметричных крыла рассеянной энергии удара Мины, отражающейся в бока
+    /// при успешном блокировании (без black+red дуотона).
+    /// </summary>
+    public static void DrawParryDeflectedEnergyWings(
+        SpriteBatch sb,
+        Vector2 originScreen,
+        float toMinaAngle,
+        float progress,
+        float wingLengthPx,
+        float wingThicknessPx,
+        float intensity,
+        Color primaryColor,
+        Color accentColor,
+        Color coreColor,
+        float seed,
+        int raysPerWing = 6,
+        bool spawnLightningBranches = false)
+    {
+        if (Main.dedServ || progress < 0f || progress >= 1f || intensity <= 0.01f)
+            return;
+
+        float p = Math.Clamp(progress, 0f, 1f);
+        float surge = 1f - MathF.Pow(1f - Math.Clamp(p / 0.26f, 0f, 1f), 3.0f);
+        float fade = MathF.Pow(1f - p, 1.26f) * intensity;
+        if (fade <= 0.01f)
+            return;
+
+        float time = Main.GlobalTimeWrappedHourly;
+        Texture2D needle = ElongatedNeedleRay;
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D bloom = SoftBloomCircle;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 needleOrig = new(0f, needle.Height * 0.5f);
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 diamOrig = diamond.Size() * 0.5f;
+
+        Color softDark = new(26, 8, 22);
+        int rays = Math.Max(3, raysPerWing);
+        float snap = MathF.Floor(time * 26f);
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float baseWingAngle = toMinaAngle + side * ParryDeflectWingAngleRad;
+            Vector2 wingDir = baseWingAngle.ToRotationVector2();
+            Vector2 wingPerp = new(-wingDir.Y, wingDir.X);
+            Vector2 wingRoot = originScreen + wingDir * (8f + 24f * surge);
+
+            // 1. Яркий основной шлейф рассечённой энергии в бок
+            float mainLen = wingLengthPx * MathHelper.Lerp(0.45f, 1.0f, surge) * (1f - p * 0.14f);
+            float mainThick = wingThicknessPx * (0.65f + 0.35f * fade);
+            sb.Draw(ribbon, wingRoot, null, Emission(primaryColor, 0.52f * fade),
+                baseWingAngle, ribOrig, new Vector2(mainLen / ribbon.Width, (mainThick * 2.15f) / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, wingRoot, null, Emission(accentColor, 0.82f * fade),
+                baseWingAngle, needleOrig, new Vector2((mainLen * 0.94f) / needle.Width, (mainThick * 0.82f) / needle.Height), SpriteEffects.None, 0f);
+            sb.Draw(needle, wingRoot, null, Emission(coreColor, 0.92f * fade),
+                baseWingAngle, needleOrig, new Vector2((mainLen * 0.70f) / needle.Width, (mainThick * 0.34f) / needle.Height), SpriteEffects.None, 0f);
+
+            // 2. Веер тонких бритвенных струй отражённой энергии
+            for (int r = 0; r < rays; r++)
+            {
+                float frac = (r / (float)(rays - 1)) * 2f - 1f;
+                float h = Hash01(seed + side * 19.7f + r * 11.3f);
+                float rAng = baseWingAngle + frac * 0.26f + (h - 0.5f) * 0.06f;
+                float lenMul = (1f - MathF.Abs(frac) * 0.30f) * (0.74f + 0.34f * h);
+                float rLen = mainLen * lenMul;
+                float rThick = MathHelper.Lerp(mainThick * 0.76f, mainThick * 0.28f, MathF.Abs(frac));
+                float slide = 10f + p * (58f + 42f * h);
+
+                Vector2 rStart = originScreen + rAng.ToRotationVector2() * slide;
+                Color rCol = (r % 2 == 0) ? primaryColor : accentColor;
+
+                sb.Draw(needle, rStart, null, Emission(rCol, 0.84f * fade),
+                    rAng, needleOrig, new Vector2(rLen / needle.Width, rThick / needle.Height), SpriteEffects.None, 0f);
+                sb.Draw(needle, rStart, null, Emission(coreColor, 0.76f * fade),
+                    rAng, needleOrig, new Vector2((rLen * 0.62f) / needle.Width, (rThick * 0.34f) / needle.Height), SpriteEffects.None, 0f);
+            }
+
+            // 3. Летящие вдоль крыла острые ромбовидные осколки отражённой энергии
+            for (int k = 0; k < 4; k++)
+            {
+                float hk = Hash01(seed + side * 41.3f + k * 7.9f);
+                float travel = MathHelper.Lerp(24f, mainLen * (0.72f + 0.38f * hk), surge);
+                float lateral = (hk - 0.5f) * (24f + 36f * p);
+                Vector2 spPos = originScreen + wingDir * travel + wingPerp * lateral;
+                float shardLen = (24f + 22f * hk) * fade;
+                float shardThick = (4.5f + 3.0f * hk) * fade;
+                Color sCol = (k & 1) == 0 ? accentColor : primaryColor;
+
+                sb.Draw(diamond, spPos, null, Emission(sCol, 0.90f * fade),
+                    baseWingAngle, diamOrig, new Vector2(shardLen / diamond.Width, shardThick / diamond.Height), SpriteEffects.None, 0f);
+                sb.Draw(diamond, spPos, null, Emission(coreColor, 0.94f * fade),
+                    baseWingAngle, diamOrig, new Vector2((shardLen * 0.58f) / diamond.Width, (shardThick * 0.42f) / diamond.Height), SpriteEffects.None, 0f);
+            }
+
+            // 4. Рикошетный электрический разряд вдоль крыла
+            Vector2 boltEnd = originScreen + wingDir * (mainLen * 0.96f);
+            DrawUltraHDLightning(
+                sb: sb,
+                startScreenPos: wingRoot,
+                endScreenPos: boltEnd,
+                seed: snap * 3.7f + seed + side * 23.1f,
+                thicknessPx: Math.Clamp(wingThicknessPx * 0.15f, 2.0f, 3.6f),
+                maxDisplacementPx: Math.Clamp(wingLengthPx * 0.085f, 14f, 28f),
+                opacity: 0.84f * fade,
+                darkShadowColor: softDark,
+                primaryGlowColor: primaryColor,
+                coreColor: coreColor,
+                spawnBranches: spawnLightningBranches
+            );
+
+            // 5. Двойной скользящий срез энергии вдоль крыла
+            DrawSeraphicRiftSlash(
+                screenCenter: originScreen + wingDir * (mainLen * 0.44f),
+                rotation: baseWingAngle,
+                progress: p,
+                lengthPx: mainLen * 0.94f,
+                thicknessPx: mainThick * 1.65f * fade,
+                darkColor: softDark,
+                primaryColor: primaryColor,
+                secondaryColor: accentColor,
+                coreColor: coreColor,
+                intensity: 0.92f * fade
+            );
+        }
+
+        // Яркая точка схождения энергии на острие щита
+        sb.Draw(bloom, originScreen, null, Emission(accentColor, 0.58f * fade),
+            0f, bloom.Size() * 0.5f, MathHelper.Lerp(68f, 148f, surge) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, originScreen, null, Emission(coreColor, 0.72f * Math.Clamp(1f - p * 3.2f, 0f, 1f)),
+            0f, bloom.Size() * 0.5f, MathHelper.Lerp(42f, 96f, surge) / bloom.Width, SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Единый генератор частиц отражения парирования (переиспользуется и в обычном бою,
+    /// и в переходной фазе, и в Белой сфере без дублирования кода).
+    /// </summary>
+    public static void SpawnMinaParryDeflectParticles(
+        Vector2 originWorld,
+        float toMinaAngle,
+        bool isPhase2Transition,
+        int streak = 1)
+    {
+        if (Main.dedServ)
+            return;
+
+        Color crimson = new(238, 34, 72);
+        Color accent = isPhase2Transition && streak >= 3 ? new Color(255, 214, 122) : new Color(132, 232, 255);
+        int perWing = isPhase2Transition ? 16 : 11;
+        float maxSpd = isPhase2Transition ? 38f : 28f;
+        float lenScale = isPhase2Transition ? 1.40f : 1.12f;
+
+        // 1. Два мощных крыла отражённых игл и искр строго по бокам (±64° от направления на Мину)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float wingAngle = toMinaAngle + side * ParryDeflectWingAngleRad;
+            SpawnParallaxNeedleWave(
+                originWorld, perWing, 8f, maxSpd, crimson, Color.White,
+                drag: 0.88f, minLife: 11, maxLife: isPhase2Transition ? 24 : 20,
+                lengthScale: lenScale, coneAngle: wingAngle, coneSpread: 0.34f
+            );
+
+            Vector2 wingDir = wingAngle.ToRotationVector2();
+            int dustPerWing = isPhase2Transition ? 10 : 6;
+            for (int d = 0; d < dustPerWing; d++)
+            {
+                Vector2 vel = wingDir.RotatedByRandom(0.28f) * Main.rand.NextFloat(7f, isPhase2Transition ? 22f : 16f);
+                int dustType = (d % 3 == 0) ? DustID.GoldFlame : DustID.CrimsonTorch;
+                Dust spark = Dust.NewDustPerfect(
+                    originWorld + Main.rand.NextVector2Circular(10f, 10f),
+                    dustType, vel, Alpha: 25,
+                    Scale: Main.rand.NextFloat(1.1f, isPhase2Transition ? 1.9f : 1.55f)
+                );
+                spark.noGravity = true;
+            }
+        }
+
+        // 2. Обратный поток игл и лазурных искр прямо в сторону Мины синхронно с 2.5D shockwave
+        SpawnParallaxNeedleWave(
+            originWorld, isPhase2Transition ? 14 : 9, 9f, isPhase2Transition ? 34f : 24f, accent, Color.White,
+            drag: 0.89f, minLife: 10, maxLife: isPhase2Transition ? 22 : 17,
+            lengthScale: isPhase2Transition ? 1.28f : 1.02f, coneAngle: toMinaAngle, coneSpread: 0.34f
+        );
+
+        Vector2 toMinaDir = toMinaAngle.ToRotationVector2();
+        int forwardDust = isPhase2Transition ? 10 : 6;
+        for (int d = 0; d < forwardDust; d++)
+        {
+            Vector2 vel = toMinaDir.RotatedByRandom(0.32f) * Main.rand.NextFloat(8f, isPhase2Transition ? 24f : 17f);
+            Dust spark = Dust.NewDustPerfect(
+                originWorld + Main.rand.NextVector2Circular(8f, 8f),
+                DustID.UltraBrightTorch, vel, Alpha: 30, newColor: accent,
+                Scale: Main.rand.NextFloat(1.0f, isPhase2Transition ? 1.75f : 1.40f)
+            );
+            spark.noGravity = true;
+        }
+    }
+
+    /// <summary>
+    /// Единый эффект успешного блокирования/парирования удара Мины:
+    /// - Изогнутая дуга щита (DrawParryAegisArc) + перспективная печать столкновения;
+    /// - Обратный 2.5D shockwave + конус прорыва летят строго в сторону Мины;
+    /// - Вместо пробития через спину энергия Мины рассекается в два боковых крыла (±64°);
+    /// - Постоянный в обычных фазах (isPhase2Transition = false, сочный, но легче переходной)
+    ///   и усиленный в переходной фазе (isPhase2Transition = true), БЕЗ black+red дуотона!
+    /// </summary>
     public static void DrawMinaParryClashImpact(
         SpriteBatch sb,
         Vector2 originWorld,
-        float dashAngle,
+        float toMinaAngle,
         float progress,
         int streak,
-        Matrix transformMatrix)
+        Matrix transformMatrix,
+        bool isPhase2Transition = true)
     {
         if (Main.dedServ || progress < 0f || progress >= 1f)
             return;
 
         float p = Math.Clamp(progress, 0f, 1f);
-        float ease = 1f - MathF.Pow(1f - p, 2.8f);
-        float fade = MathF.Pow(1f - p, 1.35f);
+        float ease = 1f - MathF.Pow(1f - p, 2.7f);
+        float fade = MathF.Pow(1f - p, 1.28f);
+        float early = Math.Clamp(1f - p * 3.4f, 0f, 1f);
         if (fade <= 0.01f)
             return;
 
         Vector2 origin = originWorld - Main.screenPosition;
-        float powerBoost = 1f + Math.Min(streak - 1, 5) * 0.12f;
+        Vector2 toMinaDir = toMinaAngle.ToRotationVector2();
+        float powerBoost = isPhase2Transition
+            ? (1f + Math.Min(Math.Max(0, streak - 1), 5) * 0.11f)
+            : 1.0f;
 
-        Color darkInk = new(16, 22, 48);
-        Color parryCyan = new(118, 226, 255);
-        Color solarGold = new(255, 214, 112);
-        Color whiteHot = new(255, 252, 255);
+        Color darkInk = new(18, 16, 36);
+        Color parryCyan = new(118, 228, 255);
+        Color solarGold = new(255, 214, 122);
+        Color deflectedCrimson = new(238, 32, 68);
+        Color deflectedRose = new(255, 132, 152);
+        Color whiteHot = new(255, 250, 254);
 
-        var parryWave = BurningShockwaveProfile.CosmicAbyss with
+        Color shieldMain = isPhase2Transition && streak >= 3 ? solarGold : parryCyan;
+        Color wingAccent = isPhase2Transition && streak >= 3 ? solarGold : deflectedRose;
+
+        // 1. Перспективная 2.5D-печать столкновения прямо в точке блока
+        if (p < 0.72f)
         {
-            CoreColor = whiteHot,
-            MidColor = streak >= 3 ? solarGold : parryCyan,
-            TrailColor = new Color(36, 94, 198),
-            StartRadiusPx = 18f,
-            MaxRadiusPx = 390f * powerBoost,
-            EdgeThicknessPx = 20f,
-            TrailLengthPx = 140f,
-            EdgeJaggednessPx = 18f,
-            FlowSpeed = 3.6f,
-            ExpandEasePower = 2.4f,
-            Seed = streak * 2.7f + 1.3f
-        };
-        DrawBurningShockwave(sb, originWorld, p, parryWave, opacity: 0.92f, transformMatrix: transformMatrix);
+            float sealT = p / 0.72f;
+            float sealFade = MathF.Pow(1f - sealT, 1.35f);
+            float sealRadius = isPhase2Transition
+                ? MathHelper.Lerp(36f, 108f * powerBoost, 1f - MathF.Pow(1f - sealT, 2.4f))
+                : MathHelper.Lerp(28f, 76f, 1f - MathF.Pow(1f - sealT, 2.4f));
 
-        DrawSeraphicRiftSlash(
-            screenCenter: origin,
-            rotation: dashAngle + 0.52f,
+            DrawPerspectiveAlchemicalCircle(
+                sb: sb,
+                screenCenter: origin + toMinaDir * (4f + 18f * sealT),
+                radiusPx: sealRadius,
+                aimRotation: toMinaAngle,
+                spinRotation: Main.GlobalTimeWrappedHourly * 5.8f + streak * 1.1f,
+                opacity: (isPhase2Transition ? 0.90f : 0.76f) * sealFade,
+                darkColor: darkInk,
+                primaryColor: shieldMain,
+                coreColor: whiteHot,
+                foreshorten: 0.30f,
+                flashProgress: early,
+                isFrontRing: true
+            );
+        }
+
+        // 2. Отражённая энергия удара Мины разлетается в два боковых крыла (вместо сквозного выброса за спину!)
+        DrawParryDeflectedEnergyWings(
+            sb: sb,
+            originScreen: origin,
+            toMinaAngle: toMinaAngle,
             progress: p,
-            lengthPx: 320f * powerBoost,
-            thicknessPx: 42f * fade,
-            darkColor: darkInk,
-            primaryColor: parryCyan,
-            secondaryColor: solarGold,
+            wingLengthPx: isPhase2Transition ? (385f * powerBoost) : 295f,
+            wingThicknessPx: isPhase2Transition ? 26f : 20f,
+            intensity: isPhase2Transition ? 0.98f : 0.88f,
+            primaryColor: deflectedCrimson,
+            accentColor: wingAccent,
             coreColor: whiteHot,
-            intensity: 1.25f * fade
-        );
-        DrawSeraphicRiftSlash(
-            screenCenter: origin,
-            rotation: dashAngle - 0.52f,
-            progress: p,
-            lengthPx: 275f * powerBoost,
-            thicknessPx: 34f * fade,
-            darkColor: darkInk,
-            primaryColor: solarGold,
-            secondaryColor: parryCyan,
-            coreColor: whiteHot,
-            intensity: 1.15f * fade
+            seed: streak * 3.1f + 4.7f,
+            raysPerWing: isPhase2Transition ? 7 : 6,
+            spawnLightningBranches: isPhase2Transition
         );
 
+        // 3. Изогнутая дуга щита перед игроком, рассекающая удар в бока!
+        DrawParryAegisArc(
+            sb: sb,
+            originScreen: origin + toMinaDir * 6f,
+            toMinaAngle: toMinaAngle,
+            progress: p,
+            startRadiusPx: isPhase2Transition ? 32f : 26f,
+            endRadiusPx: isPhase2Transition ? (88f * powerBoost) : 64f,
+            maxThicknessPx: isPhase2Transition ? 11.5f : 8.5f,
+            primaryColor: shieldMain,
+            accentColor: wingAccent,
+            coreColor: whiteHot,
+            opacity: isPhase2Transition ? 0.98f : 0.90f
+        );
+
+        // 4. ОБРАТНЫЙ 2.5D SHOCKWAVE + КОНИЧЕСКИЙ ПОТОК В СТОРОНУ МИНЫ!
+        DrawDirectional25DShockwave(
+            sb: sb,
+            originScreen: origin + toMinaDir * 6f,
+            directionAngle: toMinaAngle,
+            progress: p,
+            ringCount: isPhase2Transition ? 5 : 4,
+            maxTravelPx: isPhase2Transition ? (355f * powerBoost) : 260f,
+            startDiamPx: isPhase2Transition ? 42f : 32f,
+            maxDiamPx: isPhase2Transition ? (395f * powerBoost) : 280f,
+            foreshorten: 0.28f,
+            darkColor: darkInk,
+            primaryColor: shieldMain,
+            secondaryColor: isPhase2Transition ? parryCyan : deflectedRose,
+            coreColor: whiteHot,
+            opacity: isPhase2Transition ? 0.96f : 0.88f
+        );
+
+        // 5. Перспективное 3D-кольцо рун, уходящее волной строго в сторону Мины
+        float time = Main.GlobalTimeWrappedHourly;
+        Draw3DGyroscopeQuad(
+            sb, SeraphicRuneRing,
+            originWorld + toMinaDir * MathHelper.Lerp(10f, isPhase2Transition ? (135f * powerBoost) : 82f, ease),
+            radiusPx: MathHelper.Lerp(isPhase2Transition ? 42f : 30f, isPhase2Transition ? (152f * powerBoost) : 96f, ease),
+            spinZ: time * (isPhase2Transition ? 5.6f : 4.2f),
+            pitchX: 0f,
+            yawY: 1.18f,
+            rollAfterZ: toMinaAngle,
+            tint: Color.Lerp(shieldMain, solarGold, isPhase2Transition && streak >= 3 ? 0.6f : 0.18f) * ((isPhase2Transition ? 0.78f : 0.56f) * fade),
+            additive: true, transformMatrix: transformMatrix, passes: 1
+        );
+
+        // 6. Острый двойной блик парирования в точке контакта (основной + перпендикулярная линия рассечения)
         DrawSharpCrossFlare(
-            origin, dashAngle, p,
-            maxLengthPx: 280f * powerBoost,
-            maxThicknessPx: 22f * fade,
+            origin + toMinaDir * 8f, toMinaAngle, p,
+            maxLengthPx: isPhase2Transition ? (290f * powerBoost) : 210f,
+            maxThicknessPx: (isPhase2Transition ? 22f : 15.5f) * fade,
             darkColor: darkInk,
-            glowColor: streak >= 3 ? solarGold : parryCyan,
+            glowColor: shieldMain,
             coreColor: whiteHot,
-            opacity: fade,
+            opacity: fade * (isPhase2Transition ? 0.96f : 0.88f),
             crossRatio: 0.78f
         );
-
-        Texture2D shock = SoftShockwaveRing;
-        float ringDiam = MathHelper.Lerp(36f, 290f * powerBoost, ease);
-        sb.Draw(shock, origin, null, Emission(parryCyan, 0.92f * fade),
-            dashAngle, shock.Size() * 0.5f, ringDiam / shock.Width, SpriteEffects.None, 0f);
-        sb.Draw(shock, origin, null, Emission(whiteHot, 0.78f * fade),
-            -dashAngle, shock.Size() * 0.5f, (ringDiam * 0.82f) / shock.Width, SpriteEffects.None, 0f);
     }
 
     public static void DrawMinaFlawlessAzureParry(
         SpriteBatch sb,
         Vector2 originWorld,
-        float dashAngle,
+        float toMinaAngle,
         float progress,
         Matrix transformMatrix)
     {
@@ -367,89 +794,102 @@ public static partial class EffectDrawing
             return;
 
         Vector2 origin = originWorld - Main.screenPosition;
+        Vector2 toMinaDir = toMinaAngle.ToRotationVector2();
         Color deepNavy = new(10, 26, 72);
         Color azure = new(46, 214, 255);
         Color brightIce = new(176, 244, 255);
         Color whiteHot = Color.White;
 
-        var azureWave = BurningShockwaveProfile.CosmicAbyss with
-        {
-            CoreColor = whiteHot,
-            MidColor = azure,
-            TrailColor = new Color(16, 76, 214),
-            StartRadiusPx = 24f,
-            MaxRadiusPx = 740f,
-            EdgeThicknessPx = 30f,
-            TrailLengthPx = 245f,
-            EdgeJaggednessPx = 24f,
-            NoiseFrequency = 8.4f,
-            FlowSpeed = 3.8f,
-            ExpandEasePower = 2.35f,
-            Seed = 19.3f
-        };
-        DrawBurningShockwave(sb, originWorld, p, azureWave, opacity: 1.08f, transformMatrix: transformMatrix);
-
-        Texture2D bloom = SoftBloomCircle;
-        Texture2D shock = SoftShockwaveRing;
-        sb.Draw(bloom, origin, null, Emission(azure, (0.68f * early + 0.32f * fade)),
-            0f, bloom.Size() * 0.5f, MathHelper.Lerp(160f, 420f, ease) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, origin, null, Emission(whiteHot, 0.92f * early),
-            0f, bloom.Size() * 0.5f, MathHelper.Lerp(90f, 250f, ease) / bloom.Width, SpriteEffects.None, 0f);
-
-        DrawSapphireRays(
-            sb, origin,
-            diameterPx: MathHelper.Lerp(180f, 560f, ease),
-            rotation: dashAngle + p * 1.4f,
-            outerColor: deepNavy,
-            innerColor: azure,
+        // 1. Отражённые боковые крылья энергии в лазурном контр-формате
+        DrawParryDeflectedEnergyWings(
+            sb: sb,
+            originScreen: origin,
+            toMinaAngle: toMinaAngle,
+            progress: p,
+            wingLengthPx: 395f,
+            wingThicknessPx: 26f,
+            intensity: 0.98f,
+            primaryColor: azure,
+            accentColor: brightIce,
             coreColor: whiteHot,
-            intensity: 1.35f * fade,
-            rayDensity: 1.45f,
-            coreRadius: 0.14f,
-            transformMatrix: transformMatrix
+            seed: 19.3f,
+            raysPerWing: 7,
+            spawnLightningBranches: true
         );
 
-        DrawSeraphicRiftSlash(
-            screenCenter: origin,
-            rotation: dashAngle + 0.44f,
+        // 2. Лазурная дуга щита перед игроком
+        DrawParryAegisArc(
+            sb: sb,
+            originScreen: origin + toMinaDir * 6f,
+            toMinaAngle: toMinaAngle,
             progress: p,
-            lengthPx: 460f,
-            thicknessPx: 62f * fade,
+            startRadiusPx: 34f,
+            endRadiusPx: 92f,
+            maxThicknessPx: 12f,
+            primaryColor: azure,
+            accentColor: brightIce,
+            coreColor: whiteHot,
+            opacity: 0.98f
+        );
+
+        // 3. Мощный лазурный 2.5D shockwave, летящий прямо в Мину
+        DrawDirectional25DShockwave(
+            sb: sb,
+            originScreen: origin + toMinaDir * 8f,
+            directionAngle: toMinaAngle,
+            progress: p,
+            ringCount: 5,
+            maxTravelPx: 390f,
+            startDiamPx: 44f,
+            maxDiamPx: 445f,
+            foreshorten: 0.28f,
             darkColor: deepNavy,
             primaryColor: azure,
             secondaryColor: brightIce,
             coreColor: whiteHot,
-            intensity: 1.40f * fade
+            opacity: 0.98f
         );
-        DrawSeraphicRiftSlash(
-            screenCenter: origin,
-            rotation: dashAngle - 0.44f,
-            progress: p,
-            lengthPx: 410f,
-            thicknessPx: 52f * fade,
-            darkColor: deepNavy,
-            primaryColor: brightIce,
-            secondaryColor: azure,
+
+        Draw3DGyroscopeQuad(
+            sb, SeraphicRuneRing, originWorld + toMinaDir * MathHelper.Lerp(14f, 165f, ease),
+            radiusPx: MathHelper.Lerp(54f, 172f, ease),
+            spinZ: Main.GlobalTimeWrappedHourly * 6.0f,
+            pitchX: 0f,
+            yawY: 1.18f,
+            rollAfterZ: toMinaAngle,
+            tint: azure * (0.84f * fade),
+            additive: true, transformMatrix: transformMatrix, passes: 1
+        );
+
+        Texture2D bloom = SoftBloomCircle;
+        sb.Draw(bloom, origin, null, Emission(azure, (0.52f * early + 0.24f * fade)),
+            0f, bloom.Size() * 0.5f, MathHelper.Lerp(130f, 310f, ease) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, origin, null, Emission(whiteHot, 0.80f * early),
+            0f, bloom.Size() * 0.5f, MathHelper.Lerp(74f, 195f, ease) / bloom.Width, SpriteEffects.None, 0f);
+
+        DrawSapphireRays(
+            sb, origin,
+            diameterPx: MathHelper.Lerp(150f, 440f, ease),
+            rotation: toMinaAngle + p * 1.4f,
+            outerColor: deepNavy,
+            innerColor: azure,
             coreColor: whiteHot,
-            intensity: 1.25f * fade
+            intensity: 1.05f * fade,
+            rayDensity: 1.35f,
+            coreRadius: 0.14f,
+            transformMatrix: transformMatrix
         );
 
         DrawSharpCrossFlare(
-            origin, dashAngle, p,
-            maxLengthPx: 440f,
-            maxThicknessPx: 30f * fade,
+            origin + toMinaDir * 10f, toMinaAngle, p,
+            maxLengthPx: 340f,
+            maxThicknessPx: 24f * fade,
             darkColor: deepNavy,
             glowColor: azure,
             coreColor: whiteHot,
             opacity: fade,
-            crossRatio: 0.82f
+            crossRatio: 0.78f
         );
-
-        float ringDiam = MathHelper.Lerp(48f, 540f, ease);
-        sb.Draw(shock, origin, null, Emission(azure, 0.96f * fade),
-            dashAngle, shock.Size() * 0.5f, ringDiam / shock.Width, SpriteEffects.None, 0f);
-        sb.Draw(shock, origin, null, Emission(whiteHot, 0.84f * fade),
-            -dashAngle, shock.Size() * 0.5f, (ringDiam * 0.88f) / shock.Width, SpriteEffects.None, 0f);
     }
 
     public static void DrawMinaStaggerAura(
@@ -556,7 +996,6 @@ public static partial class EffectDrawing
         const string partB = "extraordinary...";
         const string fullQuote = partA + partB;
 
-        // Посимвольное появление под 6 секунд стаггера: 0.12..0.84с -> пауза 0.42с -> 1.26..2.16с -> парит до конца стана!
         int charsA = (int)MathF.Ceiling(partA.Length * Math.Clamp((p - 0.02f) / 0.12f, 0f, 1f));
         int charsB = (int)MathF.Ceiling(partB.Length * Math.Clamp((p - 0.21f) / 0.15f, 0f, 1f));
         string visA = charsA > 0 ? partA[..Math.Min(charsA, partA.Length)] : string.Empty;

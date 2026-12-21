@@ -102,19 +102,17 @@ public static partial class EffectDrawing
             };
         }
 
-        // Предрасчитываем граф созвездий: каждый узел соединяется с ближайшим соседом в близком слое глубины!
         for (int i = 0; i < _abyssNodes.Length; i++)
         {
             _constellationParent[i] = -1;
             _constellationOrder[i] = Math.Clamp(Vector2.Distance(_abyssNodes[i].NormPos, new Vector2(0.5f, 0.5f)) * 1.45f, 0f, 0.82f);
 
-            float bestDistSq = 0.032f; // Макс. дистанция линии созвездия в нормализованных координатах экрана
+            float bestDistSq = 0.032f;
             for (int j = 0; j < _abyssNodes.Length; j++)
             {
                 if (i == j) continue;
                 if (MathF.Abs(_abyssNodes[i].Depth - _abyssNodes[j].Depth) > 0.16f) continue;
 
-                // Выбираем только соседей ближе к центру, чтобы созвездия красиво текли волной от центра к краям!
                 float dToCenterI = Vector2.DistanceSquared(_abyssNodes[i].NormPos, new Vector2(0.5f, 0.5f));
                 float dToCenterJ = Vector2.DistanceSquared(_abyssNodes[j].NormPos, new Vector2(0.5f, 0.5f));
                 if (dToCenterJ >= dToCenterI) continue;
@@ -157,7 +155,6 @@ public static partial class EffectDrawing
 
     // =========================================================================
     // 1. BLACK WARD: ABYSS DEPTH GLYPHS -> RED/WHITE STARS -> CONSTELLATION THREADS
-    //    Can render into an isolated off-screen RT for Abyss-Only PixelSort!
     // =========================================================================
 
     public static void DrawMinaVoidAbyssElements(
@@ -169,7 +166,8 @@ public static partial class EffectDrawing
         float morphProgress,
         float constellationProgress,
         float flashPulse,
-        MinaVoidWardPalette? palette = null)
+        MinaVoidWardPalette? palette = null,
+        float dashStarFlash = 0f)
     {
         if (Main.dedServ || abyssAlpha <= 0.01f)
             return;
@@ -189,11 +187,11 @@ public static partial class EffectDrawing
 
         float morph = Math.Clamp(morphProgress, 0f, 1f);
         float constell = Math.Clamp(constellationProgress, 0f, 1f);
+        float starWhiteFlash = Math.Clamp(dashStarFlash, 0f, 1f);
 
         Span<Vector2> screenPositions = stackalloc Vector2[_abyssNodes.Length];
         Span<bool> visibleFlags = stackalloc bool[_abyssNodes.Length];
 
-        // Проход 1: вычисляем позиции всех узлов в 5 слоях глубины и отсекаем безопасный конус
         for (int i = 0; i < _abyssNodes.Length; i++)
         {
             ref readonly AbyssDepthNode n = ref _abyssNodes[i];
@@ -211,7 +209,6 @@ public static partial class EffectDrawing
             visibleFlags[i] = !insideSafeCone;
         }
 
-        // Проход 2: плавно текущие ЛИНИИ СОЗВЕЗДИЙ между превратившимися звёздами (constell > 0)!
         if (constell > 0.005f)
         {
             Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
@@ -225,7 +222,6 @@ public static partial class EffectDrawing
                 Vector2 b = screenPositions[i];
                 Vector2 delta = b - a;
                 float len = delta.Length();
-                // Не тянем линию через границу wrap-around экрана или через безопасный конус!
                 if (len < 6f || len > 420f) continue;
 
                 Vector2 midWorld = ((a + b) * 0.5f) + cam;
@@ -241,8 +237,8 @@ public static partial class EffectDrawing
                 float ang = delta.ToRotation();
                 ref readonly AbyssDepthNode n = ref _abyssNodes[i];
                 float depthAlpha = MathHelper.Lerp(0.30f, 0.96f, (n.Depth - 0.05f) / 0.68f) * abyssAlpha;
-                Color lineCol = n.IsRed ? p.AbyssCrimson : p.PureWhite;
-                Color coreCol = n.IsRed ? new Color(255, 195, 208) : p.PureWhite;
+                Color lineCol = n.IsRed ? Color.Lerp(p.AbyssCrimson, Color.White, starWhiteFlash * 0.85f) : p.PureWhite;
+                Color coreCol = n.IsRed ? Color.Lerp(new Color(255, 195, 208), Color.White, starWhiteFlash) : p.PureWhite;
 
                 float w = MathHelper.Lerp(1.6f, 4.2f, n.Depth);
                 sb.Draw(ribbon, a, null, Emission(lineCol, 0.42f * depthAlpha),
@@ -250,7 +246,6 @@ public static partial class EffectDrawing
                 sb.Draw(ribbon, a, null, Emission(coreCol, 0.88f * depthAlpha),
                     ang, ribOrig, new Vector2(drawLen / ribbon.Width, (w * 1.15f) / ribbon.Height), SpriteEffects.None, 0f);
 
-                // Бегущая искра на острие растущей нити созвездия!
                 if (reach < 0.99f)
                 {
                     Vector2 tip = a + delta * reach;
@@ -260,7 +255,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // Проход 3: сами Глифы, красиво превращающиеся в КРАСНЫЕ и БЕЛЫЕ звёзды!
         for (int i = 0; i < _abyssNodes.Length; i++)
         {
             if (!visibleFlags[i]) continue;
@@ -275,12 +269,10 @@ public static partial class EffectDrawing
             Color col = n.IsRed ? p.AbyssCrimson : p.PureWhite;
             Color coreCol = n.IsRed ? new Color(255, 190, 205) : p.PureWhite;
 
-            // Постепенная волна превращения от центра к краям экрана
             float localMorph = morph <= 0f ? 0f : Math.Clamp((morph - _constellationOrder[i] * 0.48f) / 0.52f, 0f, 1f);
             float morphEase = MathHelper.SmoothStep(0f, 1f, localMorph);
             float morphFlash = MathF.Sin(localMorph * MathHelper.Pi);
 
-            // A) Фаза Глифа (сворачивается и вспыхивает при превращении в звезду)
             if (!n.IsStar && morphEase < 0.96f)
             {
                 float glyphFade = (1f - morphEase) * alpha;
@@ -316,7 +308,6 @@ public static partial class EffectDrawing
                 }
             }
 
-            // B) Вспышка в момент трансформации глифа -> звезды
             if (!n.IsStar && morphFlash > 0.05f)
             {
                 float ringDiam = MathHelper.Lerp(10f, 52f * n.Scale, localMorph);
@@ -324,24 +315,37 @@ public static partial class EffectDrawing
                     time * 2f + n.Phase, SoftShockwaveRing.Size() * 0.5f, ringDiam / SoftShockwaveRing.Width, SpriteEffects.None, 0f);
             }
 
-            // C) Звезда (существующая либо рождённая из глифа!)
             float starAppear = n.IsStar ? 1f : morphEase;
             if (starAppear > 0.04f)
             {
-                float starBoost = n.IsStar ? (1f + 0.35f * morphEase) : (1.15f + 0.45f * morphFlash);
-                float size = 13.5f * n.Scale * starAppear * starBoost * (0.78f + 0.32f * twinkle);
-                float starAlpha = alpha * starAppear;
+                // Красные звёзды Бездны вспыхивают чисто-белым в момент старта рывка Мины!
+                float redFlash = n.IsRed ? starWhiteFlash : 0f;
+                Color starCol = redFlash > 0.01f ? Color.Lerp(col, Color.White, redFlash) : col;
+                Color starCore = redFlash > 0.01f ? Color.White : coreCol;
 
-                sb.Draw(bloom, screenPos, null, Emission(col, (0.36f + 0.25f * morphFlash) * starAlpha),
-                    0f, bloom.Size() * 0.5f, (size * 2.25f) / bloom.Width, SpriteEffects.None, 0f);
-                sb.Draw(diamond, screenPos, null, Emission(col, 0.96f * starAlpha),
+                float starBoost = (n.IsStar ? (1f + 0.35f * morphEase) : (1.15f + 0.45f * morphFlash)) * (1f + 0.48f * redFlash);
+                float size = 13.5f * n.Scale * starAppear * starBoost * (0.78f + 0.32f * twinkle);
+                float starAlpha = Math.Clamp(alpha * starAppear * (1f + 0.75f * redFlash), 0f, 1f);
+
+                sb.Draw(bloom, screenPos, null, Emission(starCol, Math.Clamp((0.36f + 0.25f * morphFlash + 0.48f * redFlash) * starAlpha, 0f, 1f)),
+                    0f, bloom.Size() * 0.5f, (size * (2.25f + 0.45f * redFlash)) / bloom.Width, SpriteEffects.None, 0f);
+                sb.Draw(diamond, screenPos, null, Emission(starCol, 0.96f * starAlpha),
                     0f, diamond.Size() * 0.5f, new Vector2((size * 1.45f) / diamond.Width, (size * 0.24f) / diamond.Height), SpriteEffects.None, 0f);
-                sb.Draw(diamond, screenPos, null, Emission(col, 0.96f * starAlpha),
+                sb.Draw(diamond, screenPos, null, Emission(starCol, 0.96f * starAlpha),
                     MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2((size * 1.45f) / diamond.Width, (size * 0.24f) / diamond.Height), SpriteEffects.None, 0f);
-                sb.Draw(diamond, screenPos, null, Emission(coreCol, 0.96f * starAlpha),
+                sb.Draw(diamond, screenPos, null, Emission(starCore, 0.98f * starAlpha),
                     0f, diamond.Size() * 0.5f, new Vector2((size * 0.92f) / diamond.Width, (size * 0.13f) / diamond.Height), SpriteEffects.None, 0f);
-                sb.Draw(diamond, screenPos, null, Emission(coreCol, 0.96f * starAlpha),
+                sb.Draw(diamond, screenPos, null, Emission(starCore, 0.98f * starAlpha),
                     MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2((size * 0.92f) / diamond.Width, (size * 0.13f) / diamond.Height), SpriteEffects.None, 0f);
+
+                if (redFlash > 0.30f)
+                {
+                    float diagA = Math.Clamp(redFlash * starAlpha, 0f, 1f);
+                    sb.Draw(diamond, screenPos, null, Emission(Color.White, diagA),
+                        MathHelper.PiOver4, diamond.Size() * 0.5f, new Vector2((size * 1.10f) / diamond.Width, (size * 0.15f) / diamond.Height), SpriteEffects.None, 0f);
+                    sb.Draw(diamond, screenPos, null, Emission(Color.White, diagA),
+                        -MathHelper.PiOver4, diamond.Size() * 0.5f, new Vector2((size * 1.10f) / diamond.Width, (size * 0.15f) / diamond.Height), SpriteEffects.None, 0f);
+                }
             }
         }
     }
@@ -369,7 +373,8 @@ public static partial class EffectDrawing
         int canvasWidth,
         int canvasHeight,
         Texture2D? preSortedAbyssTexture = null,
-        MinaVoidWardPalette? palette = null)
+        MinaVoidWardPalette? palette = null,
+        float dashStarFlash = 0f)
     {
         if (Main.dedServ) return;
 
@@ -378,10 +383,6 @@ public static partial class EffectDrawing
         Vector2 originScreen = originWorld - Main.screenPosition;
         Texture2D pixel = TextureAssets.MagicPixel.Value;
 
-        // ---------------------------------------------------------------------
-        // СЛОЙ 1: ЧЁРНАЯ БЕЗДНА + PIXEL-SORTED ГЛИФЫ/ЗВЁЗДЫ СТРОГО ВНЕ КОНУСА
-        // (внутри конуса 0% затронутых пикселей!)
-        // ---------------------------------------------------------------------
         float voidAlpha = Math.Clamp(abyssOpacity, 0f, 1f);
         if (voidAlpha > 0.01f)
         {
@@ -411,21 +412,17 @@ public static partial class EffectDrawing
                 if (!hasPreSorted)
                 {
                     DrawMinaVoidAbyssElements(sb, originWorld, coneAngle, safeHalfSpread,
-                        voidAlpha, morphProgress, constellationProgress, flashPulse, p);
+                        voidAlpha, morphProgress, constellationProgress, flashPulse, p, dashStarFlash);
                 }
             }
             else
             {
                 DrawExactExteriorBlackMask(sb, originScreen, coneAngle, safeHalfSpread, voidAlpha * 0.975f);
                 DrawMinaVoidAbyssElements(sb, originWorld, coneAngle, safeHalfSpread,
-                    voidAlpha, morphProgress, constellationProgress, flashPulse, p);
+                    voidAlpha, morphProgress, constellationProgress, flashPulse, p, dashStarFlash);
             }
         }
 
-        // ---------------------------------------------------------------------
-        // СЛОЙ 2: ОБЪЁМНЫЕ 3D DEATHIUM-ЛАЗЕРЫ + ААА ЧЁРНЫЙ БЫСТРО БЕГУЩИЙ ОГОНЬ НАРУЖУ!
-        // Рисуются ПОСЛЕ пиксель-сортированной бездны -> 100% чёткие!
-        // ---------------------------------------------------------------------
         Texture2D ray = ElongatedNeedleRay;
         Vector2 rayOrig = new(0f, ray.Height * 0.5f);
 
@@ -465,7 +462,6 @@ public static partial class EffectDrawing
                 Vector2 beamCenterWorld = originWorld + dir * 20f + outwardNormal * volShift;
                 Vector2 beamCenterScreen = beamCenterWorld - Main.screenPosition;
 
-                // 2a. ОБЪЁМНЫЙ 3D-ЦИЛИНДР ПЛАЗМЫ
                 DrawAlchemicalBeam(
                     sb: sb,
                     startWorld: beamCenterWorld,
@@ -483,7 +479,6 @@ public static partial class EffectDrawing
                     transformMatrix: targetTransform
                 );
 
-                // 2b. Турбулентная обсидианово-фиолетовая оболочка
                 Span<Vector2> pts = stackalloc Vector2[10];
                 for (int i = 0; i < pts.Length; i++)
                 {
@@ -506,15 +501,11 @@ public static partial class EffectDrawing
                     transformMatrix: targetTransform
                 );
 
-                // 2c. AAA ЧЁРНЫЙ БЫСТРО ГОРЯЩИЙ ОГОНЬ С БАГРОВО-БЕЛОЙ КОНТРАСТНОЙ КОРОНОЙ!
-                //     Рисуется ПОВЕРХ внешней половины лазера (сдвинут наружу на volShift * 0.55f),
-                //     поэтому чёрные языки пламени буквально «обгрызают» горящий край луча и рвутся в бездну!
                 DrawOutwardBlackFlameStrip(
                     sb, originScreen + outwardNormal * (volShift * 0.55f), ang, side, outwardNormal, beamLengthPx,
                     fireFade, time, seed + side * 3.7f, isRotatingFinale, targetTransform, p
                 );
 
-                // 2d. 3D-спираль энергии + летящие 2.5D-кольца объёма
                 DrawVolumetricBeamHelixAndRings(
                     sb, beamCenterScreen, ang, dir, outwardNormal, beamLengthPx,
                     beamRadiusPx: (isRotatingFinale ? 30f : 24f) * fireFade,
@@ -527,7 +518,6 @@ public static partial class EffectDrawing
                     dark: p.PitchBlack
                 );
 
-                // 2e. Односторонние молнии Бездны (строго наружу)
                 DrawOutwardAbyssLightning(
                     sb, originScreen + dir * 24f, ang, dir, outwardNormal,
                     beamLengthPx: Math.Min(beamLengthPx, 1750f),
@@ -539,7 +529,6 @@ public static partial class EffectDrawing
                     p: p
                 );
 
-                // 2f. 2.5D-сопло прорыва у сферы
                 Vector2 nozzleScreen = originScreen + dir * 26f + outwardNormal * (volShift * 0.45f);
                 DrawPerspectiveAlchemicalCircle(
                     sb: sb,
@@ -556,7 +545,6 @@ public static partial class EffectDrawing
                     isFrontRing: true
                 );
 
-                // 2g. Чёткая режущая кромка границы хитбокса
                 sb.Draw(ray, originScreen + dir * 16f, null, Surface(p.PitchBlack, 0.85f * fireFade),
                     ang, rayOrig, new Vector2(beamLengthPx / ray.Width, (12f * fireFade) / ray.Height), SpriteEffects.None, 0f);
                 sb.Draw(ray, originScreen + dir * 16f, null, Emission(p.AbyssCrimson, 0.96f * fireFade),
@@ -566,7 +554,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // Разлом и вихрь под Чёрной сферой
         DrawDimensionalTear(
             worldCenter: originWorld,
             rotation: coneAngle + MathHelper.PiOver2,
@@ -781,7 +768,6 @@ public static partial class EffectDrawing
         Vector2 dir = rayAngle.ToRotationVector2();
         Vector2 startScreen = originScreen + dir * 18f;
 
-        // 1. AAA HLSL-шейдер MinaVoidFlame.fxb (чёрные языки огня, вырезанные из пылающей багрово-белой короны!)
         Effect? flameFx = GetVoidFlameEffect();
         if (flameFx != null)
         {
@@ -804,8 +790,6 @@ public static partial class EffectDrawing
                 DepthStencilState.None, Main.Rasterizer, null, targetTransform);
         }
 
-        // 2. Поверх (или как fallback) добавляем быстрые 3D-языки чёрного огня с раскалённым белым/алым контуром,
-        //    чтобы динамика пламени читалась бешенно чётко даже на самой чёрной бездне!
         Texture2D diamond = SoftSharpDiamond;
         const int tongueCount = 32;
         float visibleLen = Math.Min(beamLengthPx, 1850f);
@@ -821,15 +805,12 @@ public static partial class EffectDrawing
             float lickAngle = rayAngle + side * MathHelper.Lerp(0.18f, 0.54f, h);
 
             Vector2 root = startScreen + dir * travel + outwardNormal * (4f + 14f * h2);
-            // Раскалённый багрово-фиолетовый контур
             sb.Draw(diamond, root, null, Emission(i % 2 == 0 ? p.AbyssCrimson : p.VoidViolet, 0.88f * fireFade),
                 lickAngle, new Vector2(0f, diamond.Height * 0.5f),
                 new Vector2((tongueLen * 1.14f) / diamond.Width, (tongueW * 1.24f) / diamond.Height), SpriteEffects.None, 0f);
-            // Тонкая бело-горячая кромка
             sb.Draw(diamond, root, null, Emission(p.PureWhite, 0.55f * fireFade),
                 lickAngle, new Vector2(0f, diamond.Height * 0.5f),
                 new Vector2((tongueLen * 1.05f) / diamond.Width, (tongueW * 1.08f) / diamond.Height), SpriteEffects.None, 0f);
-            // Плотный угольно-чёрный язык пламени строго внутри сияющей короны!
             sb.Draw(diamond, root, null, Surface(Color.Black, 0.99f * fireFade),
                 lickAngle, new Vector2(0f, diamond.Height * 0.5f),
                 new Vector2((tongueLen * 0.92f) / diamond.Width, (tongueW * 0.82f) / diamond.Height), SpriteEffects.None, 0f);
@@ -1045,7 +1026,7 @@ public static partial class EffectDrawing
     }
 
     // =========================================================================
-    // 4. RUBY SKY: COSMIC LIQUID-VOID INK SHADER (Goozma-inspired blue-cosmic edge)
+    // 4. RUBY SKY: COSMIC LIQUID-VOID INK SHADER
     // =========================================================================
 
     private static bool _checkedCosmicInkFx;
@@ -1063,11 +1044,6 @@ public static partial class EffectDrawing
         return _cosmicInkFx is { IsDisposed: false } fx ? fx : null;
     }
 
-    /// <summary>
-    /// Рисует живую чёрную космическую субстанцию с органической деформацией и
-    /// сине-космическим переливанием по кромке (MinaCosmicInk.fxb) в DrawRubySky.
-    /// Возвращает false, если .fxb ещё не скомпилирован (в этом случае работает штатный fallback).
-    /// </summary>
     internal static bool DrawMinaCosmicInkSky(
         SpriteBatch sb,
         Vector2 originViewportPx,
@@ -1117,7 +1093,6 @@ public static partial class EffectDrawing
         );
         return true;
     }
-
 
     // =========================================================================
     // 5. RUBY CONSTELLATION: 3D-DEPTH FILAMENTS & AAA CELESTIAL CRIMSON STARS
@@ -1436,7 +1411,6 @@ public static partial class EffectDrawing
                 0f, bloomOrig, (span * 0.62f) / bloom.Width, SpriteEffects.None, 0f);
         }
 
-        // Keep the traveling pulse separate from the rim-anchored shaft pass.
         const float wavePeriod = 132f;
         float waveT = (ageTicks % wavePeriod) / wavePeriod;
         if (waveT > 0.01f && waveT < 0.85f)
@@ -1468,7 +1442,7 @@ public static partial class EffectDrawing
     }
 
     // =========================================================================
-    // 7. COLLAPSING-STAR SUPERNOVA: HALF-SCREEN CROSSFLARE -> SNAP IMPLOSION -> COSMIC DETONATION!
+    // 7. COLLAPSING-STAR SUPERNOVA
     // =========================================================================
 
     internal static void DrawMinaStarCollapsePreExplosion(
@@ -1867,5 +1841,4 @@ public static partial class EffectDrawing
             crossRatio: 0.88f
         );
     }
-
 }

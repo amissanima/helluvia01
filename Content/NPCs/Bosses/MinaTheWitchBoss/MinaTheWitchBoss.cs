@@ -27,18 +27,18 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         Phase1_HexWaltz = 1,
         Phase2Transition_MeditationHell = 2,
         Phase2_UnboundArcana = 3,
-        Phase25_AxiomSchism = 4,              // 6+ Axiom Orbs на 35% HP
-        Desperate_SampoCollapse = 5,          // 15% HP финальная буря
-        Desperate_TrueAxiomApotheosis = 6,    // 11+ Axiom Orbs истинный финал
+        Phase25_AxiomSchism = 4,
+        Desperate_SampoCollapse = 5,
+        Desperate_TrueAxiomApotheosis = 6,
         DeathSupernova = 7
     }
 
     public enum MinaAnimState : byte
     {
-        Hover = 0,      // Ряд 0 (кадры 0..3)
-        SnapDash = 1,   // Ряд 1 (кадры 4..7)
-        PalmStrike = 2, // Ряд 2 (кадры 8..11)
-        Meditation = 3  // Ряд 3 (кадры 12..15)
+        Hover = 0,
+        SnapDash = 1,
+        PalmStrike = 2,
+        Meditation = 3
     }
 
     private readonly record struct MinaAnimClip(int[] Frames, int TicksPerFrame, bool Loop = false, bool HoldLast = false);
@@ -121,8 +121,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         || _miniMeditationActive;
 
     internal bool IsPalmLaunchFlash =>
-        (_isSuddenStrikeActive && _strikeTicks <= 2) ||
-        (_counterTarget >= 0 && _counterTick is >= 0 and <= 2);
+        (_isSuddenStrikeActive && _strikeTicks <= 4) ||
+        (_counterTarget >= 0 && _counterTick is >= 0 and <= 4);
 
     public bool TryGetCameraFocusLock(out Vector2 center, out bool clampPlayerOnScreen, out float followLerp)
     {
@@ -281,7 +281,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             _initialized = true;
         }
 
-        // Пока Мина жива и игрок заслужил FLAWLESS ADVANCE — поддерживаем бафф до конца боя
         if (FlawlessPhase2RushAchieved && _state != BossPhaseState.DeathSupernova)
         {
             int faBuff = ModContent.BuffType<FlawlessAdvanceBuff>();
@@ -305,6 +304,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                     ResetAttackTransientState();
                     NPC.netUpdate = true;
                 }
+                NPC.hide = false;
+                NPC.ShowNameOnHover = true;
                 NPC.velocity.Y -= 0.5f;
                 NPC.EncourageDespawn(20);
                 return;
@@ -327,6 +328,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             EvaluateHealthTransitions(target);
         }
 
+        if (!PalmPursuing && HoldForWhiteArena()) return;
         if (!PalmPursuing && HoldForRuby()) return;
         if (HoldWardGesture()) return;
 
@@ -411,6 +413,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     internal void TriggerThroughPierceEruption(Player target, Vector2 exitDir, bool confirmedDashHit = false)
     {
         Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
+
+        // При попадании ладонью Мины: резкое мощное вытягивание краёв экрана с быстрым возвратом (эффект глубины удара!)
+        if (confirmedDashHit && !Main.dedServ && target.whoAmI == Main.myPlayer)
+            ScreenPostProcessSystem.TriggerEdgeDepth(target.Center, strength: 2.25f, radius: 0.84f, decay: 0.28f);
+
         if (Main.netMode != NetmodeID.MultiplayerClient || target.whoAmI == Main.myPlayer)
             MinaTransientVfxProjectile.SpawnThroughPierceEruption(NPC.GetSource_FromAI(),
                 target.Center + dir * 32f, dir.ToRotation(), target.whoAmI, confirmedDashHit);
@@ -501,6 +508,8 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             InterruptAllWards();
 
         ClearTransientAttackProjectiles(includeWards: killWards);
+        NPC.hide = false;
+        NPC.ShowNameOnHover = true;
         _state = next;
         _stateTimer = 0;
         _attackCycleIndex = 0;
@@ -614,7 +623,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
         if (_bypassDamageCapForParry)
         {
-            // Прямой % контр-урон от FLAWLESS ADVANCE обходит щит и 5%-кап, но уважает порог следующей фазы!
             int minLifeParry = GetMinimumAllowedLife();
             modifiers.ModifyHitInfo += (ref NPC.HitInfo hit) =>
             {
@@ -627,7 +635,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
         if (IsPhase2Staggered)
         {
-            // Во время 4-секундного стаггера Мина получает ровно 60% входящего урона!
             modifiers.FinalDamage *= Phase2StaggerDamageMultiplier;
         }
         else if (_wardProtection > 0 && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) > 0)
@@ -677,6 +684,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
+        if (IsHiddenInWhiteAbyss)
+            return false;
+
         if (_state == BossPhaseState.DeathSupernova)
         {
             float power = _orbProfile.UnlocksSampoApotheosis ? 1.50f : 1.18f;
@@ -729,7 +739,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             );
         }
 
-        if (!meditating && !IsPhase2Staggered && _orbProfile.OrbCount > 0 && !_isFeintDashing && !_isSuddenStrikeActive)
+        if (!meditating && !IsPhase2Staggered && !_holdingWhiteArena && _orbProfile.OrbCount > 0 && !_isFeintDashing && !_isSuddenStrikeActive)
             EffectDrawing.DrawMinaAxiomEchoHalo(spriteBatch, NPC.Center, _sanctumRotation, _orbProfile.OrbCount, introAlpha * 0.72f, Visuals.Palette);
 
         if (meditating && _state != BossPhaseState.IntroRitual)
@@ -765,14 +775,15 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
         if (introAlpha >= 0.99f && !IsPhase2Staggered)
         {
+            bool intenseStrike = _isSuddenStrikeActive || (_holdingWhiteArena && NPC.velocity.LengthSquared() > 36f);
             _afterimages.Draw(
                 spriteBatch, tex, origin,
                 darkColor: resonance.ObsidianVoid,
-                primaryColor: _isSuddenStrikeActive ? resonance.AmuletRuby : resonance.ArcaneViolet,
-                coreColor: _isSuddenStrikeActive ? resonance.AmuletGold : resonance.HotCore,
+                primaryColor: intenseStrike ? resonance.AmuletRuby : resonance.ArcaneViolet,
+                coreColor: intenseStrike ? resonance.AmuletGold : resonance.HotCore,
                 maxAgeSeconds: 0.16f,
-                opacity: _isSuddenStrikeActive ? 0.72f : 0.48f,
-                chromaSpreadPx: _isSuddenStrikeActive ? 5.5f : 2.8f,
+                opacity: intenseStrike ? 0.76f : 0.48f,
+                chromaSpreadPx: intenseStrike ? 5.5f : 2.8f,
                 silhouette: resonanceMask, umbra: _resonance[1], prism: _resonance[2]
             );
         }
@@ -790,7 +801,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 scale: scale,
                 effects: CurrentSpriteEffects,
                 blurStrength: _spriteBlurIntensity,
-                isSuddenStrike: _isSuddenStrikeActive,
+                isSuddenStrike: _isSuddenStrikeActive || _holdingWhiteArena,
                 palette: resonance
             );
         }

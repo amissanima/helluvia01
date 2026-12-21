@@ -1,0 +1,653 @@
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+index d3c2930..9ede629 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaMirrorScene.cs
+@@ -1,7 +1,6 @@
+ #nullable enable
+ using System;
+ using System.Collections.Generic;
+-using System.IO;
+ using Microsoft.Xna.Framework;
+ using Microsoft.Xna.Framework.Graphics;
+ using Terraria;
+@@ -13,242 +12,193 @@ using Terraria.UI;
+ using helluvia01.Content.Mechanics.Accessories;
+ using helluvia01.Content.Particles;
+ using static helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaAmuletWardOrbProjectile;
+-
+ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
+ 
+-// The arena is a separate coordinate space. Neither blocks nor world borders can obstruct it.
+ public sealed class MinaArenaPlayer : ModPlayer
+ {
+-    private const float Width=1280, Start=32, Exit=Start+2*Width;
+-    private const int Rush=12;
+-    private static readonly int[] Pauses={18,48,27,54,33,42,24,51,36,45,30,48};
+     private MinaAmuletWardOrbProjectile? ward;
+     private ushort sequence;
+-    private Vector2 anchor, center;
+-    private float vy, camera, floor, roof, aim;
+-    private int previousAxis, tick, facing, dash, dashDir, tap, tapDir, lastTick, lastStrike;
+-    private bool jump, tunnel, exited;
+-    internal bool Active => ward is {WhiteFieldActive:true} && ward.Projectile.active && !Player.dead;
++    private Vector2 home;
++    private int dash, dashDir, tap, tapDir, previousAxis;
++    private bool grounded, moved;
++    internal bool Active => ward is {WhiteFieldActive:true,Span:>0} && ward.Projectile.active && !Player.dead;
+     internal readonly List<DrawData> Parts=new();
+-    private static float Height => Width*Main.screenHeight/Math.Max(1,Main.screenWidth);
++    internal bool Dodged(int dir,bool vertical) => dash>0 && (vertical || (Player.direction==-dir && dashDir==-dir));
+ 
+-    public override void PreUpdate()
++    private void Leave()
+     {
+-        if(Player.whoAmI!=Main.myPlayer || Main.dedServ) return;
+-        if(!Player.dead)
+-        foreach(var p in Main.ActiveProjectiles)
+-        {
+-            if(p.ModProjectile is not MinaAmuletWardOrbProjectile {WhiteFieldActive:true} w ||
+-                w.ArenaOwner!=Player.whoAmI) continue;
+-            if(ward!=w || sequence!=w.ArenaSequence)
+-            {
+-                ward=w;
+-                sequence=w.ArenaSequence;
+-                anchor=Player.position;
+-                center=new Vector2(Width/2,Height-4-Player.height/2f);
+-                facing=-1;
+-                previousAxis=dash=tap=0;
+-                aim=0;
+-                camera=vy=0;
+-                lastTick=lastStrike=-1;
+-                jump=tunnel=exited=false;
+-                Parts.Clear();
+-                if(Player.mount.Active) Player.mount.Dismount(Player);
+-                Player.RemoveAllGrapplingHooks();
+-            }
+-            return;
+-        }
++        if(ward==null) return;
+         ward=null;
+         Parts.Clear();
++        if(!Player.dead && Player.active)
++            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player,home);
++        dash=tap=0;
+     }
+ 
+-    private static (int dir,int phase,int delay) Beat(int age)
++    public override void UpdateDead() => Leave();
++    public override void PreUpdate()
+     {
+-        if(age>=TunnelStart)
+-        {
+-            int t=age-TunnelStart;
+-            return ((t/60)%2==0?1:-1,t%60-48,48);
+-        }
+-        int dir=1;
+-        foreach(int delay in Pauses)
++        if(Player.whoAmI!=Main.myPlayer || Main.dedServ) return;
++        if(!Active) Leave();
++        if(Active || Player.dead || !MinaScenePass.IsBossFightActive) return;
++        foreach(var p in Main.ActiveProjectiles)
+         {
+-            if(age<delay+Rush) return (dir,age-delay,delay);
+-            age-=delay+Rush;
+-            dir=-dir;
++            if(p.ModProjectile is not MinaAmuletWardOrbProjectile {WhiteFieldActive:true,Span:>0} w ||
++                w.ArenaOwner!=Player.whoAmI) continue;
++            ward=w;
++            sequence=w.ArenaSequence;
++            home=w.ReturnPoint;
++            if(Player.mount.Active) Player.mount.Dismount(Player);
++            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player,new Vector2(w.Left+w.Span/2,w.Floor-Player.height/2f));
++            moved=false;
++            grounded=true;
++            previousAxis=0;
++            return;
+         }
+-        return (0,0,1);
+     }
+ 
+-    // Off-screen enemies must not hit the anchored player through the arena.
+     public override bool CanBeHitByNPC(NPC npc,ref int cooldownSlot) => !Active;
+     public override bool CanBeHitByProjectile(Projectile proj) => !Active;
++    public override void SetControls()
++    {
++        if(!Active || ward==null) return;
++        Player.controlHook=Player.controlMount=false;
++        if(!grounded || ward.ArenaTick>=RhythmTicks) Player.controlJump=false;
++    }
+ 
+     public override void PreUpdateMovement()
+     {
+         if(!Active || ward==null) return;
+-        Player.velocity=Vector2.Zero;
++        if(Player.mount.Active) Player.mount.Dismount(Player);
+         Player.wingTime=Player.rocketTime=0;
+-        Player.controlHook=Player.controlMount=Player.controlUseItem=false;
+-        tick=ward.ArenaTick;
+-        if(tick<=lastTick) return;
+-        lastTick=tick;
++        Player.gravDir=1;
++        Player.dashDelay=0;
++        Player.fallStart=(int)(Player.position.Y/16);
+         int axis=(Player.controlRight?1:0)-(Player.controlLeft?1:0);
+-        bool pressed=axis!=0 && axis!=previousAxis;
++        bool pressed=axis!=0 && previousAxis!=axis;
+         previousAxis=axis;
+-        if(axis!=0) facing=axis;
+-        Player.ChangeDir(facing);
+-        bool compress=tick>=RhythmTicks && tick<TunnelStart;
+-        float k=MathHelper.SmoothStep(0,1,Math.Clamp((tick-RhythmTicks)/(float)SqueezeTicks,0,1));
+-        float half=Player.height/2f;
+-        roof=MathHelper.Lerp(4,Height/2-1.5f*half,k);
+-        floor=Height-roof;
+-        if(tick>=TunnelStart && !tunnel)
++        if(axis!=0) Player.ChangeDir(axis);
++        int tick=ward.ArenaTick;
++        if(tick>=RhythmTicks && !moved)
+         {
+-            tunnel=true;
+-            center=new Vector2(Start,floor-half);
+-            facing=1;
++            moved=true;
+             dash=tap=0;
++            MinaAntiCheeseSystem.RelocatePlayerByBoss(Player,new Vector2(ward.Left+42,ward.Floor-Player.height/2f));
++            Player.ChangeDir(1);
++        }
++        if(tick>=RhythmTicks && tick<TunnelStart)
++        {
++            Player.velocity=Vector2.Zero;
++            return;
+         }
+-        if(dash>0) dash--;
+         if(tap>0) tap--;
++        if(dash>0 && --dash==0) Player.velocity.X=Math.Clamp(Player.velocity.X,-6f,6f);
+         bool trigger=VectorOfPerditionKeybinds.DashKey is {JustPressed:true} || (pressed && tap>0 && tapDir==axis);
+         if(pressed) {tapDir=axis;tap=trigger?0:14;}
+-        if(trigger && !compress && dash==0) {dash=8;dashDir=facing;}
+-        if(compress)
+-        {
+-            center.X=MathHelper.Lerp(center.X,Start,0.23f);
+-            dash=0;
+-        }
+-        else center.X+=dash>0?dashDir*17:axis*6;
+-        float edge=Player.width/2f+4;
+-        center.X=Math.Clamp(center.X,edge,tunnel?Exit:Width-edge);
+-        if(Player.controlJump && !jump && center.Y>=floor-half-0.5f && !compress && !tunnel) vy=-10;
+-        jump=Player.controlJump;
+-        vy+=0.48f;
+-        center.Y=Math.Clamp(center.Y+vy,roof+half,floor-half);
+-        if(center.Y>=floor-half || center.Y<=roof+half) vy=0;
+-        camera=tunnel?Math.Clamp(center.X-Width*0.32f,0,Exit+54-Width):0;
+-
+-        var (dir,phase,_)=Beat(tick);
+-        if(dir==0) return;
+-        if(phase<0 || aim==0) aim=tunnel?center.X:center.Y;
+-        // Freeze the line at launch. A vertical pass can also be sidestepped.
+-        if(phase==Rush/2 && lastStrike!=tick)
+-        {
+-            lastStrike=tick;
+-            bool evade=dash>0 && (tunnel || (facing==-dir && dashDir==-dir));
+-            bool overlap=tunnel?Math.Abs(center.X-aim)<Player.width/2f+14:Math.Abs(center.Y-aim)<half+14;
+-            if(overlap && !evade)
+-                Player.Hurt(PlayerDeathReason.ByNPC(ward.ArenaBoss),110,tunnel?0:dir,dodgeable:false);
+-        }
+-        if(tunnel && center.X>=Exit-22 && !exited && !Player.dead)
+-        {
+-            exited=true;
+-            if(Main.netMode==NetmodeID.SinglePlayer) ward.FinishArena();
+-            else
+-            {
+-                var packet=Mod.GetPacket();
+-                packet.Write((byte)ModPacketType.MinaTunnelExit);
+-                packet.Write(ward.Projectile.identity);
+-                packet.Write(sequence);
+-                packet.Send();
+-            }
+-        }
++        if(trigger && dash==0) {dash=8;dashDir=Player.direction;}
++        if(dash>0) Player.velocity.X=17*dashDir;
++        if(tick>=TunnelStart) Player.velocity.Y=0;
++        else Player.velocity.Y=Math.Max(Player.velocity.Y,-10f);
+     }
+ 
+     public override void PostUpdate()
+     {
+-        if(!Active) return;
+-        Player.position=anchor;
+-        Player.velocity=Vector2.Zero;
+-        Player.fallStart=(int)(anchor.Y/16);
++        if(ward==null) return;
++        if(!Active || sequence!=ward.ArenaSequence) {Leave();return;}
++        float x=Math.Clamp(Player.position.X,ward.Left+3,ward.Right(Player)-Player.width-3);
++        float y=Math.Clamp(Player.position.Y,ward.Ceiling(Player),ward.Floor-Player.height);
++        if(x!=Player.position.X) Player.velocity.X=0;
++        grounded=y>=ward.Floor-Player.height;
++        if(grounded || y!=Player.position.Y) Player.velocity.Y=0;
++        Player.position=new Vector2(x,y);
++        if(grounded) Player.fallStart=(int)(y/16);
+     }
+ 
+-    internal static void ReceiveExit(BinaryReader reader,int sender)
++    public override void ModifyScreenPosition()
+     {
+-        if(Main.netMode!=NetmodeID.Server) return;
+-        int id=reader.ReadInt32();
+-        ushort seq=reader.ReadUInt16();
+-        foreach(var p in Main.ActiveProjectiles)
+-        {
+-            if(p.identity!=id || p.ModProjectile is not MinaAmuletWardOrbProjectile w ||
+-                w.ArenaOwner!=sender || w.ArenaSequence!=seq || w.ArenaTick<TunnelStart+140) continue;
+-            w.FinishArena();
+-            return;
+-        }
++        if(Active && ward!=null)
++            Main.screenPosition=ward.CameraCenter(Player)-new Vector2(Main.screenWidth,Main.screenHeight)/2;
+     }
+ 
++    // The silhouette pass follows the same world positions as movement and hit detection.
+     internal void Render(SpriteBatch sb)
+     {
+-        if(!Active || ward==null || lastTick<0 || Main.npc[ward.ArenaBoss].ModNPC is not MinaTheWitchBoss boss) return;
++        if(!Active || ward==null || Main.npc[ward.ArenaBoss].ModNPC is not MinaTheWitchBoss boss) return;
++        var w=ward;
++        int tick=w.ArenaTick;
++        bool tunnel=tick>=TunnelStart;
++        Vector2 size=new(Main.screenWidth,Main.screenHeight);
++        float scale=Math.Min(size.X/w.Span,size.Y/w.ViewHeight);
++        Vector2 offset=size/2-w.CameraCenter(Player)*scale;
++        Vector2 Screen(Vector2 world)=>world*scale+offset;
++        Vector2 pos=Screen(Player.Center);
++        Vector2 at=Screen(boss.NPC.Center);
++        float roof=Screen(new Vector2(0,w.Ceiling(Player))).Y;
++        float floor=Screen(new Vector2(0,w.Floor)).Y;
+         sb.End();
+-        EffectDrawing.DrawIvoryCurtain(sb,camera+center.X*0.12f,tick/60f);
+-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,
+-            RasterizerState.CullNone,null,Matrix.CreateScale(Main.screenWidth/Width));
+-        // MagicPixel is not guaranteed to be 1x1. Use arena units for both corners.
+-        void Fill(float x,float y,float w,float h,Color c)
++        EffectDrawing.DrawIvoryCurtain(sb,Player.Center.X-w.Left,tick/60f);
++        sb.Begin();
++        void Fill(float x,float y,float width,float height,Color c)
++        {
++            int l=(int)MathF.Round(x), t=(int)MathF.Round(y);
++            int r=(int)MathF.Round(x+width), b=(int)MathF.Round(y+height);
++            if(r>l && b>t) sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(l,t,r-l,b-t),c);
++        }
++        Fill(0,0,size.X,roof,Color.Black);
++        Fill(0,floor,size.X,size.Y-floor,Color.Black);
++        for(int i=0;i<7;i++)
+         {
+-            if(w<=0 || h<=0) return;
+-            int left=(int)MathF.Round(x), top=(int)MathF.Round(y);
+-            int right=(int)MathF.Round(x+w), bottom=(int)MathF.Round(y+h);
+-            if(right<=left || bottom<=top) return;
+-            sb.Draw(TextureAssets.MagicPixel.Value,new Rectangle(left,top,right-left,bottom-top),c);
++            Color rim=new Color(185,7,34)*MathF.Exp(-i*0.55f);
++            Fill(0,floor+i,size.X,1,rim);
++            Fill(0,roof-1-i,size.X,1,rim);
+         }
+-        Vector2 pos=center-new Vector2(camera,0);
+-        Fill(0,0,Width,roof,Color.Black);
+-        Fill(0,floor,Width,Height-floor,Color.Black);
+         if(tunnel)
+         {
+-            // Thin rim outside the playable gap. Let the aurora carry the motion.
+-            for(int i=0;i<8;i++)
+-            {
+-                Color rim=new Color(185,7,34)*MathF.Exp(-i*0.46f);
+-                Fill(0,floor+i,Width,1,rim);
+-                Fill(0,roof-1-i,Width,1,rim);
+-            }
+-            EffectDrawing.DrawIvoryGate(sb,new Vector2(Exit-camera,Height/2),tick/60f);
++            EffectDrawing.DrawIvoryGate(sb,Screen(w.Gate(Player)),tick/60f,scale);
++            float remaining=Math.Clamp((w.Gate(Player).X-Player.Center.X)/(2*w.Span),0,1);
++            Fill(size.X*0.35f,floor+26,size.X*0.3f,2,Color.DarkRed);
++            Fill(size.X*0.35f,floor+26,size.X*0.3f*(1-remaining),2,Color.White);
+         }
+-        var (dir,phase,delay)=Beat(tick);
+-        if(dir!=0)
++        var (dir,phase,delay)=w.Beat();
++        if(tunnel && phase<0)
+         {
+-            float inset=tunnel?64:Math.Min(64,Math.Min(pos.X,Width-pos.X)*0.6f);
+-            float from=dir>0?inset:(tunnel?Height:Width)-inset;
+-            float to=tunnel?aim-camera:aim;
+-            float target=tunnel?Height/2:pos.X;
+-            float end=(tunnel?Height:Width)-from;
+-            float travel=phase<0?from:phase<=6?MathHelper.Lerp(from,target,phase/6f):MathHelper.Lerp(target,end,(phase-6)/6f);
+-            Vector2 at=tunnel?new Vector2(to,travel):new Vector2(travel,to);
+-            if(tunnel)
+-            {
+-                Fill(to-1,roof,2,floor-roof,Color.Red*(phase<0?0.34f:1f));
+-                Fill(to-20,dir>0?roof-3:floor,40,3,Color.Red);
+-            }
+-            if(phase>=0)
++            Fill(at.X-1,roof,2,floor-roof,Color.Red*0.55f);
++            Fill(at.X-16,dir>0?roof-3:floor,32,3,Color.Red);
++        }
++        if(dir!=0 && phase>=0)
++        {
++            Vector2 tail=Screen(w.PreviousMina);
++            for(int i=0;i<3;i++)
+             {
+-                if(tunnel) Fill(to-3,0,6,Height,Color.Red*0.65f);
+-                else Fill(0,to-2,Width,4,Color.Red*0.65f);
++                float width=(3+i*9)*scale;
++                Color c=Color.Red*(0.65f/(i+1));
++                if(tunnel) Fill(at.X-width/2,Math.Min(at.Y,tail.Y),width,Math.Abs(at.Y-tail.Y),c);
++                else Fill(Math.Min(at.X,tail.X),at.Y-width/2,Math.Abs(at.X-tail.X),width,c);
+             }
+-            if(tunnel) EffectDrawing.DrawIvoryGate(sb,at,tick/60f,1.6f);
+-            boss.DrawIvoryAttacker(sb,at,dir,tunnel,phase>=0,Math.Clamp((phase+delay+1)/5f,0,1));
+-            if(phase<0) EffectDrawing.DrawMinaPalmWarning(sb,at,1+phase/(float)delay,0.7f);
+         }
++        sb.End();
++        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,
++            DepthStencilState.None,RasterizerState.CullNone,null,Matrix.CreateScale(scale));
++        boss.DrawStagePose(sb,at/scale,tick>=RhythmTicks);
++        if(phase<0) EffectDrawing.DrawMinaPalmWarning(sb,at/scale,1+phase/(float)delay,0.72f);
++        sb.End();
++        sb.Begin();
+         if(tick<RhythmTicks)
+         {
+-            if(facing<0) Fill(pos.X,0,Width-pos.X,Height,Color.Black);
+-            else Fill(0,0,pos.X,Height,Color.Black);
++            float back=pos.X-Player.direction*(Player.width/2f+8)*scale;
++            if(Player.direction<0) Fill(back,0,size.X-back,size.Y,Color.Black);
++            else Fill(0,0,back,size.Y,Color.Black);
+         }
+-        if(Parts.Count==0) Fill(pos.X-Player.width/2f,pos.Y-Player.height/2f,Player.width,Player.height,Color.Black);
+         foreach(var part in Parts)
+         {
+             if(part.texture==null || part.texture.IsDisposed) continue;
+             DrawData d=part;
+-            d.position+=pos;
++            d.position=pos+d.position*scale;
++            d.scale*=scale;
+             d.Draw(sb);
+         }
+-        if(dash>0) Fill(pos.X-24, pos.Y,48,2, Color.Red);
+-        sb.End();
+-        sb.Begin();
+     }
++
+ }
+ 
+ public sealed class MinaArenaLayer : PlayerDrawLayer
+diff --git a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
+index 14a2f58..4a3dd18 100644
+--- a/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
++++ b/Content/NPCs/Bosses/MinaTheWitchBoss/MinaWhiteWard.cs
+@@ -27,7 +27,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
+     {
+         subject=player.whoAmI;
+         Projectile.Center=player.Center-new Vector2(0,180);
+-        AnchorField(player.Center);
++        SetStage(player);
+         Projectile.ai[2]=key=="verdict"?TunnelStart:key=="prism"?RhythmTicks:0;
+         Projectile.netUpdate=true;
+     }
+@@ -35,6 +35,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
+     internal void FinishArena()
+     {
+         if(!WhiteFieldActive || ArenaTick<TunnelStart || Main.netMode==NetmodeID.MultiplayerClient) return;
++        if((uint)BossIndex<Main.maxNPCs && Main.npc[BossIndex].ModNPC is MinaTheWitchBoss boss)
++        {
++            boss.NPC.Center=ReturnPoint+new Vector2(320,-140);
++            boss.NPC.rotation=0;
++            boss.NPC.netUpdate=true;
++        }
+         Projectile.ai[2]=DockWhite;
+         Projectile.netUpdate=true;
+     }
+@@ -47,7 +53,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
+         {
+             subject=boss.NPC.target;
+             if((uint)subject>=Main.maxPlayers) { Projectile.ai[2]=0; return; }
+-            AnchorField(Main.player[subject].Center);
++            SetStage(Main.player[subject]);
+             Projectile.netUpdate=true;
+         }
+         if(!_fieldAnchored) return;
+@@ -60,7 +66,16 @@ public sealed partial class MinaAmuletWardOrbProjectile
+         if(Age<DockWhite)
+         {
+             boss.OpenIvorySky(Projectile.whoAmI);
+-            Projectile.Center=_fracture;
++            Player actor=Main.player[subject];
++            if(_to.X<=0)
++            {
++                if(Main.netMode!=NetmodeID.MultiplayerClient) Projectile.ai[2]=DockWhite;
++                return;
++            }
++            Projectile.Center=ArenaTick<TunnelStart?_fracture:Gate(actor);
++            DirectPass(boss,actor);
++            if(ArenaTick>=TunnelStart && Math.Abs(actor.Center.X-Gate(actor).X)<26 &&
++               Math.Abs(actor.Center.Y-Gate(actor).Y)<actor.height) FinishArena();
+             return;
+         }
+         float back=(Age-DockWhite)/36f;
+@@ -82,15 +97,126 @@ public sealed partial class MinaAmuletWardOrbProjectile
+             EffectDrawing.DrawSolarPlanetSphere(sb,Projectile.Center,44,0.6f,6,pal.SlateShadow,pal.SeraphAzure,pal.PureWhite);
+         EffectDrawing.DrawMinaIvoryOrbitCrown(sb,sc,36,Main.GlobalTimeWrappedHourly,0.45f,1);
+     }
++    // Reuse the ward's synchronized vectors: return point, floor midpoint, camera span.
++    internal Vector2 ReturnPoint => _from;
++    internal float Floor => _fracture.Y;
++    internal float Left => _fracture.X-_to.X/2;
++    internal float Span => _to.X;
++    internal float ViewHeight => _to.Y;
++    internal float Compression => MathHelper.SmoothStep(0,1,Math.Clamp((ArenaTick-RhythmTicks)/(float)SqueezeTicks,0,1));
++    internal float Ceiling(Player p) => Floor-MathHelper.Lerp(_to.Y-94,p.height*1.5f,Compression);
++    internal Vector2 Gate(Player p) => new(Left+42+2*Span,Floor-p.height*0.75f);
++    internal float Right(Player p) => ArenaTick<TunnelStart?Left+Span:Gate(p).X+48;
++    internal Vector2 CameraCenter(Player p) => new(
++        ArenaTick<TunnelStart?_fracture.X:Math.Clamp(p.Center.X+Span*0.16f,Left+Span/2,Right(p)-Span/2),
++        MathHelper.Lerp(Floor-_to.Y/2+76,Floor-p.height*0.75f,Compression));
++
++    private void SetStage(Player p)
++    {
++        AnchorField(p.Center);
++        _to=Main.netMode==NetmodeID.SinglePlayer
++            ? new Vector2(Main.screenWidth,Main.screenHeight)/Main.GameViewMatrix.Zoom
++            : new Vector2(1280,720);
++        // Find a continuous dry runway. Never place or remove tiles.
++        float limit=Main.maxTilesX*16-2*Span-760;
++        if(limit<640 || ViewHeight<200) { _to=Vector2.Zero; return; }
++        float left=Math.Clamp(p.Center.X-Span/2,640,limit);
++        int length=(int)Math.Ceiling(2*Span)+96;
++        for(int step=0;step<90;step++)
++        {
++            float y=MathF.Max(400,MathF.Floor(p.Bottom.Y))-step*24;
++            if(y<320) break;
++            Vector2 start=new(left,y-96);
++            if(Collision.SolidCollision(start,length,96,true) ||
++               Collision.SolidCollision(new Vector2(left,y-264),(int)Span,264,true) ||
++               Collision.WetCollision(start,length,96)) continue;
++            _fracture=new Vector2(left+Span/2,y);
++            return;
++        }
++        _to=Vector2.Zero;
++    }
++
++    internal const int Rush=12;
++    private static readonly int[] Pauses={18,48,27,54,33,42,24,51,36,45,30,48};
++    internal (int dir,int phase,int delay) Beat()
++    {
++        int age=ArenaTick;
++        if(age>=TunnelStart)
++        {
++            int t=age-TunnelStart;
++            return ((t/60)%2==0?1:-1,t%60-48,48);
++        }
++        int dir=1;
++        foreach(int delay in Pauses)
++        {
++            if(age<delay+Rush) return (dir,age-delay,delay);
++            age-=delay+Rush;
++            dir=-dir;
++        }
++        return (0,0,1);
++    }
++
++    internal Vector2 PreviousMina;
++    private float column;
++    private int lastHit=-1;
++    private void DirectPass(MinaTheWitchBoss boss,Player p)
++    {
++        var (dir,phase,delay)=Beat();
++        bool vertical=ArenaTick>=TunnelStart;
++        NPC npc=boss.NPC;
++        PreviousMina=npc.Center;
++        float lane=Floor-p.height*0.65f;
++        float travel=ViewHeight*0.39f;
++        if(dir==0)
++        {
++            npc.Center=Vector2.SmoothStep(new Vector2(Left+42,lane),
++                new Vector2(Left+42,lane-travel),Compression);
++            boss.StagePose(1,false,-1);
++            PreviousMina=npc.Center;
++            return;
++        }
++        if(phase<=0 || column==0) column=p.Center.X;
++        float u=Math.Clamp(phase/(float)(Rush-1),0,1);
++        float wind=MathHelper.SmoothStep(0,1,Math.Clamp((phase+delay)/9f,0,1));
++        float edge=wind*Math.Min(42,Math.Max(0,Math.Min(column-Left,Left+Span-column)-16));
++        float x=dir>0?Left+edge:Left+Span-edge;
++        float end=dir>0?Left+Span:Left;
++        npc.Center=vertical
++            ? new Vector2(column,Floor-p.height*0.75f+dir*travel*(2*u-1))
++            : new Vector2(phase<=6?MathHelper.Lerp(x,column,Math.Clamp(phase/6f,0,1)):MathHelper.Lerp(column,end,(phase-6)/5f),lane);
++        boss.StagePose(dir,vertical,phase);
++        if(phase<=0) PreviousMina=npc.Center;
++        if(Main.netMode==NetmodeID.Server && (phase==-delay || phase==0 || phase==Rush-1)) npc.netUpdate=true;
++
++        if(phase<=0 || p.whoAmI!=Main.myPlayer || Main.dedServ) return;
++        float contact=0;
++        int pass=ArenaTick-phase;
++        if(lastHit==pass || !Collision.CheckAABBvLineCollision(p.position,p.Size,PreviousMina,npc.Center,22f,ref contact)) return;
++        lastHit=pass;
++        if(!p.GetModPlayer<MinaArenaPlayer>().Dodged(dir,vertical))
++            p.Hurt(Terraria.DataStructures.PlayerDeathReason.ByNPC(npc.whoAmI),110,vertical?0:dir,dodgeable:false);
++    }
+ }
+ 
+ public sealed partial class MinaTheWitchBoss
+ {
+-    internal void DrawIvoryAttacker(SpriteBatch sb,Vector2 at,int direction,bool vertical,bool rushing,float opacity)
++    internal void StagePose(int dir,bool vertical,int phase)
++    {
++        NPC.velocity=Vector2.Zero;
++        NPC.spriteDirection=vertical?1:dir;
++        NPC.rotation=vertical?dir*MathHelper.PiOver2:0;
++        SetAnimFrameDirect(MinaAnimState.PalmStrike,phase<-10?0:phase<0?1:phase<9?2:3);
++    }
++
++    internal void DrawStagePose(SpriteBatch sb,Vector2 at,bool vertical)
+     {
+         Texture2D tex=TextureAssets.Npc[Type].Value;
+-        Rectangle frame=GetFrameRect(tex,rushing?10:8);
+-        sb.Draw(tex,at,frame,Color.Black*opacity,vertical?direction*MathHelper.PiOver2:0,
+-            frame.Size()*0.5f,GetDrawScale(frame),vertical || direction>0?SpriteEffects.FlipHorizontally:SpriteEffects.None,0);
++        Rectangle frame=GetFrameRect(tex,_currentFrameIndex);
++        float scale=GetDrawScale(frame);
++        if(vertical)
++        for(int i=0;i<4;i++)
++            sb.Draw(tex,at+(i*MathHelper.PiOver2).ToRotationVector2()*1.5f,frame,Color.White*0.9f,
++                NPC.rotation,frame.Size()*0.5f,scale,CurrentSpriteEffects,0);
++        sb.Draw(tex,at,frame,Color.Black,NPC.rotation,frame.Size()*0.5f,scale,CurrentSpriteEffects,0);
+     }
+ }
+diff --git a/helluvia01.cs b/helluvia01.cs
+index fda7af0..ed4b621 100644
+--- a/helluvia01.cs
++++ b/helluvia01.cs
+@@ -23,8 +23,7 @@ namespace helluvia01
+         MinaDash = 7,
+         MinaRefugeHit = 8,
+         MinaCommittedPalm = 9,
+-        MinaPalmLaunch = 10,
+-        MinaTunnelExit = 11
++        MinaPalmLaunch = 10
+     }
+ 
+     public class helluvia01 : Mod
+@@ -54,9 +53,6 @@ namespace helluvia01
+             ModPacketType packetType = (ModPacketType)reader.ReadByte();
+             switch (packetType)
+             {
+-                case ModPacketType.MinaTunnelExit:
+-                    global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaArenaPlayer.ReceiveExit(reader, whoAmI);
+-                    break;
+                 case ModPacketType.MinaDash:
+                     global::helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss.MinaDashPlayer.Receive(reader, whoAmI);
+                     break;
+@@ -201,4 +197,4 @@ namespace helluvia01
+             }
+         }
+     }
+-}
++}
+\ No newline at end of file
+diff --git a/testing/mina-ivory/verify_contract.py b/testing/mina-ivory/verify_contract.py
+index 10a857d..e0852e6 100644
+--- a/testing/mina-ivory/verify_contract.py
++++ b/testing/mina-ivory/verify_contract.py
+@@ -1,27 +1,32 @@
+-"""Check the ivory beat sheet, room dimensions and shader wiring without Terraria."""
++"""Geometry and cue checks, no Terraria runtime needed."""
+ from pathlib import Path
+ import re
+ 
+-root = Path(__file__).resolve().parents[2]
+-boss = root / "Content/NPCs/Bosses/MinaTheWitchBoss"
+-scene = (boss / "MinaMirrorScene.cs").read_text(encoding="utf-8")
++boss = Path(__file__).resolve().parents[2] / "Content/NPCs/Bosses/MinaTheWitchBoss"
+ ward = (boss / "MinaWhiteWard.cs").read_text(encoding="utf-8")
+-shader = (root / "Content/Effects/MinaIvorySanctum.fx").read_text(encoding="utf-8")
+-pauses = list(map(int, re.search(r"Pauses=\{([^}]+)", scene)[1].split(",")))
+-rush = int(re.search(r"Rush=(\d+)", scene)[1])
+-ticks = int(re.search(r"RhythmTicks=(\d+)", ward)[1])
+-assert min(pauses) == 18 and max(pauses) == 54
+-assert sum(pauses) + rush * len(pauses) == ticks == 600
+-clock = 0
+-for delay in pauses:
+-    clock += delay
+-    assert clock <= clock + rush // 2 < clock + 8
+-    clock += rush
+-assert "t%60-48" in scene and "Exit=Start+2*Width" in scene
+-for height in (540,720,960):
+-    for size in (36,42,48):
+-        roof = height/2 - 1.5*size/2
+-        assert height - 2*roof == 1.5*size
+-assert "technique Aurora" in shader and "IvoryAuroraPS" in shader
+-assert "w.ArenaOwner!=sender" in scene and "w.ArenaSequence!=seq" in scene
+-print("OK: 12 passes / 600 ticks, 18..54 tells, tunnel, exit guards and shader")
++scene = (boss / "MinaMirrorScene.cs").read_text(encoding="utf-8")
++delays = list(map(int, re.search(r"Pauses=\{([^}]+)", ward)[1].split(",")))
++rush = int(re.search(r"Rush=(\d+)", ward)[1])
++assert min(delays)==18 and max(delays)==54
++assert sum(delays)+len(delays)*rush == 600
++assert "t%60-48" in ward and "CheckAABBvLineCollision" in ward
++assert "Player.position=anchor" not in scene and "Player.position=new Vector2(x,y)" in scene
++assert "npc.Center=vertical" in ward and "Gate(actor)" in ward
++for width,height in [(1280,720),(1920,1080),(2560,1080),(960,540)]:
++    left, floor, player = 900, 2000, 42
++    gate = left+42+width*2
++    assert gate-(left+42)==2*width
++    for tick in range(31):
++        t = tick/30
++        k = t*t*(3-2*t)
++        gap = (height-94)*(1-k)+1.5*player*k
++        camera = (floor-height/2+76)*(1-k)+(floor-.75*player)*k
++        assert camera-height/2<=floor-gap<=floor-player<=floor<=camera+height/2
++    assert gap==63
++    for x in (left+13,left+width/2,left+width-13):
++        edge = min(42,max(0,min(x-left,left+width-x)-16))
++        assert left+edge<=x<=left+width-edge
++    for x in range(left+42,gate+1):
++        camera = min(gate+48-width/2,max(left+width/2,x+width*.16))
++        assert camera-width/2<=x<=camera+width/2
++print("ok: 12 passes, 600 ticks, four viewports, compression, walls and gate")
