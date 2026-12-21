@@ -587,6 +587,9 @@ Projectiles: {
 	AzureBulwarkSlamProjectile.DisplayName: Azure Bulwark Slam Projectile
 	AzureInquisitorBoltProjectile.DisplayName: Azure Inquisitor Bolt Projectile
 	AzureRetaliationBoltProjectile.DisplayName: Azure Retaliation Bolt Projectile
+	AzureBulwarkCrescentProjectile.DisplayName: Azure Bulwark Crescent Projectile
+	AzureBulwarkHolyBurstProjectile.DisplayName: Azure Bulwark Holy Burst Projectile
+	AzureInquisitorShotVfxProjectile.DisplayName: Azure Inquisitor Shot Vfx Projectile
 }
 
 MonsterAffixes: {

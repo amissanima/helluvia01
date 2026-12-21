@@ -141,12 +141,14 @@ public sealed partial class MinaScenePass
     {
         MinaAmuletWardOrbProjectile? ward = FindRefuge();
         bool hasBoss = TryGetActiveBoss(out var boss);
-        bool hasDash = hasBoss && boss!.CurrentDashTell != MinaTheWitchBoss.DashTell.None;
+        MinaAmuletWardOrbProjectile? whiteWard = hasBoss && boss!.WhiteWard is { WhiteFieldActive: true } ww ? ww : null;
+        bool hasDash = hasBoss && boss!.CurrentDashTell != MinaTheWitchBoss.DashTell.None && whiteWard is null;
         bool hasPhase2Compass = hasBoss && boss!.IsPhase2RushActive && Main.LocalPlayer is { active: true, dead: false };
         bool hasStaggerSpeech = hasBoss && boss!.IsPhase2Staggered;
-        var ivory = boss?.WhiteWard;
-        bool hasIvory = ivory?.WhiteGuidesVisible == true;
-        if (ward is null && !hasDash && !hasIvory && !hasPhase2Compass && !hasStaggerSpeech) return;
+        if (ward is null && whiteWard is null && !hasDash && !hasPhase2Compass && !hasStaggerSpeech) return;
+
+        if (whiteWard is not null)
+            whiteWard.DrawWhiteMirrorVeilOverlay(sb, worldToOutput, viewportOrigin, viewportSize);
 
         if (ward is not null && crop.Width > 0 && _refugeWorld is not null)
         {
@@ -156,17 +158,12 @@ public sealed partial class MinaScenePass
             sb.End();
         }
 
-        // Шейдерная завеса разбитого хрустального зеркала за спиной игрока (Stage 1 Белой сферы)
-        if (hasIvory)
-            ivory!.DrawWhiteMirrorVeilOverlay(sb, worldToOutput, viewportOrigin, viewportSize);
-
         Vector2 tip = Vector2.Zero, direction = Vector2.Zero;
         bool offscreen = ward is not null && TryRefugeDirection(Vector2.Transform(ward.Core - Main.screenPosition, worldToOutput),
             viewportOrigin, viewportSize, out tip, out direction);
         if (ward is { Scattered: true } && AccentStretch(ward) <= 0f)
             ward.DrawRefugeRimRays(sb, worldToOutput);
         BeginGuides(sb, worldToOutput);
-        if (hasIvory) ivory!.DrawWhiteGuides(sb);
         if (hasPhase2Compass)
         {
             Player lp = Main.LocalPlayer;

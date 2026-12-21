@@ -94,13 +94,13 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public bool IsVioletEclipseSkyActive =>
         _state is BossPhaseState.Phase2Transition_MeditationHell
-            or BossPhaseState.Phase2_UnboundArcana
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis;
 
     public bool IsSceneColoredPassActive =>
-        _state is BossPhaseState.Phase2Transition_MeditationHell
+        IsPhase2AbyssActive
+        || _state is BossPhaseState.Phase2Transition_MeditationHell
             or BossPhaseState.Phase25_AxiomSchism
             or BossPhaseState.Desperate_SampoCollapse
             or BossPhaseState.Desperate_TrueAxiomApotheosis
@@ -154,6 +154,13 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         if (TryGetPhase2RushZoom(out zoom, out rate))
             return true;
+
+        if (IsPhase2FallActive)
+        {
+            zoom = 0.94f;
+            rate = 0.08f;
+            return true;
+        }
 
         zoom = 1f;
         rate = 0.14f;
@@ -245,6 +252,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         writer.Write(_wardRebuildTimer);
         WriteAttackSync(writer);
         WritePhase2RushSync(writer);
+        WritePhase2AbyssSync(writer);
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -268,6 +276,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _wardRebuildTimer = reader.ReadInt32();
         ReadAttackSync(reader);
         ReadPhase2RushSync(reader);
+        ReadPhase2AbyssSync(reader);
     }
 
     public override void AI()
@@ -317,6 +326,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             TickWardResonance();
             TickDashFeedback();
         }
+
+        // Обновление 8-слойной чёрной бездны 2-й фазы и глубинных Z-лазеров
+        TickPhase2AbyssRuntime(target);
 
         int floor = GetMinimumAllowedLife();
         if (!_readyToDie && NPC.life < floor)
@@ -414,7 +426,6 @@ public sealed partial class MinaTheWitchBoss : ModNPC
     {
         Vector2 dir = exitDir.SafeNormalize(Vector2.UnitX);
 
-        // При попадании ладонью Мины: резкое мощное вытягивание краёв экрана с быстрым возвратом (эффект глубины удара!)
         if (confirmedDashHit && !Main.dedServ && target.whoAmI == Main.myPlayer)
             ScreenPostProcessSystem.TriggerEdgeDepth(target.Center, strength: 2.25f, radius: 0.84f, decay: 0.28f);
 
@@ -503,7 +514,12 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     private void TransitionTo(BossPhaseState next)
     {
-        bool killWards = next is BossPhaseState.Desperate_SampoCollapse or BossPhaseState.Desperate_TrueAxiomApotheosis or BossPhaseState.DeathSupernova;
+        // Сферы Триады относятся к 1-й фазе — при входе во 2-ю фазу (и далее) полностью очищаем их!
+        bool killWards = next is BossPhaseState.Phase2_UnboundArcana
+            or BossPhaseState.Desperate_SampoCollapse
+            or BossPhaseState.Desperate_TrueAxiomApotheosis
+            or BossPhaseState.DeathSupernova;
+
         if (!killWards && next == BossPhaseState.Phase2Transition_MeditationHell)
             InterruptAllWards();
 
@@ -514,8 +530,11 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         _stateTimer = 0;
         _attackCycleIndex = 0;
         ResetAttackTransientState();
+        ResetPhase2AbyssState(enteringPhase2: next == BossPhaseState.Phase2_UnboundArcana);
+
         if (CanSendRuby && CountOwnedProjectiles(ModContent.ProjectileType<MinaAmuletWardOrbProjectile>()) == 0)
             SpawnAmuletWardOrbs();
+
         NPC.dontTakeDamage = IsInvulnerablePhase;
         _cueGate.ResetAll();
 

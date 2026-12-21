@@ -14,10 +14,6 @@ using helluvia01.Content.Projectiles.Righteous;
 
 namespace helluvia01.Content.NPCs.Righteous;
 
-/// <summary>
-/// Контракт для любого NPC, владеющего набором навыков Bulwark
-/// (сам AzureBulwarkNPC, а также AzureFamiliarNPC с навыком God-given Courage).
-/// </summary>
 public interface IBulwarkKitHost
 {
     BulwarkKitModule BulwarkKit { get; }
@@ -25,13 +21,6 @@ public interface IBulwarkKitHost
     PunisherSkillTier HostSkillTier { get; }
 }
 
-/// <summary>
-/// Вынесенный модуль всех навыков Azure Bulwark без дублирования кода:
-/// - Магнитное перенаправление снарядов игрока + снижение урона + ответный залп каждые 5 снарядов;
-/// - Удар по большой площади и таранный рывок (Apostate+);
-/// - Рёв Хранителя (Apostate+): щит на Priest и на себя (тратится только ударами по носителю) +
-///   привязка камеры и зум 125%, пока носитель не потеряет 50% своего Max HP.
-/// </summary>
 public sealed class BulwarkKitModule
 {
     public enum KitState : byte
@@ -42,6 +31,9 @@ public sealed class BulwarkKitModule
         Charging = 3
     }
 
+    private const float PointBlankBurstRangePx = 148f;
+    private const float CrescentAttackRangePx = 365f;
+
     public KitState State { get; private set; } = KitState.Advance;
     public int StateTimer { get; private set; }
     public int ActionCooldown { get; private set; }
@@ -50,7 +42,8 @@ public sealed class BulwarkKitModule
     public int AbsorbedProjectiles { get; private set; }
     public float MagnetPulseFlash { get; private set; }
 
-    // Рёв Хранителя (Guardian Roar)
+    private int _postSlamAnimTicks;
+
     public bool HasTriggeredGuardianRoar { get; private set; }
     public bool IsGuardianRoarActive { get; private set; }
     public int GuardianRoarShieldMax { get; private set; }
@@ -108,6 +101,9 @@ public sealed class BulwarkKitModule
         AzureAmbushSystem.ClearRoarCameraFocus(host.whoAmI);
         host.netUpdate = true;
 
+        if (host.ModNPC is AzurePunisherNpcBase punisher)
+            punisher.Animator.TriggerStagger(24);
+
         if (!Main.dedServ)
         {
             SoundEngine.PlaySound(SoundID.Shatter with { Pitch = -0.15f, Volume = 1.0f }, host.Center);
@@ -115,10 +111,20 @@ public sealed class BulwarkKitModule
         }
     }
 
-    public void UpdateAI(NPC host, Player target, PunisherSkillTier tier, float corruptionRatio, bool isPhasing, float baseAdvanceSpeed)
+    public void UpdateAI(
+        NPC host,
+        Player target,
+        PunisherSkillTier tier,
+        float corruptionRatio,
+        bool isPhasing,
+        float baseAdvanceSpeed,
+        float attackScale = 1.0f)
     {
         if (MagnetPulseFlash > 0f)
             MagnetPulseFlash = Math.Max(0f, MagnetPulseFlash - 0.08f);
+
+        if (_postSlamAnimTicks > 0)
+            _postSlamAnimTicks--;
 
         StateTimer++;
         if (ActionCooldown > 0)
@@ -131,7 +137,7 @@ public sealed class BulwarkKitModule
                 break;
 
             case KitState.SlamWindup:
-                RunSlamWindup(host, corruptionRatio);
+                RunSlamWindup(host, target, corruptionRatio, attackScale);
                 break;
 
             case KitState.ChargeWindup:
@@ -139,7 +145,39 @@ public sealed class BulwarkKitModule
                 break;
 
             case KitState.Charging:
-                RunCharging(host, corruptionRatio);
+                RunCharging(host, target, corruptionRatio, attackScale);
+                break;
+        }
+    }
+
+    public void UpdateAnimator(AzurePunisherAnimator animator, NPC host)
+    {
+        if (_postSlamAnimTicks > 0)
+        {
+            animator.SetAttackFrame(_postSlamAnimTicks > 8
+                ? AzurePunisherAnimator.AttackImpactFrame
+                : AzurePunisherAnimator.AttackRecoveryFrame);
+            return;
+        }
+
+        switch (State)
+        {
+            case KitState.SlamWindup:
+                animator.SetAttackFrame(StateTimer < 16
+                    ? AzurePunisherAnimator.AttackWindupFrame
+                    : AzurePunisherAnimator.AttackStrikeFrame);
+                break;
+
+            case KitState.ChargeWindup:
+                animator.PlayDash(fullSpeed: false, animSpeed: 0.14f);
+                break;
+
+            case KitState.Charging:
+                animator.PlayDash(fullSpeed: true);
+                break;
+
+            default:
+                animator.PlayLocomotion(host.velocity, moveThreshold: 2.0f, dashThreshold: 7.5f, animSpeed: 0.12f);
                 break;
         }
     }
@@ -157,13 +195,14 @@ public sealed class BulwarkKitModule
         if (ActionCooldown > 0)
             return;
 
-        if (dist <= 185f)
+        // В упор — круговой взрыв святой энергии; на средней дистанции — святой полумесяц размером с Bulwark
+        if (dist <= CrescentAttackRangePx)
         {
             State = KitState.SlamWindup;
             StateTimer = 0;
             host.netUpdate = true;
         }
-        else if (tier >= PunisherSkillTier.Apostate && dist >= 275f)
+        else if (tier >= PunisherSkillTier.Apostate)
         {
             State = KitState.ChargeWindup;
             StateTimer = 0;
@@ -172,32 +211,23 @@ public sealed class BulwarkKitModule
         }
     }
 
-    private void RunSlamWindup(NPC host, float corruptionRatio)
+    private void RunSlamWindup(NPC host, Player target, float corruptionRatio, float attackScale)
     {
         host.velocity *= 0.82f;
-        if (StateTimer >= 26)
+        host.spriteDirection = host.direction = target.Center.X >= host.Center.X ? 1 : -1;
+
+        if (StateTimer >= 24)
         {
-            if (Main.netMode != NetmodeID.MultiplayerClient)
-            {
-                int slamDmg = Math.Max(14, (int)(host.damage * 0.75f));
-                Projectile.NewProjectile(
-                    host.GetSource_FromAI(),
-                    host.Center,
-                    Vector2.Zero,
-                    ModContent.ProjectileType<AzureBulwarkSlamProjectile>(),
-                    slamDmg,
-                    8f,
-                    Main.myPlayer,
-                    ai0: corruptionRatio
-                );
-            }
+            float distToPlayer = Vector2.Distance(host.Center, target.Center);
+            if (distToPlayer <= PointBlankBurstRangePx * Math.Max(0.75f, attackScale))
+                EmitPointBlankHolyBurst(host, corruptionRatio, attackScale);
+            else
+                LaunchHolyCrescent(host, target, corruptionRatio, attackScale);
 
-            if (!Main.dedServ)
-                SoundEngine.PlaySound(SoundID.Item14 with { Pitch = -0.35f, Volume = 0.95f }, host.Center);
-
+            _postSlamAnimTicks = 16;
             State = KitState.Advance;
             StateTimer = 0;
-            ActionCooldown = 115;
+            ActionCooldown = 108;
             host.netUpdate = true;
         }
     }
@@ -207,6 +237,8 @@ public sealed class BulwarkKitModule
         host.velocity *= 0.80f;
         if (StateTimer <= 20)
             ChargeAngle = (target.Center - host.Center).ToRotation();
+
+        host.spriteDirection = host.direction = MathF.Cos(ChargeAngle) >= 0f ? 1 : -1;
 
         if (StateTimer >= 36)
         {
@@ -221,35 +253,71 @@ public sealed class BulwarkKitModule
         }
     }
 
-    private void RunCharging(NPC host, float corruptionRatio)
+    private void RunCharging(NPC host, Player target, float corruptionRatio, float attackScale)
     {
         if (StateTimer >= 32)
         {
-            if (Main.netMode != NetmodeID.MultiplayerClient)
-            {
-                Projectile.NewProjectile(
-                    host.GetSource_FromAI(),
-                    host.Center,
-                    Vector2.Zero,
-                    ModContent.ProjectileType<AzureBulwarkSlamProjectile>(),
-                    Math.Max(12, (int)(host.damage * 0.65f)),
-                    6f,
-                    Main.myPlayer,
-                    ai0: corruptionRatio
-                );
-            }
+            float distToPlayer = Vector2.Distance(host.Center, target.Center);
+            if (distToPlayer <= PointBlankBurstRangePx * 1.15f)
+                EmitPointBlankHolyBurst(host, corruptionRatio, attackScale);
+            else
+                LaunchHolyCrescent(host, target, corruptionRatio, attackScale);
 
+            _postSlamAnimTicks = 16;
             host.velocity *= 0.45f;
             State = KitState.Advance;
             StateTimer = 0;
-            ActionCooldown = 140;
+            ActionCooldown = 135;
             host.netUpdate = true;
+        }
+    }
+
+    private static void EmitPointBlankHolyBurst(NPC host, float corruptionRatio, float attackScale)
+    {
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            int burstDmg = Math.Max(18, (int)(host.damage * 0.82f));
+            Projectile.NewProjectile(
+                host.GetSource_FromAI(),
+                host.Center,
+                Vector2.Zero,
+                ModContent.ProjectileType<AzureBulwarkHolyBurstProjectile>(),
+                burstDmg,
+                7f,
+                Main.myPlayer,
+                ai0: corruptionRatio,
+                ai1: attackScale
+            );
+        }
+    }
+
+    private static void LaunchHolyCrescent(NPC host, Player target, float corruptionRatio, float attackScale)
+    {
+        Vector2 dir = (target.Center - host.Center).SafeNormalize(new Vector2(host.direction, 0f));
+
+        if (!Main.dedServ)
+            SoundEngine.PlaySound(SoundID.Item71 with { Pitch = -0.25f, Volume = 0.95f }, host.Center);
+
+        if (Main.netMode != NetmodeID.MultiplayerClient)
+        {
+            int crescentDmg = Math.Max(16, (int)(host.damage * 0.75f));
+            float speed = AzureBulwarkCrescentProjectile.Profile.Speed ?? 14.5f;
+            Projectile.NewProjectile(
+                host.GetSource_FromAI(),
+                host.Center + dir * (30f * attackScale),
+                dir * speed,
+                ModContent.ProjectileType<AzureBulwarkCrescentProjectile>(),
+                crescentDmg,
+                5f,
+                Main.myPlayer,
+                ai0: corruptionRatio,
+                ai1: attackScale
+            );
         }
     }
 
     public void ModifyProjectileHit(ref NPC.HitModifiers modifiers)
     {
-        // Сниженный урон во время перехвата снарядов игрока
         modifiers.FinalDamage *= 0.58f;
     }
 
@@ -339,10 +407,6 @@ public sealed class BulwarkKitModule
     }
 }
 
-/// <summary>
-/// Глобальный перехватчик: пока рядом любой активный IBulwarkKitHost (Bulwark или смелый Familiar),
-/// все обычные снаряды игрока строго перенаправляются в него.
-/// </summary>
 public sealed class AzureBulwarkMagnetGlobalProjectile : GlobalProjectile
 {
     public override void AI(Projectile projectile)

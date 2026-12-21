@@ -26,9 +26,10 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         AgilityLandingSlide = 5
     }
 
-    public override string Texture => $"Terraria/Images/NPC_{NPCID.SkeletonSniper}";
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Righteous/Arbalist";
     public override float SpawnWeight => 0.90f;
     public override AlignmentPhase MinCorruptionToAppear => AlignmentPhase.Apostate;
+    protected override float BaseSpriteScale => 0.52f; // Аккуратный человеческий размер на фоне Bulwark
 
     private InquisitorState State
     {
@@ -40,28 +41,52 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
     private ref float CycleCount => ref NPC.ai[2];
     private ref float AimAngle => ref NPC.ai[3];
 
-    // Невероятная ловкость (Heretic+): срабатывает при потере >30% HP
     private int _damageSinceAgility;
     private int _agilityCooldown;
     private Vector2 _wallTargetWorld;
     private float _slideDir;
     private int _wallKickBurstTicks;
     private Vector2 _wallKickOrigin;
+    private int _quickShotFlashTicks;
 
     private bool IsInAgilitySequence =>
         State is InquisitorState.AgilityWallLeap or InquisitorState.AgilityWallKickFlight or InquisitorState.AgilityLandingSlide;
 
+    /// <summary>
+    /// Точная мировая позиция дула арбалета по пропорциям спрайтшита Arbalist
+    /// (+0.265 ширины кадра вперёд по направлению взгляда, -0.125 высоты кадра вверх к плечу/арбалету).
+    /// </summary>
+    private Vector2 GetCrossbowMuzzleWorldPos()
+    {
+        float frameW = 85f;
+        float frameH = 85.33f;
+
+        if (!Main.dedServ && TextureAssets.Npc[Type] is { IsLoaded: true } asset)
+        {
+            frameW = asset.Value.Width;
+            frameH = asset.Value.Height / (float)AzurePunisherAnimator.TotalFrames;
+        }
+
+        float scale = BaseSpriteScale * NPC.scale;
+        int facing = NPC.spriteDirection != 0 ? NPC.spriteDirection : (NPC.direction != 0 ? NPC.direction : 1);
+        Vector2 localOffset = new(
+            frameW * 0.265f * facing * scale,
+            -frameH * 0.125f * scale
+        );
+        return NPC.Center + localOffset.RotatedBy(NPC.rotation);
+    }
+
     public override void SetStaticDefaults()
     {
-        Main.npcFrameCount[Type] = Main.npcFrameCount[NPCID.SkeletonSniper];
+        base.SetStaticDefaults();
         NPCID.Sets.TrailCacheLength[Type] = 7;
         NPCID.Sets.TrailingMode[Type] = 0;
     }
 
     public override void SetDefaults()
     {
-        NPC.width = 32;
-        NPC.height = 50;
+        NPC.width = 28;
+        NPC.height = 46;
         NPC.damage = 76;
         NPC.defense = 14;
         NPC.lifeMax = 440;
@@ -93,8 +118,8 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
 
         if (_agilityCooldown > 0) _agilityCooldown--;
         if (_wallKickBurstTicks > 0) _wallKickBurstTicks--;
+        if (_quickShotFlashTicks > 0) _quickShotFlashTicks--;
 
-        // Триггер невероятной ловкости при потере >30% HP (с Heretic+)
         if (!IsInAgilitySequence && _agilityCooldown <= 0 && HasSkill(PunisherSkillTier.Heretic))
         {
             int threshold = Math.Max(1, (int)MathF.Round(NPC.lifeMax * 0.30f));
@@ -118,6 +143,52 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         ClampInsideAzureArena();
     }
 
+    protected override void UpdateAnimation()
+    {
+        switch (State)
+        {
+            case InquisitorState.CrossbowAim:
+                if (StateTimer < 39f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackWindupFrame);
+                else if (StateTimer < 45f || (StateTimer >= 52f && StateTimer < 57f))
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackStrikeFrame);
+                else if (StateTimer < 52f || StateTimer < 61f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackImpactFrame);
+                else
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackRecoveryFrame);
+                break;
+
+            case InquisitorState.ThrowPhial:
+                if (StateTimer < 22f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackWindupFrame);
+                else if (StateTimer < 30f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackStrikeFrame);
+                else if (StateTimer < 37f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackImpactFrame);
+                else
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackRecoveryFrame);
+                break;
+
+            case InquisitorState.AgilityWallLeap:
+                Animator.PlayDash(fullSpeed: true);
+                break;
+
+            case InquisitorState.AgilityWallKickFlight:
+            case InquisitorState.AgilityLandingSlide:
+                if (_quickShotFlashTicks > 3)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackStrikeFrame);
+                else if (_quickShotFlashTicks > 0)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackImpactFrame);
+                else
+                    Animator.PlayDash(fullSpeed: true);
+                break;
+
+            default:
+                Animator.PlayLocomotion(NPC.velocity, moveThreshold: 2.6f, dashThreshold: 7.5f, animSpeed: 0.14f);
+                break;
+        }
+    }
+
     public override void OnHitByItem(Player player, Item item, NPC.HitInfo hit, int damageDone) => RecordDamage(damageDone);
     public override void OnHitByProjectile(Projectile projectile, NPC.HitInfo hit, int damageDone) => RecordDamage(damageDone);
 
@@ -133,7 +204,6 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         State = InquisitorState.AgilityWallLeap;
         StateTimer = 0f;
 
-        // Выбираем ближайшую стенку арены (левую или правую)
         Rectangle arena = AzureAmbushSystem.IsArenaLocked && !AzureAmbushSystem.ArenaWorldRect.IsEmpty
             ? AzureAmbushSystem.ArenaWorldRect
             : new Rectangle((int)target.Center.X - 520, (int)target.Center.Y - 320, 1040, 640);
@@ -163,7 +233,6 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
 
         if (dist <= 44f || StateTimer >= 26f)
         {
-            // Отталкивается от стенки и летит к центру арены!
             _wallKickOrigin = NPC.Center;
             _wallKickBurstTicks = 20;
 
@@ -175,7 +244,6 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
             Vector2 delta = flightTarget - NPC.Center;
             const float flightTicks = 32f;
 
-            // Баллистическая дуга к центру арены
             NPC.velocity = new Vector2(delta.X / flightTicks, delta.Y / flightTicks - 4.4f);
             State = InquisitorState.AgilityWallKickFlight;
             StateTimer = 0f;
@@ -192,13 +260,11 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         NPC.spriteDirection = NPC.direction = target.Center.X >= NPC.Center.X ? 1 : -1;
         NPC.rotation += 0.18f * NPC.direction;
 
-        // Быстрый залп в полёте прямо в игрока (3 выстрела)
         if (StateTimer is 8f or 15f or 22f)
-            FireQuickCrossbowBurst(target, boltCount: 1, speed: 21f, spreadRad: 0f);
+            FireQuickCrossbowBurst(target, boltCount: 1, baseSpeedPerUpdate: 11.8f, spreadRad: 0f, applyRecoilKick: false);
 
         if (StateTimer >= 32f)
         {
-            // Приземление -> скольжение вперёд с 3 быстрыми залпами
             _slideDir = target.Center.X >= NPC.Center.X ? 1f : -1f;
             NPC.velocity = new Vector2(_slideDir * 16.5f, 0f);
             NPC.rotation = _slideDir * -0.28f;
@@ -224,11 +290,10 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
             d.noGravity = true;
         }
 
-        // 3 быстрых залпа во время скольжения
         if (StateTimer is 6f or 16f or 26f)
         {
             int boltsPerVolley = HasSkill(PunisherSkillTier.Anathema) ? 3 : 2;
-            FireQuickCrossbowBurst(target, boltCount: boltsPerVolley, speed: 20.5f, spreadRad: 0.085f);
+            FireQuickCrossbowBurst(target, boltCount: boltsPerVolley, baseSpeedPerUpdate: 11.5f, spreadRad: 0.085f, applyRecoilKick: false);
         }
 
         if (StateTimer >= 38f)
@@ -241,25 +306,47 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         }
     }
 
-    private void FireQuickCrossbowBurst(Player target, int boltCount, float speed, float spreadRad)
+    private void FireQuickCrossbowBurst(Player target, int boltCount, float baseSpeedPerUpdate, float spreadRad, bool applyRecoilKick)
     {
+        _quickShotFlashTicks = 6;
+        Vector2 muzzle = GetCrossbowMuzzleWorldPos();
+        Vector2 lead = target.Center + target.velocity * 6f;
+        Vector2 dir = (lead - muzzle).SafeNormalize(new Vector2(NPC.direction, 0f));
+        float shotAngle = dir.ToRotation();
+
         if (!Main.dedServ)
-            SoundEngine.PlaySound(SoundID.Item5 with { Pitch = -0.15f, Volume = 0.90f }, NPC.Center);
+        {
+            SoundEngine.PlaySound(SoundID.Item5 with { Pitch = -0.22f, Volume = 0.95f }, muzzle);
+            SoundEngine.PlaySound(SoundID.Item72 with { Pitch = 0.35f, Volume = 0.65f }, muzzle);
+        }
+
+        if (applyRecoilKick)
+            NPC.velocity -= dir * 3.8f;
 
         if (Main.netMode == NetmodeID.MultiplayerClient)
             return;
 
-        Vector2 lead = target.Center + target.velocity * 7f;
-        Vector2 dir = (lead - NPC.Center).SafeNormalize(new Vector2(NPC.direction, 0f));
-        int boltDmg = Math.Max(22, (int)(NPC.damage * 0.56f));
+        // Эффект выстрела: shockwave + мини-взрыв на дуле + веер партиклов назад за спину
+        Projectile.NewProjectile(
+            NPC.GetSource_FromAI(),
+            muzzle,
+            Vector2.Zero,
+            ModContent.ProjectileType<AzureInquisitorShotVfxProjectile>(),
+            0,
+            0f,
+            Main.myPlayer,
+            ai0: 0f,
+            ai1: shotAngle
+        );
 
+        int boltDmg = Math.Max(22, (int)(NPC.damage * 0.56f));
         for (int i = 0; i < boltCount; i++)
         {
             float offset = (i - (boltCount - 1) * 0.5f) * spreadRad;
             Projectile.NewProjectile(
                 NPC.GetSource_FromAI(),
-                NPC.Center,
-                dir.RotatedBy(offset) * speed,
+                muzzle,
+                dir.RotatedBy(offset) * baseSpeedPerUpdate,
                 ModContent.ProjectileType<AzureInquisitorBoltProjectile>(),
                 boltDmg,
                 3f,
@@ -283,7 +370,8 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
             CycleCount++;
             State = ((int)CycleCount % 3 == 0) ? InquisitorState.ThrowPhial : InquisitorState.CrossbowAim;
             StateTimer = 0f;
-            AimAngle = (target.Center - NPC.Center).ToRotation();
+            Vector2 muzzle = GetCrossbowMuzzleWorldPos();
+            AimAngle = (target.Center - muzzle).ToRotation();
             NPC.netUpdate = true;
         }
     }
@@ -292,35 +380,60 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
     {
         NPC.velocity *= 0.84f;
         NPC.spriteDirection = NPC.direction = target.Center.X >= NPC.Center.X ? 1 : -1;
+        Vector2 muzzle = GetCrossbowMuzzleWorldPos();
 
         if (StateTimer <= 28f)
         {
-            Vector2 lead = target.Center + target.velocity * 9f;
-            AimAngle = (lead - NPC.Center).ToRotation();
+            Vector2 lead = target.Center + target.velocity * 7f;
+            AimAngle = (lead - muzzle).ToRotation();
         }
 
         int shots = HasSkill(PunisherSkillTier.Apostate) ? 2 : 1;
         bool fireFirst = StateTimer == 40f;
         bool fireSecond = shots >= 2 && StateTimer == 52f;
 
-        if ((fireFirst || fireSecond) && Main.netMode != NetmodeID.MultiplayerClient)
+        if (fireFirst || fireSecond)
         {
-            float boltSpeed = HasSkill(PunisherSkillTier.Anathema) ? 24f : 19.5f;
-            int boltDmg = Math.Max(28, (int)(NPC.damage * 0.72f));
-            Projectile.NewProjectile(
-                NPC.GetSource_FromAI(),
-                NPC.Center,
-                AimAngle.ToRotationVector2() * boltSpeed,
-                ModContent.ProjectileType<AzureInquisitorBoltProjectile>(),
-                boltDmg,
-                4f,
-                Main.myPlayer,
-                ai0: TargetCorruptionRatio
-            );
-        }
+            Vector2 dir = AimAngle.ToRotationVector2();
+            NPC.velocity -= dir * 4.2f; // Визуальная отдача мощного арбалета
 
-        if ((fireFirst || fireSecond) && !Main.dedServ)
-            SoundEngine.PlaySound(SoundID.Item5 with { Pitch = -0.35f, Volume = 1.0f }, NPC.Center);
+            if (!Main.dedServ)
+            {
+                SoundEngine.PlaySound(SoundID.Item5 with { Pitch = -0.35f, Volume = 1.0f }, muzzle);
+                SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.40f, Volume = 0.65f }, muzzle);
+            }
+
+            if (Main.netMode != NetmodeID.MultiplayerClient)
+            {
+                // Стрела летит с extraUpdates = 2 -> реальная скорость ~35..41 px/тик!
+                float speedPerUpdate = HasSkill(PunisherSkillTier.Anathema) ? 13.6f : 11.6f;
+                int boltDmg = Math.Max(28, (int)(NPC.damage * 0.72f));
+
+                Projectile.NewProjectile(
+                    NPC.GetSource_FromAI(),
+                    muzzle,
+                    dir * speedPerUpdate,
+                    ModContent.ProjectileType<AzureInquisitorBoltProjectile>(),
+                    boltDmg,
+                    4f,
+                    Main.myPlayer,
+                    ai0: TargetCorruptionRatio
+                );
+
+                // Shockwave + мини-взрыв на дуле + мощный выброс партиклов назад за спину
+                Projectile.NewProjectile(
+                    NPC.GetSource_FromAI(),
+                    muzzle,
+                    Vector2.Zero,
+                    ModContent.ProjectileType<AzureInquisitorShotVfxProjectile>(),
+                    0,
+                    0f,
+                    Main.myPlayer,
+                    ai0: 0f,
+                    ai1: AimAngle
+                );
+            }
+        }
 
         if (StateTimer >= (shots >= 2 ? 64f : 50f))
         {
@@ -337,15 +450,16 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
 
         if (StateTimer == 22f)
         {
+            Vector2 muzzle = GetCrossbowMuzzleWorldPos();
             if (Main.netMode != NetmodeID.MultiplayerClient)
             {
                 Vector2 predict = target.Center + target.velocity * 18f;
-                Vector2 toTarget = predict - NPC.Center;
+                Vector2 toTarget = predict - muzzle;
                 Vector2 throwVel = new(Math.Clamp(toTarget.X / 30f, -14f, 14f), Math.Clamp(toTarget.Y / 30f - 5.2f, -13f, 6f));
 
                 Projectile.NewProjectile(
                     NPC.GetSource_FromAI(),
-                    NPC.Center,
+                    muzzle,
                     throwVel,
                     ModContent.ProjectileType<AzureAlchemicalPhialProjectile>(),
                     Math.Max(14, NPC.damage / 4),
@@ -356,7 +470,7 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
             }
 
             if (!Main.dedServ)
-                SoundEngine.PlaySound(SoundID.Item106 with { Pitch = 0.15f, Volume = 0.9f }, NPC.Center);
+                SoundEngine.PlaySound(SoundID.Item106 with { Pitch = 0.15f, Volume = 0.9f }, muzzle);
         }
 
         if (StateTimer >= 44f)
@@ -390,25 +504,16 @@ public sealed class AzureInquisitorNPC : AzurePunisherNpcBase
         if (_wallKickBurstTicks > 0)
             EffectDrawing.DrawWallKickBurst(spriteBatch, _wallKickOrigin, _wallKickBurstTicks / 20f);
 
+        // Телеграф строго из дула арбалета!
         if (State == InquisitorState.CrossbowAim && StateTimer < 40f)
-            EffectDrawing.DrawPunisherLungeTelegraph(spriteBatch, NPC.Center, AimAngle, 680f, Math.Clamp(StateTimer / 40f, 0f, 1f));
+            EffectDrawing.DrawPunisherLungeTelegraph(spriteBatch, GetCrossbowMuzzleWorldPos(), AimAngle, 740f, Math.Clamp(StateTimer / 40f, 0f, 1f));
 
-        Texture2D tex = TextureAssets.Npc[Type].Value;
-        Vector2 origin = NPC.frame.Size() * 0.5f;
-        SpriteEffects fx = NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-
-        if (IsInAgilitySequence)
-        {
-            for (int i = 0; i < NPC.oldPos.Length; i++)
-            {
-                float k = (1f - i / (float)NPC.oldPos.Length) * 0.50f;
-                Vector2 oldCenter = NPC.oldPos[i] + NPC.Size * 0.5f - screenPos;
-                spriteBatch.Draw(tex, oldCenter, NPC.frame, new Color(115, 226, 255) * k, NPC.rotation, origin, NPC.scale, fx, 0f);
-            }
-        }
-
-        Color tint = Color.Lerp(drawColor, new Color(170, 232, 255), IsInAgilitySequence ? 0.65f : 0.35f);
-        spriteBatch.Draw(tex, NPC.Center - screenPos, NPC.frame, tint, NPC.rotation, origin, NPC.scale, fx, 0f);
+        Color tint = Color.Lerp(drawColor, Color.White, IsInAgilitySequence ? 0.45f : 0.22f);
+        DrawPunisherSprite(
+            spriteBatch, screenPos, tint,
+            drawAfterimages: IsInAgilitySequence || PhaseVisualAlpha > 0.2f,
+            afterimageOpacity: IsInAgilitySequence ? 0.50f : 0.35f
+        );
         return false;
     }
 }

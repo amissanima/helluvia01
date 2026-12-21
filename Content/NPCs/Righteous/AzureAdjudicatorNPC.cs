@@ -4,7 +4,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.Audio;
-using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Mechanics.Righteousness;
@@ -24,9 +23,10 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
         VerdictSigilCast = 4
     }
 
-    public override string Texture => $"Terraria/Images/NPC_{NPCID.CultistBoss}";
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Righteous/Lancer";
     public override float SpawnWeight => 1.0f;
     public override AlignmentPhase MinCorruptionToAppear => AlignmentPhase.Apostate;
+    protected override float BaseSpriteScale => 0.56f; // Существенно меньше Bulwark
 
     private ActionState State
     {
@@ -40,15 +40,15 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
 
     public override void SetStaticDefaults()
     {
-        Main.npcFrameCount[Type] = Main.npcFrameCount[NPCID.CultistBoss];
+        base.SetStaticDefaults();
         NPCID.Sets.TrailCacheLength[Type] = 6;
         NPCID.Sets.TrailingMode[Type] = 0;
     }
 
     public override void SetDefaults()
     {
-        NPC.width = 34;
-        NPC.height = 52;
+        NPC.width = 28;
+        NPC.height = 46;
         NPC.damage = 42;
         NPC.defense = 18;
         NPC.lifeMax = 520;
@@ -96,6 +96,60 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
         }
 
         ClampInsideAzureArena();
+    }
+
+    protected override void UpdateAnimation()
+    {
+        switch (State)
+        {
+            case ActionState.SpearVolley:
+            {
+                const int firstShotTick = 24;
+                const int cadence = 18;
+                if (StateTimer < firstShotTick)
+                {
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackWindupFrame);
+                }
+                else
+                {
+                    int localTick = (int)(StateTimer - firstShotTick) % cadence;
+                    int frame = localTick < 5
+                        ? AzurePunisherAnimator.AttackStrikeFrame
+                        : localTick < 11
+                            ? AzurePunisherAnimator.AttackImpactFrame
+                            : AzurePunisherAnimator.AttackRecoveryFrame;
+                    Animator.SetAttackFrame(frame);
+                }
+                break;
+            }
+
+            case ActionState.PhaseLungeWindup:
+                Animator.SetAttackFrame(AzurePunisherAnimator.AttackWindupFrame);
+                break;
+
+            case ActionState.PhaseLungeDash:
+                Animator.SetAttackFrame(StateTimer < 16f
+                    ? AzurePunisherAnimator.AttackStrikeFrame
+                    : StateTimer < 22f
+                        ? AzurePunisherAnimator.AttackImpactFrame
+                        : AzurePunisherAnimator.AttackRecoveryFrame);
+                break;
+
+            case ActionState.VerdictSigilCast:
+                if (StateTimer < 22f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackWindupFrame);
+                else if (StateTimer < 32f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackStrikeFrame);
+                else if (StateTimer < 42f)
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackImpactFrame);
+                else
+                    Animator.SetAttackFrame(AzurePunisherAnimator.AttackRecoveryFrame);
+                break;
+
+            default:
+                Animator.PlayLocomotion(NPC.velocity, moveThreshold: 2.8f, dashThreshold: 8.5f, animSpeed: 0.15f);
+                break;
+        }
     }
 
     private void RunHoverStalk(Player target)
@@ -149,7 +203,7 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
             int projDamage = Math.Max(12, NPC.damage / 2);
             Projectile.NewProjectile(
                 NPC.GetSource_FromAI(),
-                NPC.Center + dir * 22f,
+                NPC.Center + dir * 18f,
                 vel,
                 ModContent.ProjectileType<AzureJudicatorSpearProjectile>(),
                 projDamage,
@@ -187,6 +241,7 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
             StateTimer = 0f;
             float dashSpeed = MathHelper.Lerp(17.5f, 22.0f, TargetCorruptionRatio);
             NPC.velocity = LungeAngle.ToRotationVector2() * dashSpeed;
+            NPC.spriteDirection = NPC.direction = NPC.velocity.X >= 0f ? 1 : -1;
 
             if (!Main.dedServ)
                 SoundEngine.PlaySound(SoundID.Item122 with { Pitch = 0.15f, Volume = 0.90f }, NPC.Center);
@@ -251,12 +306,6 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
         );
     }
 
-    public override void FindFrame(int frameHeight)
-    {
-        NPC.frameCounter += IsPhasing ? 0.25 : 0.15;
-        NPC.frame.Y = (((int)NPC.frameCounter) % 4) * frameHeight;
-    }
-
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
         if (PhaseVisualAlpha > 0.02f)
@@ -265,23 +314,14 @@ public sealed class AzureAdjudicatorNPC : AzurePunisherNpcBase
         if (State == ActionState.PhaseLungeWindup)
             EffectDrawing.DrawPunisherLungeTelegraph(spriteBatch, NPC.Center, LungeAngle, 460f, Math.Clamp(StateTimer / 34f, 0f, 1f));
 
-        Texture2D tex = TextureAssets.Npc[Type].Value;
-        Vector2 origin = NPC.frame.Size() * 0.5f;
-        SpriteEffects fx = NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        Color bodyColor = Color.Lerp(drawColor, Color.White, 0.28f + 0.35f * PhaseVisualAlpha);
+        float alpha = MathHelper.Lerp(1f, 0.78f, PhaseVisualAlpha);
 
-        if (PhaseVisualAlpha > 0.1f)
-        {
-            for (int i = 0; i < NPC.oldPos.Length; i++)
-            {
-                float k = (1f - i / (float)NPC.oldPos.Length) * 0.45f * PhaseVisualAlpha;
-                Vector2 oldCenter = NPC.oldPos[i] + NPC.Size * 0.5f - screenPos;
-                spriteBatch.Draw(tex, oldCenter, NPC.frame, new Color(115, 226, 255) * k, NPC.rotation, origin, NPC.scale, fx, 0f);
-            }
-        }
-
-        Color bodyColor = Color.Lerp(drawColor, new Color(175, 238, 255), 0.35f + 0.45f * PhaseVisualAlpha);
-        float alpha = MathHelper.Lerp(1f, 0.72f, PhaseVisualAlpha);
-        spriteBatch.Draw(tex, NPC.Center - screenPos, NPC.frame, bodyColor * alpha, NPC.rotation, origin, NPC.scale, fx, 0f);
+        DrawPunisherSprite(
+            spriteBatch, screenPos, bodyColor, alpha,
+            drawAfterimages: PhaseVisualAlpha > 0.1f || State == ActionState.PhaseLungeDash,
+            afterimageOpacity: 0.45f * Math.Max(PhaseVisualAlpha, State == ActionState.PhaseLungeDash ? 1f : 0f)
+        );
         return false;
     }
 }

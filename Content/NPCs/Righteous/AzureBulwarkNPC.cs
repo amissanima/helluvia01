@@ -4,7 +4,6 @@ using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
-using Terraria.GameContent;
 using Terraria.ID;
 using helluvia01.Content.Mechanics.Righteousness;
 
@@ -12,15 +11,21 @@ namespace helluvia01.Content.NPCs.Righteous;
 
 public sealed class AzureBulwarkNPC : AzurePunisherNpcBase, IBulwarkKitHost
 {
-    public override string Texture => $"Terraria/Images/NPC_{NPCID.Paladin}";
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Righteous/Warden";
     public override float SpawnWeight => 0.90f;
     public override AlignmentPhase MinCorruptionToAppear => AlignmentPhase.Apostate;
+    protected override float BaseSpriteScale => 1.24f; // Крупный бронированный гигант — масштаб без уменьшения
 
     public BulwarkKitModule BulwarkKit { get; } = new();
     public bool IsBulwarkKitEnabled => NPC.active && !NPC.dontTakeDamage;
     public PunisherSkillTier HostSkillTier => UnlockedSkillTier;
 
-    public override void SetStaticDefaults() => Main.npcFrameCount[Type] = Main.npcFrameCount[NPCID.Paladin];
+    public override void SetStaticDefaults()
+    {
+        base.SetStaticDefaults();
+        NPCID.Sets.TrailCacheLength[Type] = 6;
+        NPCID.Sets.TrailingMode[Type] = 0;
+    }
 
     public override void SetDefaults()
     {
@@ -58,8 +63,13 @@ public sealed class AzureBulwarkNPC : AzurePunisherNpcBase, IBulwarkKitHost
         UpdatePhasing(target, forcePhase: BulwarkKit.RequiresForcePhase);
         Lighting.AddLight(NPC.Center, 0.30f, 0.72f, 1.0f);
 
-        BulwarkKit.UpdateAI(NPC, target, UnlockedSkillTier, TargetCorruptionRatio, IsPhasing, baseAdvanceSpeed: 3.3f);
+        BulwarkKit.UpdateAI(NPC, target, UnlockedSkillTier, TargetCorruptionRatio, IsPhasing, baseAdvanceSpeed: 3.3f, attackScale: 1.0f);
         ClampInsideAzureArena();
+    }
+
+    protected override void UpdateAnimation()
+    {
+        BulwarkKit.UpdateAnimator(Animator, NPC);
     }
 
     public override void ModifyHitByProjectile(Projectile projectile, ref NPC.HitModifiers modifiers)
@@ -107,12 +117,12 @@ public sealed class AzureBulwarkNPC : AzurePunisherNpcBase, IBulwarkKitHost
     {
         BulwarkKit.DrawVisuals(spriteBatch, NPC, UnlockedSkillTier);
 
-        Texture2D tex = TextureAssets.Npc[Type].Value;
-        Vector2 origin = NPC.frame.Size() * 0.5f;
-        SpriteEffects fx = NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-
-        Color tint = Color.Lerp(drawColor, new Color(135, 224, 255), 0.35f + 0.35f * BulwarkKit.MagnetPulseFlash);
-        spriteBatch.Draw(tex, NPC.Center - screenPos, NPC.frame, tint, NPC.rotation, origin, NPC.scale * 1.12f, fx, 0f);
+        Color tint = Color.Lerp(drawColor, Color.White, 0.22f + 0.35f * BulwarkKit.MagnetPulseFlash);
+        DrawPunisherSprite(
+            spriteBatch, screenPos, tint,
+            drawAfterimages: BulwarkKit.State == BulwarkKitModule.KitState.Charging || PhaseVisualAlpha > 0.2f,
+            afterimageOpacity: 0.42f
+        );
         return false;
     }
 }

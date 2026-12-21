@@ -39,6 +39,7 @@ public sealed partial class MinaTheWitchBoss
     internal const int PalmStarLeadTicks = 27;
     internal const int PalmPursuitTicks = 6;
     private const int PalmRecoveryTicks = 11;
+    private const int Phase2PalmRecoveryTicks = 7;
     private bool PalmPursuing => _isSuddenStrikeActive && _strikeTicks < PalmPursuitTicks;
 
     private bool _miniMeditationActive;
@@ -244,81 +245,8 @@ public sealed partial class MinaTheWitchBoss
 
     private void RunPhase2UnboundArcana(Player target)
     {
-        if (_miniMeditationActive)
-        {
-            RunMiniMeditation(target);
-            return;
-        }
-
-        if (TickSharpDashEngine(target))
-            return;
-
-        int cycle = ScaledTicks(190);
-        int local = _stateTimer % cycle;
-        HoverWithPeriodicReposition(target, 380f, 180f, 0.13f, 21f, allowChain: local != 8);
-
-        if (local == 8)
-        {
-            int pattern = _attackCycleIndex % 3;
-            if (pattern == 0)
-            {
-                StartSplitBaitDashChain(target, Main.rand.Next(2, 4), Main.rand.Next(50, 65), Main.rand.Next(2, 4), strikesAtEnd: 2);
-            }
-            else if (pattern == 1)
-            {
-                StartFeintChain(target, feintCount: 2, strikesAtEnd: 0);
-            }
-            else
-            {
-                StartFeintChain(target, feintCount: Main.rand.Next(2, 4), strikesAtEnd: 1);
-            }
-        }
-        else if (local == 104)
-        {
-            SpawnAxiomPrismTriangle(target);
-            if (_orbProfile.UnlocksOmegaSawblades)
-                SpawnOmegaSawPair(target);
-            FireMinaBlackHole(target);
-        }
-        else if (local == 172 && _attackCycleIndex % 2 == 1)
-        {
-            _miniMeditationActive = true;
-            _miniMeditationTimer = 0;
-            SetAnimState(MinaAnimState.Meditation, forceRestart: true);
-            MinaAudio.PlayOneShot(MinaCue.MeditationStart, NPC.Center);
-        }
-
-        if (local == cycle - 1)
-            _attackCycleIndex++;
-    }
-
-    private void RunMiniMeditation(Player target)
-    {
-        _miniMeditationTimer++;
-        NPC.velocity *= 0.80f;
-
-        RequestScreenPostProcess(
-            focusWorldPos: NPC.Center,
-            focusWarp: 0.25f,
-            fisheye: 0f,
-            edgeDepth: 0.45f,
-            desaturate: 0.42f,
-            volumetricFog: 0.35f,
-            blindspot: 0f,
-            pixelSortTicks: _miniMeditationTimer == 1 ? 6 : 0
-        );
-
-        if (_miniMeditationTimer == 25 && Main.netMode != NetmodeID.MultiplayerClient)
-            SpawnMeditationCrossBeams(beamCount: 4);
-
-        if (_miniMeditationTimer % 18 == 0 && Main.netMode != NetmodeID.MultiplayerClient)
-            FireSparkRingWithGap(target, count: 16, gapCount: 3, speed: 10.6f * _orbProfile.ProjectileSpeedMultiplier);
-
-        if (_miniMeditationTimer >= Balance.MiniMeditationTicks)
-        {
-            _miniMeditationActive = false;
-            StartSplitBaitDashChain(target, firstWaveFeints: 2, baitPauseTicks: 48, secondWaveFeints: 2, strikesAtEnd: 1);
-        }
+        // Вся старая 2-я фаза полностью удалена и заменена на новую 2-ю фазу бездны (MinaPhase2Abyss.cs)!
+        RunPhase2AbyssalPressure(target);
     }
 
     private void RunPhase25AxiomSchism(Player target)
@@ -469,7 +397,7 @@ public sealed partial class MinaTheWitchBoss
     {
         _charge = _sealCount = 0;
         _palmFallbackCharging = false;
-        _weaving = strikesAtEnd > 0 && firstWaveFeints + secondWaveFeints >= 3;
+        _weaving = _state == BossPhaseState.Phase1_HexWaltz && strikesAtEnd > 0 && firstWaveFeints + secondWaveFeints >= 3;
         _feintsRemaining = Math.Max(1, firstWaveFeints);
         _baitPauseTicks = Math.Max(20, baitPauseTicks);
         _secondWaveFeints = Math.Max(0, secondWaveFeints);
@@ -597,8 +525,11 @@ public sealed partial class MinaTheWitchBoss
             slot = (slot + 2 + Main.rand.Next(TacticalRingDirections.Length - 3)) % TacticalRingDirections.Length;
         _lastFeintSlot = slot;
 
-        Vector2 slotDir = TacticalRingDirections[slot].RotatedBy(Main.rand.NextFloat(-0.16f, 0.16f));
-        float ringDist = Main.rand.NextFloat(Balance.FeintRingMinDistancePx, Balance.FeintRingMaxDistancePx);
+        bool aggressiveP2 = _state == BossPhaseState.Phase2_UnboundArcana;
+        Vector2 slotDir = TacticalRingDirections[slot].RotatedBy(Main.rand.NextFloat(-0.18f, 0.18f));
+        float minRing = aggressiveP2 ? Balance.FeintRingMinDistancePx * 0.88f : Balance.FeintRingMinDistancePx;
+        float maxRing = aggressiveP2 ? Balance.FeintRingMaxDistancePx * 0.92f : Balance.FeintRingMaxDistancePx;
+        float ringDist = Main.rand.NextFloat(minRing, maxRing);
         Vector2 dest = target.Center + slotDir * ringDist;
 
         _feintStartPos = NPC.Center;
@@ -608,13 +539,15 @@ public sealed partial class MinaTheWitchBoss
 
         _isFeintDashing = true;
         _feintDashTicks = 0;
-        _feintDashTotal = Math.Max(8, Balance.FeintDashDurationTicks - (_state == BossPhaseState.Desperate_SampoCollapse ? 2 : 0));
+        _feintDashTotal = aggressiveP2
+            ? Main.rand.Next(7, 10)
+            : Math.Max(8, Balance.FeintDashDurationTicks - (_state == BossPhaseState.Desperate_SampoCollapse ? 2 : 0));
 
         NPC.spriteDirection = delta.X >= 0f ? 1 : -1;
         NPC.damage = Balance.BaseContactDamage;
         SetAnimFrameDirect(MinaAnimState.SnapDash, 1);
 
-        EmitSignatureDashLaunchVfx(_feintStartPos, _feintAngle, isSuddenStrike: false);
+        EmitSignatureDashLaunchVfx(_feintStartPos, _feintAngle, isSuddenStrike: false, suppressScreenDistort: IsPhase2FallActive);
         NPC.netUpdate = true;
     }
 
@@ -650,7 +583,7 @@ public sealed partial class MinaTheWitchBoss
         NPC.damage = 0;
         SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
 
-        EmitSignatureDashLaunchVfx(origin, _strikeAngle, isSuddenStrike: true);
+        EmitSignatureDashLaunchVfx(origin, _strikeAngle, isSuddenStrike: true, suppressScreenDistort: IsPhase2FallActive);
         if (Main.netMode != NetmodeID.MultiplayerClient)
         {
             byte allowedSectorMask = IsPhase2RushActive
@@ -726,7 +659,9 @@ public sealed partial class MinaTheWitchBoss
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
 
-                bool instantChain = Main.rand.NextFloat() < (_state == BossPhaseState.Phase1_HexWaltz ? 0.42f : 0.58f);
+                bool aggressiveP2 = _state == BossPhaseState.Phase2_UnboundArcana;
+                float chainChance = aggressiveP2 ? 0.78f : (_state == BossPhaseState.Phase1_HexWaltz ? 0.42f : 0.58f);
+                bool instantChain = Main.rand.NextFloat() < chainChance;
 
                 if (_feintsRemaining > 0)
                 {
@@ -734,7 +669,7 @@ public sealed partial class MinaTheWitchBoss
                         LaunchNextFeintDash(target);
                     else
                     {
-                        _feintPauseTicks = Main.rand.Next(5, 14);
+                        _feintPauseTicks = aggressiveP2 ? Main.rand.Next(2, 6) : Main.rand.Next(5, 14);
                         SetAnimState(MinaAnimState.Hover);
                     }
                 }
@@ -841,7 +776,7 @@ public sealed partial class MinaTheWitchBoss
                         MotionBlurStrength = 0.22f
                     });
 
-                    if (_strikeTicks == 2)
+                    if (_strikeTicks == 2 && !IsPhase2FallActive)
                     {
                         ScreenPostProcessSystem.TriggerPixelSort(
                             worldCenter: NPC.Center,
@@ -861,7 +796,8 @@ public sealed partial class MinaTheWitchBoss
                 NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.35f);
             }
 
-            if (_strikeTicks >= PalmPursuitTicks + PalmRecoveryTicks)
+            int recovery = _state == BossPhaseState.Phase2_UnboundArcana ? Phase2PalmRecoveryTicks : PalmRecoveryTicks;
+            if (_strikeTicks >= PalmPursuitTicks + recovery)
             {
                 ResonantNeedlePath(_palmOrigin, NPC.Center, true);
                 _isSuddenStrikeActive = false;

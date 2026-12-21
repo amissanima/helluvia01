@@ -5,7 +5,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria;
 using Terraria.Audio;
-using Terraria.GameContent;
 using Terraria.ID;
 using helluvia01.Content.Mechanics.Righteousness;
 using helluvia01.Content.Particles;
@@ -14,12 +13,12 @@ namespace helluvia01.Content.NPCs.Righteous;
 
 public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
 {
-    public override string Texture => $"Terraria/Images/NPC_{NPCID.Wraith}";
+    public override string Texture => "helluvia01/Content/Assets/NPCs/Righteous/Wisp";
     public override float SpawnWeight => 1.1f;
     public override AlignmentPhase MinCorruptionToAppear => AlignmentPhase.Apostate;
     public override bool CanBeResurrected => false;
+    protected override float BaseSpriteScale => 0.36f; // Мелкий юркий фамильяр меньше игрока
 
-    /// <summary>Навык God-given Courage (Apostate+, если Bulwark погиб): наследует ВСЕ навыки Bulwark, но НЕ его статы.</summary>
     public bool HasGodGivenCourage { get; private set; }
 
     public BulwarkKitModule BulwarkKit { get; } = new();
@@ -27,13 +26,19 @@ public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
     public PunisherSkillTier HostSkillTier => UnlockedSkillTier;
 
     private ref float DashCooldown => ref NPC.ai[0];
+    private int _slashCooldown;
 
-    public override void SetStaticDefaults() => Main.npcFrameCount[Type] = Main.npcFrameCount[NPCID.Wraith];
+    public override void SetStaticDefaults()
+    {
+        base.SetStaticDefaults();
+        NPCID.Sets.TrailCacheLength[Type] = 5;
+        NPCID.Sets.TrailingMode[Type] = 0;
+    }
 
     public override void SetDefaults()
     {
-        NPC.width = 24;
-        NPC.height = 34;
+        NPC.width = 20;
+        NPC.height = 28;
         NPC.damage = 18;
         NPC.defense = 6;
         NPC.lifeMax = 165;
@@ -63,7 +68,6 @@ public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
         if (target.TryGetModPlayer(out RighteousnessPlayer rp))
             TargetCorruptionRatio = Math.Max(TargetCorruptionRatio, rp.CorruptionRatio);
 
-        // Активация God-given Courage: с Apostate+, если Bulwark погиб и в живых Bulwark нет
         if (!HasGodGivenCourage && HasSkill(PunisherSkillTier.Apostate) &&
             AzureAmbushSystem.HasBulwarkDiedInAmbush && !AzureAmbushSystem.IsAnyBulwarkAlive())
         {
@@ -76,26 +80,46 @@ public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
         if (HasGodGivenCourage)
         {
             Lighting.AddLight(NPC.Center, 0.50f, 0.85f, 1.0f);
-            BulwarkKit.UpdateAI(NPC, target, UnlockedSkillTier, TargetCorruptionRatio, IsPhasing, baseAdvanceSpeed: 5.4f);
+            BulwarkKit.UpdateAI(NPC, target, UnlockedSkillTier, TargetCorruptionRatio, IsPhasing, baseAdvanceSpeed: 5.4f, attackScale: 0.62f);
             ClampInsideAzureArena();
             return;
         }
 
-        // Обычный режим слабой занозы ближнего боя
-        Vector2 dir = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
+        Vector2 toTarget = target.Center - NPC.Center;
+        Vector2 dir = toTarget.SafeNormalize(Vector2.UnitX);
         NPC.velocity = Vector2.Lerp(NPC.velocity, dir * 6.8f, 0.09f);
         NPC.spriteDirection = NPC.direction = dir.X >= 0f ? 1 : -1;
 
-        if (DashCooldown > 0f)
-            DashCooldown--;
+        if (DashCooldown > 0f) DashCooldown--;
+        if (_slashCooldown > 0) _slashCooldown--;
 
-        if (HasSkill(PunisherSkillTier.Anathema) && DashCooldown <= 0f && Vector2.DistanceSquared(NPC.Center, target.Center) < 170f * 170f)
+        float distSq = toTarget.LengthSquared();
+
+        if (_slashCooldown <= 0 && distSq < 88f * 88f)
+        {
+            Animator.TriggerOneShotAttack(22);
+            _slashCooldown = 36;
+        }
+
+        if (HasSkill(PunisherSkillTier.Anathema) && DashCooldown <= 0f && distSq < 170f * 170f)
         {
             NPC.velocity = dir * 11.5f;
+            Animator.TriggerOneShotAttack(20);
             DashCooldown = 110f;
         }
 
         ClampInsideAzureArena();
+    }
+
+    protected override void UpdateAnimation()
+    {
+        if (HasGodGivenCourage)
+        {
+            BulwarkKit.UpdateAnimator(Animator, NPC);
+            return;
+        }
+
+        Animator.PlayLocomotion(NPC.velocity, moveThreshold: 2.5f, dashThreshold: 8.5f, animSpeed: 0.18f);
     }
 
     private void AwakenGodGivenCourage()
@@ -134,6 +158,7 @@ public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
 
     public override void OnHitPlayer(Player target, Player.HurtInfo hurtInfo)
     {
+        Animator.TriggerOneShotAttack(18);
         if (HasGodGivenCourage)
             ApplyRighteousDebuffs(target, TargetCorruptionRatio, baseBrandTicks: 150, baseShackleTicks: 120);
         else if (HasSkill(PunisherSkillTier.Anathema))
@@ -170,15 +195,16 @@ public sealed class AzureFamiliarNPC : AzurePunisherNpcBase, IBulwarkKitHost
             EffectDrawing.DrawGodGivenCourageAura(spriteBatch, NPC.Center);
         }
 
-        Texture2D tex = TextureAssets.Npc[Type].Value;
-        Vector2 origin = NPC.frame.Size() * 0.5f;
-        SpriteEffects fx = NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-
         Color tint = HasGodGivenCourage
-            ? Color.Lerp(drawColor, new Color(255, 232, 148), 0.65f)
-            : Color.Lerp(drawColor, new Color(145, 228, 255), 0.55f);
+            ? Color.Lerp(drawColor, new Color(255, 238, 175), 0.42f)
+            : Color.Lerp(drawColor, Color.White, 0.25f);
 
-        spriteBatch.Draw(tex, NPC.Center - screenPos, NPC.frame, tint * 0.92f, NPC.rotation, origin, 0.78f, fx, 0f);
+        DrawPunisherSprite(
+            spriteBatch, screenPos, tint, alpha: 0.96f,
+            drawAfterimages: HasGodGivenCourage || PhaseVisualAlpha > 0.2f || Animator.IsPlayingOneShotAttack,
+            afterimageColor: HasGodGivenCourage ? new Color(255, 226, 148) : new Color(115, 226, 255),
+            afterimageOpacity: 0.38f
+        );
         return false;
     }
 }

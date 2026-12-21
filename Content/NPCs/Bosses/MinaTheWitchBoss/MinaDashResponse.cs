@@ -133,16 +133,18 @@ public sealed partial class MinaTheWitchBoss
         }
         NPC.damage = 0;
         NPC.velocity = new Vector2(0f, 0.45f * MathF.Sin(Main.GameUpdateCount * 0.08f));
-        if(WhiteWard is {WhiteFieldActive:true}) NPC.velocity=Vector2.Zero;
+        if (WhiteWard is { WhiteFieldActive: true }) NPC.velocity = Vector2.Zero;
         NPC.rotation *= 0.72f;
         _spriteBlurIntensity *= 0.78f;
         _palmAuraIntensity *= 0.78f;
         return true;
     }
-    internal bool CanSendRuby => _state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana;
+
+    // Сферы Триады (Красная/Чёрная/Белая) работают в 1-й фазе; 2-я фаза имеет собственный чистый пайплайн!
+    internal bool CanSendRuby => _state == BossPhaseState.Phase1_HexWaltz;
 
     internal bool CanCounter(Player player) =>
-        (CanSendRuby || _state == BossPhaseState.Desperate_SampoCollapse) &&
+        (_state is BossPhaseState.Phase1_HexWaltz or BossPhaseState.Phase2_UnboundArcana or BossPhaseState.Desperate_SampoCollapse) &&
         !_miniMeditationActive && !StarsOpen && !AnyWardHolding && _charge == 0 && !PalmFollowupPause && _counterTarget < 0 &&
         (!_isSuddenStrikeActive || _strikeTicks > PalmPursuitTicks) &&
         player.active && !player.dead && Vector2.DistanceSquared(player.Center, NPC.Center) < 4600f * 4600f;
@@ -185,7 +187,7 @@ public sealed partial class MinaTheWitchBoss
             {
                 _palmOrigin = NPC.Center;
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
-                EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true);
+                EmitSignatureDashLaunchVfx(NPC.Center, _strikeAngle, true, suppressScreenDistort: IsPhase2FallActive);
                 NPC.netUpdate = true;
             }
             return true;
