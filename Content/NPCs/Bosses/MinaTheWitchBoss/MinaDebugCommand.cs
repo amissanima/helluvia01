@@ -10,14 +10,14 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
+/// /minaphase <intro|p1|rush|flawless|stagger|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|meditate|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
-    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, or Ruby/Black/White ward mechanics.";
+    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
     {
@@ -73,6 +73,14 @@ public sealed class MinaDebugCommand : ModCommand
             }
             boss = spawned;
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
+        }
+
+        if (key is "flawless" or "stagger")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase2Transition_MeditationHell, caller.Player, overrideOrbs);
+            boss.TriggerFlawlessStagger(caller.Player);
+            caller.Reply("Mina -> 6s Flawless Stagger (60% DMG taken) + FLAWLESS ADVANCE granted!", Color.Cyan);
+            return;
         }
 
         if (key is "ruby" or "stars" or "gather")
@@ -131,7 +139,7 @@ public sealed class MinaDebugCommand : ModCommand
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz, caller.Player, overrideOrbs);
             boss.NPC.Center = caller.Player.Center + new Vector2(470f * (caller.Player.direction >= 0 ? 1f : -1f), -90f);
             boss.LaunchSuddenPalmStrike(caller.Player);
-            caller.Reply("Mina -> red star warning -> Palm Strike!", Color.Crimson);
+            caller.Reply("Mina -> 400ms warning -> Palm Strike!", Color.Crimson);
             return;
         }
 
@@ -147,7 +155,7 @@ public sealed class MinaDebugCommand : ModCommand
         {
             "intro" => MinaTheWitchBoss.BossPhaseState.IntroRitual,
             "p1" or "phase1" => MinaTheWitchBoss.BossPhaseState.Phase1_HexWaltz,
-            "meditate" or "hell" or "p2t" => MinaTheWitchBoss.BossPhaseState.Phase2Transition_MeditationHell,
+            "rush" or "p2rush" or "meditate" or "hell" or "p2t" => MinaTheWitchBoss.BossPhaseState.Phase2Transition_MeditationHell,
             "p2" or "phase2" => MinaTheWitchBoss.BossPhaseState.Phase2_UnboundArcana,
             "p25" or "schism" => MinaTheWitchBoss.BossPhaseState.Phase25_AxiomSchism,
             "desp" or "sampo" => MinaTheWitchBoss.BossPhaseState.Desperate_SampoCollapse,
@@ -212,5 +220,7 @@ public sealed partial class MinaTheWitchBoss
         };
 
         TransitionTo(state);
+        if (state == BossPhaseState.Phase2Transition_MeditationHell)
+            BeginPhase2RushTransition(player);
     }
 }

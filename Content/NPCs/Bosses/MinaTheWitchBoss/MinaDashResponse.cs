@@ -6,6 +6,7 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.Graphics;
+using helluvia01.Content.Mechanics.Accessories;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
@@ -18,7 +19,38 @@ public sealed partial class MinaDashPlayer : ModPlayer
     {
         if (Main.dedServ || Player.whoAmI != Main.myPlayer) return;
         bool dashStarted = DashEdge();
-        if (Player.GetModPlayer<MinaCommittedPalmPlayer>().ObserveDash(dashStarted) || !dashStarted || Player.dead) return;
+        int dashSector = -1;
+
+        if (dashStarted && !Player.dead)
+        {
+            var vecPlayer = Player.GetModPlayer<VectorOfPerditionPlayer>();
+            if (vecPlayer.IsDashing && vecPlayer.DashDirection != Vector2.Zero)
+            {
+                dashSector = MinaTheWitchBoss.GetSectorFromVector(vecPlayer.DashDirection);
+            }
+            else
+            {
+                int heldSector = MinaTheWitchBoss.GetSectorFromHeldWASD(Player);
+                if (heldSector >= 0)
+                {
+                    dashSector = heldSector;
+                    if (MinaScenePass.IsPhase2RushActive)
+                    {
+                        Vector2 dir8 = MinaTheWitchBoss.SectorUnitVector(heldSector);
+                        float spd = Math.Max(18.5f, Player.velocity.Length());
+                        Player.velocity = dir8 * spd;
+                    }
+                }
+                else if (Player.velocity.LengthSquared() > 4f)
+                {
+                    dashSector = MinaTheWitchBoss.GetSectorFromVector(Player.velocity);
+                }
+            }
+        }
+
+        if (Player.GetModPlayer<MinaCommittedPalmPlayer>().ObserveDash(dashStarted, dashSector) || !dashStarted || Player.dead)
+            return;
+
         foreach (NPC npc in Main.ActiveNPCs)
         {
             if (npc.ModNPC is not MinaTheWitchBoss boss || !boss.CanCounter(Player)) continue;
@@ -140,7 +172,6 @@ public sealed partial class MinaTheWitchBoss
             return true;
         }
         NPC.damage = 0;
-        // A wrong dash remains a committed punishment, but the red star must precede its movement too.
         if (_counterTick < 0)
         {
             _strikeDir = (target.Center - NPC.Center).SafeNormalize(_strikeDir);
@@ -220,6 +251,7 @@ public sealed partial class MinaTheWitchBoss
             }
         }
         if (damage <= 0) return;
+        player.GetModPlayer<FlawlessAdvancePlayer>().BreakOnPalmHit();
         ScreenPostProcessSystem.MinaImpact(false);
         TriggerThroughPierceEruption(player, direction, confirmedDashHit: true);
     }

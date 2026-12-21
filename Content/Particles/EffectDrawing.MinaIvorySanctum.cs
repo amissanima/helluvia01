@@ -92,7 +92,7 @@ public static partial class EffectDrawing
         var pal = MinaIvoryWardPalette.Default;
         Texture2D diamond = SoftSharpDiamond, bloom = SoftBloomCircle;
         Color tint = index % 3 == 1 ? pal.IvoryGold : pal.SeraphAzure;
-        Vector2 dimensions = new(size * 2.1f, size * 0.68f) / diamond.Size();
+        Vector2 dimensions = new Vector2(size * 2.1f, size * 0.68f) / diamond.Size();
         sb.Draw(bloom, center, null, Emission(tint, opacity * 0.25f), 0f, bloom.Size()*0.5f,
             size * 3.1f / bloom.Width, SpriteEffects.None, 0f);
         sb.Draw(diamond, center, null, Surface(pal.SlateShadow, opacity * 0.85f), angle, diamond.Size()*0.5f,

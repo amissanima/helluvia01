@@ -10,7 +10,7 @@ public sealed partial class MinaTheWitchBoss
 {
     private const int WardIntermissionDuration = 300; // 5 сек между сферами триады
 
-    private int _nextWardSlot;         // 0 = Ruby, 1 = Black, 2 = White
+    private int _nextWardSlot; // 0 = Ruby, 1 = Black, 2 = White
     private int _activeWardSlot = -1;
     private int _wardIntermissionTicks;
 
@@ -82,6 +82,33 @@ public sealed partial class MinaTheWitchBoss
         _wardIntermissionTicks = 0;
         _voidSkyUntil = 0;
         _ivorySkyUntil = 0;
+    }
+
+    /// <summary>
+    /// Моментально прерывает любую активную атаку сфер Триады (Красную, Чёрную или Белую),
+    /// гасит все их небеса/конусы/звёзды и возвращает орбы на спокойную орбиту.
+    /// </summary>
+    internal void InterruptAllWards(int cooldownTicks = 240)
+    {
+        _activeWardSlot = -1;
+        _wardIntermissionTicks = cooldownTicks;
+        _starsUntil = 0;
+        _voidSkyUntil = 0;
+        _ivorySkyUntil = 0;
+        _waitingForRuby = false;
+        _gestureValid = false;
+        _gestureHeld = false;
+
+        int wardType = ModContent.ProjectileType<MinaAmuletWardOrbProjectile>();
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile p = Main.projectile[i];
+            if (p.active && p.type == wardType && (int)p.ai[0] == NPC.whoAmI &&
+                p.ModProjectile is MinaAmuletWardOrbProjectile ward)
+            {
+                ward.ForceInterruptToOrbit(NPC.Center, cooldownTicks);
+            }
+        }
     }
 
     internal bool CanSendWard(int slot) =>

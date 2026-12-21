@@ -642,6 +642,11 @@ Buffs: {
 		// DisplayName: Shattered Shell Debuff
 		// Description: Mods.helluvia01.Buffs.ShatteredShellDebuff.Description
 	}
+
+	FlawlessAdvanceBuff: {
+		// DisplayName: Flawless Advance Buff
+		// Description: Mods.helluvia01.Buffs.FlawlessAdvanceBuff.Description
+	}
 }
 
 DamageClasses: {

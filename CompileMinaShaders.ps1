@@ -1,8 +1,6 @@
 # Компилирует HLSL-шейдеры Мины (.fx -> .fxb) через системный Windows d3dcompiler_47.dll
 # Запуск из корня мода helluvia01:
-#   powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
-
-param([switch]$IvoryOnly)
+# powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
 
 $ErrorActionPreference = "Stop"
 
@@ -26,8 +24,10 @@ public static class D3DCompiler47
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate IntPtr GetBufferPointerDel(IntPtr thisPtr);
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate UIntPtr GetBufferSizeDel(IntPtr thisPtr);
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate uint ReleaseDel(IntPtr thisPtr);
 
@@ -60,12 +60,15 @@ $shaders = @(
     "Content\Effects\MinaVoidFlame.fx",
     "Content\Effects\MinaCosmicInk.fx",
     "Content\Effects\BurningShockwave.fx",
-    "Content\Effects\MinaIvorySanctum.fx"
+    "Content\Effects\MinaOverdriveTunnel.fx"
 )
 
-if ($IvoryOnly) { $shaders = @("Content\Effects\MinaIvorySanctum.fx") }
-
 foreach ($relPath in $shaders) {
+    if (-not (Test-Path $relPath)) {
+        Write-Host "[SKIP] $relPath not found" -ForegroundColor DarkGray
+        continue
+    }
+
     $fullPath = (Resolve-Path $relPath).Path
     $outPath = [System.IO.Path]::ChangeExtension($fullPath, ".fxb")
     $codeBlob = [IntPtr]::Zero
@@ -73,15 +76,8 @@ foreach ($relPath in $shaders) {
 
     # D3DCOMPILE_OPTIMIZATION_LEVEL3 = 1 << 15 = 32768
     $hr = [D3DCompiler47]::D3DCompileFromFile(
-        $fullPath,
-        [IntPtr]::Zero,
-        [IntPtr]::Zero,
-        $null,
-        "fx_2_0",
-        32768,
-        0,
-        [ref]$codeBlob,
-        [ref]$errBlob
+        $fullPath, [IntPtr]::Zero, [IntPtr]::Zero, $null, "fx_2_0", 32768, 0,
+        [ref]$codeBlob, [ref]$errBlob
     )
 
     if ($hr -ne 0) {
@@ -98,9 +94,6 @@ foreach ($relPath in $shaders) {
     }
 
     $bytecode = [D3DCompiler47]::ReadBlobAndRelease($codeBlob)
-    if ($bytecode.Length -lt 4 -or [BitConverter]::ToUInt32($bytecode, 0) -ne 4278126849) {
-        throw "Invalid effect bytecode for $relPath. Existing file left intact."
-    }
     [System.IO.File]::WriteAllBytes($outPath, $bytecode)
     Write-Host "[OK] Compiled $relPath -> $([System.IO.Path]::GetFileName($outPath)) ($($bytecode.Length) bytes)" -ForegroundColor Green
 }

@@ -10,8 +10,6 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    // The existing palm-strike strip supplies the gesture. Keep the same
-    // attachment on server and client (the server has no sprite textures).
     private const float WardHandX = 46f;
     private const float WardHandY = 4f;
     internal Vector2 WardHand => NPC.Center +
@@ -40,7 +38,7 @@ public sealed partial class MinaTheWitchBoss
     {
         bool hold = GesturePresent && CanBeginWardGesture &&
             (_gestureKind == 0 || (_gestureKind == 1 && _gestureProgress < 0.23f) ||
-                (_gestureKind == 2 && _gestureProgress >= 0.48f && _gestureProgress <= 0.84f));
+            (_gestureKind == 2 && _gestureProgress >= 0.48f && _gestureProgress <= 0.84f));
         if (!hold)
         {
             if (_gestureHeld)
@@ -122,15 +120,25 @@ public sealed partial class MinaTheWitchBoss
 
 public sealed partial class MinaAmuletWardOrbProjectile
 {
-    // Reserve a positive range of ai[2] for the cast. It is synchronized by
-    // the existing projectile packets and still counts as an active ward.
     private const int WardCastBase = 100000;
     private const int WardCastTicks = 24;
     private const float CatchPoint = 2f / 3f;
     private bool WardCasting => Projectile.ai[2] >= WardCastBase;
 
-    // Called only when the ward is orbiting / cooling down / casting.
-    // Return true at release; the original first attack tick starts at the hand.
+    internal void ForceInterruptToOrbit(Vector2 bossCenter, int cooldownTicks)
+    {
+        _fieldAnchored = false;
+        _fracturePlayed = false;
+        _blastPlayed = false;
+        _nodes = null;
+        _voidSortIntensity = 0f;
+        _blackFlashPulse = 0f;
+        _returnMotion = Vector2.Zero;
+        Projectile.ai[2] = -Math.Max(60, cooldownTicks);
+        Projectile.Center = bossCenter + new Vector2(0f, -86f);
+        Projectile.netUpdate = Main.netMode != NetmodeID.MultiplayerClient;
+    }
+
     private bool PrepareWardLaunch(MinaTheWitchBoss boss, Vector2 orbit)
     {
         if (!WardCasting)
@@ -194,7 +202,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
         Vector2 hand = boss.WardHand;
         if (t >= 0.35f)
             boss.PublishWardGesture(SlotIndex, 2, t);
-        // At exactly 24 / 36 ticks, the returning ward touches the palm.
         if (Math.Abs(t - CatchPoint) < 0.007f)
             PlayWardGestureBurst(hand, true);
         if (t <= CatchPoint)

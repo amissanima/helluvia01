@@ -39,13 +39,15 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     private static float _cameraZoom = 1f;
     private static float _cameraLockBlend;
     private static Vector2 _lockedCenter;
+    private static bool _hasLockedCenter;
     private static uint _lastColoredFrame;
     private bool _palmBackdropLit;
     private bool _liveSkyLastFrame;
 
     public int Priority => 55;
-    public bool IsActive => MinaCommittedPalmPlayer.LocalEvadeCueActive || BlackSky || VoidSky || IvorySky || IsDrawingColored || _eclipseFade > 0.01f ||
-        (TryGetActiveBoss(out var boss) && (boss.PalmStarFlare > 0f || boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None));
+    public bool IsActive => MinaCommittedPalmPlayer.LocalEvadeCueActive || FlawlessAdvancePlayer.LocalBurstActive ||
+        IsPhase2RushActive || BlackSky || VoidSky || IvorySky || IsDrawingColored || _eclipseFade > 0.01f ||
+        (TryGetActiveBoss(out var boss) && (boss.IsPhase2Staggered || boss.PalmStarFlare > 0f || boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None));
 
     public static bool IsDeferredToColoredPass =>
         IsDrawingColored && (Main.GameUpdateCount - _lastColoredFrame <= 2);
@@ -70,6 +72,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     }
 
     public static bool IsBossFightActive => TryGetActiveBoss(out _);
+    internal static bool IsPhase2RushActive => TryGetActiveBoss(out var boss) && boss.IsPhase2RushActive;
 
     public static bool IsDrawingColored
     {
@@ -126,6 +129,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         _eclipseFade = 0f;
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
+        _hasLockedCenter = false;
 
         if (rubyRay != null || irisDisc != null || rubyInk != null || refugeWorld != null || refugeMaskBlend != null || voidRtA != null || voidRtB != null)
         {
@@ -147,6 +151,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         _eclipseFade = 0f;
         _cameraZoom = 1f;
         _cameraLockBlend = 0f;
+        _hasLockedCenter = false;
         _palmBackdropLit = false;
         _liveSkyLastFrame = false;
     }
@@ -176,25 +181,57 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
             if (Lighting.UsingNewLighting) Main.renderNow = true;
         }
 
-        // Cached skies need refreshing as the engine scrolls the background target with the camera.
-        // Forcing all targets to refresh resets renderCount; legacy lighting needs its
-        // normal cycle to publish updated light, so its Ruby sky is drawn live instead.
-        bool liveSky = hasBoss && (boss!.StarsOpen ? Lighting.UsingNewLighting : boss.VoidSkyActive ||
-            (boss.IvorySkyActive && Lighting.UsingNewLighting));
-        // Retire the previous cached sky on the first frame after leaving it.
+        bool liveSky = hasBoss && (
+            (boss!.StarsOpen && Lighting.UsingNewLighting) ||
+            boss.VoidSkyActive ||
+            (boss.IvorySkyActive && Lighting.UsingNewLighting) ||
+            (boss.IsPhase2RushActive && Lighting.UsingNewLighting)
+        );
         if (liveSky || _liveSkyLastFrame)
             Main.renderNow = true;
         _liveSkyLastFrame = liveSky;
 
-        bool hasLock = hasBoss && boss!.TryGetCameraFocusLock(out _lockedCenter);
+        Vector2 targetCenter = Vector2.Zero;
+        bool clampPlayerOnScreen = false;
+        float followLerp = 1f;
+        bool hasLock = hasBoss && boss!.TryGetCameraFocusLock(out targetCenter, out clampPlayerOnScreen, out followLerp);
+
+        if (hasLock)
+        {
+            if (!_hasLockedCenter || followLerp >= 0.99f)
+                _lockedCenter = targetCenter;
+            else
+                _lockedCenter = Vector2.Lerp(_lockedCenter, targetCenter, followLerp);
+            _hasLockedCenter = true;
+        }
+
         _cameraLockBlend = hasLock
-            ? Math.Min(1f, _cameraLockBlend + 0.12f)
+            ? Math.Min(1f, _cameraLockBlend + 0.16f)
             : Math.Max(0f, _cameraLockBlend - 0.08f);
 
         if (_cameraLockBlend <= 0.001f)
+        {
+            _hasLockedCenter = false;
             return;
+        }
 
-        Vector2 desiredTopLeft = _lockedCenter - new Vector2(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
+        Vector2 finalCenter = _lockedCenter;
+
+        if (clampPlayerOnScreen && Main.LocalPlayer is { active: true } lp)
+        {
+            float effZoom = Math.Max(0.45f, Main.GameZoomTarget * _cameraZoom);
+            float halfVisW = (Main.screenWidth * 0.5f) / effZoom;
+            float halfVisH = (Main.screenHeight * 0.5f) / effZoom;
+            float marginX = Math.Min(165f, halfVisW * 0.30f);
+            float marginY = Math.Min(130f, halfVisH * 0.30f);
+            float maxDx = Math.Max(0f, halfVisW - marginX);
+            float maxDy = Math.Max(0f, halfVisH - marginY);
+
+            finalCenter.X = Math.Clamp(finalCenter.X, lp.Center.X - maxDx, lp.Center.X + maxDx);
+            finalCenter.Y = Math.Clamp(finalCenter.Y, lp.Center.Y - maxDy, lp.Center.Y + maxDy);
+        }
+
+        Vector2 desiredTopLeft = finalCenter - new Vector2(Main.screenWidth * 0.5f, Main.screenHeight * 0.5f);
         Main.screenPosition = _cameraLockBlend >= 0.99f
             ? desiredTopLeft
             : Vector2.Lerp(Main.screenPosition, desiredTopLeft, _cameraLockBlend);
@@ -214,7 +251,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         }
 
         _cameraZoom = MathHelper.Lerp(_cameraZoom, desiredZoom, rate);
-        if (MathF.Abs(_cameraZoom - 1f) < 0.002f)
+        if (MathF.Abs(_cameraZoom - 1f) < 0.002f && MathF.Abs(desiredZoom - 1f) < 0.001f)
             _cameraZoom = 1f;
 
         if (MathF.Abs(_cameraZoom - 1f) > 0.001f)
@@ -280,13 +317,17 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         return true;
     }
 
-    // Keep eclipse tint in the sky pass only. Modifying engine sunlight
-    // also darkens the world's background lighting after the ruby attack.
     public void DrawBackgroundLayer(SpriteBatch sb)
     {
         if (!TryGetActiveBoss(out var mina))
         {
             DrawEclipse();
+            return;
+        }
+        if (mina.IsPhase2RushActive)
+        {
+            if (!Lighting.UsingNewLighting) return;
+            DrawOverdriveSky(sb, mina);
             return;
         }
         if (mina.StarsOpen)
@@ -316,22 +357,65 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
     private void DrawLegacyRubyBackground(On_OverlayManager.orig_Draw orig, OverlayManager self, SpriteBatch sb,
         RenderLayers layer, bool beginSpriteBatch)
     {
-        // The live world batch, after Terraria draws its background and before tiles or walls.
         if (!beginSpriteBatch && layer == RenderLayers.Background && ReferenceEquals(self, Overlays.Scene) &&
             !Lighting.UsingNewLighting && TryGetActiveBoss(out var mina) &&
-            (mina.StarsOpen || (mina.IvorySkyActive && !mina.VoidSkyActive)))
+            (mina.IsPhase2RushActive || mina.StarsOpen || (mina.IvorySkyActive && !mina.VoidSkyActive)))
         {
             sb.End();
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, null, Matrix.Identity);
-            if (mina.StarsOpen) DrawRubySky(sb, mina.RubyWard);
-            else DrawIvorySky(sb, mina.WhiteWard);
-            EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
+            if (mina.IsPhase2RushActive)
+                DrawOverdriveSky(sb, mina);
+            else if (mina.StarsOpen)
+            {
+                DrawRubySky(sb, mina.RubyWard);
+                EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
+            }
+            else
+            {
+                DrawIvorySky(sb, mina.WhiteWard);
+                EffectDrawing.DrawMinaConstellationBackdrop(sb, mina.RubyWard?.BackgroundStars ?? 0f, mina.PalmStarFlare * 0.20f);
+            }
             sb.End();
             sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState,
                 DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
         }
         orig(self, sb, layer, beginSpriteBatch);
+    }
+
+    private static void DrawOverdriveSky(SpriteBatch sb, MinaTheWitchBoss mina)
+    {
+        Viewport viewport = Main.instance.GraphicsDevice.Viewport;
+        Vector2 size = new(Main.screenWidth, Main.screenHeight);
+        Vector2 pad = (new Vector2(viewport.Width, viewport.Height) - size) * 0.5f;
+        Matrix view = Main.GameViewMatrix.TransformationMatrix;
+
+        Player lp = Main.LocalPlayer;
+        Vector2 centerPx = lp is { active: true }
+            ? Vector2.Transform(lp.Center - Main.screenPosition, view) + pad
+            : new Vector2(viewport.Width * 0.5f, viewport.Height * 0.5f);
+
+        bool locked = false;
+        int sector = lp is { active: true }
+            ? mina.GetActivePhase2DisplaySector(lp.Center, out locked)
+            : 0;
+        float sectorAngle = MinaTheWitchBoss.SectorCenterAngle(Math.Max(0, sector));
+        float sectorIntensity = mina.PalmWarningTicks > 0
+            ? MathHelper.Lerp(0.72f, 1.0f, mina.PalmWarningProgress)
+            : (locked ? 0.78f : 0.42f);
+
+        EffectDrawing.DrawMinaOverdriveBackdrop(
+            sb: sb,
+            centerViewportPx: centerPx,
+            driveProgress: mina.Phase2DriveProgress,
+            opacity: mina.Phase2CompassAlpha,
+            activeSectorAngle: sectorAngle,
+            sectorIntensity: sectorIntensity,
+            dashSurge: mina.Phase2DashSurge,
+            parryFlash: mina.Phase2ParryFlash,
+            viewportWidth: viewport.Width,
+            viewportHeight: viewport.Height
+        );
     }
 
     private void DrawIvorySky(SpriteBatch sb, MinaAmuletWardOrbProjectile? ward)
@@ -347,11 +431,10 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         if (EffectDrawing.DrawMinaIvorySanctumSky(sb, viewport, size, center, presence, ward.WhiteGatherProgress))
             return;
 
-        // The checked-in custom DeepSky bytecode works immediately, even before the new shader is built.
         Vector2 edge = Vector2.Transform(Main.LocalPlayer.Center - Main.screenPosition, view) + pad;
         float radius = (new Vector2(viewport.Width, viewport.Height) + new Vector2(Math.Abs(center.X), Math.Abs(center.Y))).Length() + 150f;
         if (!EffectDrawing.DrawMinaDeepSky(sb, center, radius, viewport, size, edge, 0.05f,
-                ivory: true, opacity: presence))
+            ivory: true, opacity: presence))
             EffectDrawing.DrawMinaIvoryHorizonBackdrop(sb, presence);
     }
 
@@ -402,21 +485,23 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
 
     public void DrawColoredOverWorld(SpriteBatch sb, Matrix targetTransform, Matrix screenOffset, int canvasWidth, int canvasHeight)
     {
-        if (!BlackSky && !VoidSky && !IvorySky && _eclipseFade > 0.03f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
+        if (!BlackSky && !VoidSky && !IvorySky && !IsPhase2RushActive && _eclipseFade > 0.03f && _eclipseFade > ScreenPostProcessSystem.DesaturateIntensity)
             EffectDrawing.DrawMinaVioletStarfield(sb, screenOffset, _eclipseFade);
 
         MinaAmuletWardOrbProjectile? refuge = FindRefuge();
         MinaAmuletWardOrbProjectile? blackSpectacle = null;
         MinaAmuletWardOrbProjectile? whiteSpectacle = null;
+        MinaTheWitchBoss? overdriveBoss = null;
         if (TryGetActiveBoss(out var activeMina))
         {
             if (activeMina.BlackWard is { BlackSpectacleVisible: true } bw) blackSpectacle = bw;
             if (activeMina.WhiteWard is { WhiteSpectacleVisible: true } ww) whiteSpectacle = ww;
+            if (activeMina.IsPhase2RushActive || activeMina.IsPhase2Staggered) overdriveBoss = activeMina;
         }
 
         bool drawingColored = IsDrawingColored;
         if (!drawingColored && refuge is null && blackSpectacle is null && whiteSpectacle is null &&
-            !MinaCommittedPalmPlayer.LocalEvadeCueActive)
+            overdriveBoss is null && !MinaCommittedPalmPlayer.LocalEvadeCueActive)
             return;
 
         _lastColoredFrame = Main.GameUpdateCount;
@@ -451,6 +536,8 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
             targetTransform
         );
 
+        overdriveBoss?.DrawPhase2OverdriveArena(sb, targetTransform);
+
         int split = 0;
         while (split < count && entries[split].Order < 10)
         {
@@ -468,7 +555,7 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         refuge?.DrawRefugeSpectacle(sb, targetTransform, AccentStretch(refuge) > 0f);
         blackSpectacle?.DrawBlackSpectacle(sb, targetTransform, canvasWidth, canvasHeight, _voidAbyssActive);
         whiteSpectacle?.DrawWhiteSpectacle(sb, targetTransform);
-        MinaCommittedPalmPlayer.DrawLocalEvadeCue(sb);
+        MinaCommittedPalmPlayer.DrawLocalEvadeCue(sb, targetTransform);
 
         if (TryGetActiveBoss(out MinaTheWitchBoss? boss) && boss.TryGetSubliminalAxiomText(out string flashText))
         {

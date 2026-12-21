@@ -14,7 +14,6 @@ public sealed partial class MinaScenePass
     private RenderTarget2D? _refugeWorld;
     private BlendState? _refugeMaskBlend;
 
-    // Изолированный буфер для PixelSort исключительно по элементам в чёрной бездне!
     private RenderTarget2D? _voidAbyssRtA;
     private RenderTarget2D? _voidAbyssRtB;
     private RenderTarget2D? _voidAbyssActive;
@@ -80,7 +79,6 @@ public sealed partial class MinaScenePass
         blackWard.DrawBlackAbyssElementsOnly(sb);
         sb.End();
 
-        // Применяем PixelSort ИСКЛЮЧИТЕЛЬНО к этому буферу (игрок, карман и лазеры вообще в нём отсутствуют!)
         if (blackWard.VoidSortIntensity > 0.005f &&
             EffectDrawing.ApplyPixelSortPass(
                 _voidAbyssRtA, _voidAbyssRtB,
@@ -98,7 +96,6 @@ public sealed partial class MinaScenePass
         }
     }
 
-    // Save only the visible part of the unwarped, pre-cinematic refuge before ping-pong overwrites it.
     internal Rectangle PreserveRefugeWorld(SpriteBatch sb, RenderTarget2D source)
     {
         PrepareVoidAbyssTarget(sb, source);
@@ -143,10 +140,14 @@ public sealed partial class MinaScenePass
         Vector2 viewportOrigin, Vector2 viewportSize)
     {
         MinaAmuletWardOrbProjectile? ward = FindRefuge();
-        bool hasDash = TryGetActiveBoss(out var boss) && boss.CurrentDashTell != MinaTheWitchBoss.DashTell.None;
+        bool hasBoss = TryGetActiveBoss(out var boss);
+        bool hasDash = hasBoss && boss!.CurrentDashTell != MinaTheWitchBoss.DashTell.None;
+        bool hasPhase2Compass = hasBoss && boss!.IsPhase2RushActive && Main.LocalPlayer is { active: true, dead: false };
+        bool hasStaggerSpeech = hasBoss && boss!.IsPhase2Staggered;
         var ivory = boss?.WhiteWard;
         bool hasIvory = ivory?.WhiteGuidesVisible == true;
-        if (ward is null && !hasDash && !hasIvory) return;
+        if (ward is null && !hasDash && !hasIvory && !hasPhase2Compass && !hasStaggerSpeech) return;
+
         if (ward is not null && crop.Width > 0 && _refugeWorld is not null)
         {
             BeginGuides(sb, captureToOutput);
@@ -162,7 +163,29 @@ public sealed partial class MinaScenePass
             ward.DrawRefugeRimRays(sb, worldToOutput);
         BeginGuides(sb, worldToOutput);
         if (hasIvory) ivory!.DrawWhiteGuides(sb);
+        if (hasPhase2Compass)
+        {
+            Player lp = Main.LocalPlayer;
+            int activeSector = boss!.GetActivePhase2DisplaySector(lp.Center, out bool sectorLocked);
+            int heldSector = MinaTheWitchBoss.GetSectorFromHeldWASD(lp);
+            bool palmWarn = boss.PalmWarningTicks > 0 || (boss.CurrentDashTell == MinaTheWitchBoss.DashTell.Palm && boss.IsPalmLaunchFlash);
+            float warnP = boss.PalmWarningTicks > 0 ? boss.PalmWarningProgress : (palmWarn ? 1f : 0f);
+            EffectDrawing.DrawMinaPhase2SectorCompass(
+                sb,
+                lp.Center,
+                activeSector,
+                heldSector,
+                sectorLocked,
+                palmWarn,
+                warnP,
+                boss.Phase2DriveProgress,
+                boss.Phase2CompassAlpha,
+                MinaTheWitchBoss.SectorComboLabels
+            );
+        }
         if (hasDash) boss!.DrawDashTell(sb);
+        if (hasStaggerSpeech)
+            EffectDrawing.DrawMinaStaggerSpeech(sb, boss!.NPC.Center, boss.Phase2StaggerProgress);
         if (ward is not null)
         {
             Vector2 center = ward.Core - Main.screenPosition;
@@ -174,8 +197,28 @@ public sealed partial class MinaScenePass
         }
         sb.End();
 
-        // If the attacker is beyond the viewport, the same timing cue remains visible at the edge.
-        if (hasDash && boss!.PalmWarningTicks > 0 &&
+        if (hasDash && boss!.VoidSkyActive)
+        {
+            float starProgress = boss.PalmWarningTicks > 0
+                ? boss.PalmWarningProgress
+                : (boss.CurrentDashTell == MinaTheWitchBoss.DashTell.Palm && boss.IsPalmLaunchFlash ? 1f : -1f);
+            if (starProgress >= 0f)
+            {
+                BeginGuides(sb, Matrix.Identity);
+                EffectDrawing.DrawMinaBlackSphereCrossFlareStars(
+                    sb,
+                    boss.NPC.Center,
+                    Main.LocalPlayer.Center,
+                    viewportOrigin,
+                    viewportSize,
+                    worldToOutput,
+                    starProgress,
+                    opacity: boss.PalmWarningTicks > 0 ? 1f : 0.80f
+                );
+                sb.End();
+            }
+        }
+        else if (hasDash && boss!.PalmWarningTicks > 0 &&
             TryRefugeDirection(Vector2.Transform(boss.NPC.Center - Main.screenPosition, worldToOutput),
                 viewportOrigin, viewportSize, out Vector2 dashTip, out Vector2 dashDir))
         {

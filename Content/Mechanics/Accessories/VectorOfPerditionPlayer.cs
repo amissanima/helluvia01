@@ -8,6 +8,7 @@ using Terraria;
 using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
+using helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 using helluvia01.Content.Particles;
 
 namespace helluvia01.Content.Mechanics.Accessories;
@@ -21,6 +22,44 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
     private const int MaxTrailPoints = 16;
     private const int TrailFadeDuration = 14;
+
+    private static readonly AshenVectorProfile Phase2TemporaryOmniDashProfile = new(
+        Dash: new VectorDashProfile(
+            DashSpeed: 19.5f,
+            DashDurationTicks: 11,
+            CooldownTicks: 14,
+            VerticalRamCooldownTicks: 14,
+            RamImmuneTicks: 0,
+            BaseRamDamage: 0,
+            DefenseBonus: 0,
+            WingFlightRestoreFraction: 0f,
+            AllowDiagonals: true,
+            ExitVelocityRetention: 0.35f,
+            CanRamEnemies: false,
+            GrantHellImmunities: false),
+        Visual: VectorVisualProfile.Ashen);
+
+    // Сверхбыстрый 8-направленный профиль рывка под баффом FLAWLESS ADVANCE (если Vector of Perdition не надет)
+    private static readonly AshenVectorProfile FlawlessAdvanceOmniDashProfile = new(
+        Dash: new VectorDashProfile(
+            DashSpeed: 27.5f,
+            DashDurationTicks: 11,
+            CooldownTicks: 8,
+            VerticalRamCooldownTicks: 8,
+            RamImmuneTicks: 0,
+            BaseRamDamage: 0,
+            DefenseBonus: 0,
+            WingFlightRestoreFraction: 0f,
+            AllowDiagonals: true,
+            ExitVelocityRetention: 0.42f,
+            CanRamEnemies: false,
+            GrantHellImmunities: false),
+        Visual: new VectorVisualProfile(
+            EdgeColor: new Color(46, 214, 255),
+            CoreColor: new Color(242, 252, 255),
+            UseHellTrail: false,
+            EmberBurstCount: 8,
+            ReadyPulseTicks: 10));
 
     private struct DashPortalFx
     {
@@ -63,11 +102,35 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
     internal bool HasActiveVisuals =>
         IsDashing || trailFadeTimer > 0 || readyPulseTimer > 0 || activePortals.Count > 0 || activeImpacts.Count > 0;
 
+    private bool HasFlawlessAdvance => Player.HasBuff<FlawlessAdvanceBuff>();
+
     private AxisDashAccessoryProfile? GetActiveProfile()
     {
         var acc = Player.GetModPlayer<AccessoryPlayer>();
-        return (AxisDashAccessoryProfile?)acc.Get<VectorOfPerditionProfile>()
-               ?? acc.Get<AshenVectorProfile>();
+        var equipped = (AxisDashAccessoryProfile?)acc.Get<VectorOfPerditionProfile>()
+            ?? acc.Get<AshenVectorProfile>();
+        if (equipped is not null)
+            return equipped;
+
+        if (HasFlawlessAdvance)
+            return FlawlessAdvanceOmniDashProfile;
+
+        return MinaScenePass.IsPhase2RushActive ? Phase2TemporaryOmniDashProfile : null;
+    }
+
+    private float EffectiveDashSpeed(VectorDashProfile cfg, bool flawlessAdvance)
+    {
+        if (!flawlessAdvance)
+            return cfg.DashSpeed;
+        // Если надет Vector of Perdition / Ashen Vector — заметно разгоняем его; для FlawlessAdvanceOmniDashProfile уже 27.5f
+        return cfg.DashSpeed >= 27f ? cfg.DashSpeed : cfg.DashSpeed * 1.38f;
+    }
+
+    private int EffectiveCooldown(int baseCooldown, bool phase2Rush, bool flawlessAdvance)
+    {
+        if (flawlessAdvance)
+            return Math.Max(7, Math.Min(10, (int)MathF.Round(baseCooldown * 0.40f)));
+        return phase2Rush ? Math.Min(baseCooldown, 14) : baseCooldown;
     }
 
     public override void UpdateDead()
@@ -117,8 +180,16 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             return;
         }
 
+        bool phase2Rush = MinaScenePass.IsPhase2RushActive;
+        bool flawless = HasFlawlessAdvance;
         var cfg = profile.Dash;
         var vis = profile.Visual;
+        float speed = EffectiveDashSpeed(cfg, flawless);
+
+        if (flawless && cooldownTimer > 10)
+            cooldownTimer = 10;
+        else if (phase2Rush && cooldownTimer > 14)
+            cooldownTimer = 14;
 
         if (cooldownTimer > 0)
         {
@@ -134,9 +205,9 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
         if (!IsDashing && cooldownTimer <= 0 && CanStartDash())
         {
-            Vector2 inputDir = ReadDashInput(cfg.AllowDiagonals);
+            Vector2 inputDir = ReadDashInput(cfg.AllowDiagonals || phase2Rush || flawless);
             if (inputDir != Vector2.Zero)
-                StartDash(inputDir, cfg, vis);
+                StartDash(inputDir, cfg, vis, speed);
         }
 
         if (IsDashing)
@@ -144,9 +215,9 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             dashTimer--;
 
             Player.gravity = 0f;
-            Player.maxFallSpeed = MathF.Max(Player.maxFallSpeed, cfg.DashSpeed + 4f);
+            Player.maxFallSpeed = MathF.Max(Player.maxFallSpeed, speed + 4f);
             Player.fallStart = (int)(Player.position.Y / 16f);
-            Player.velocity = dashDirection * cfg.DashSpeed;
+            Player.velocity = dashDirection * speed;
 
             if (dashDirection.Y < -0.1f)
                 Player.controlJump = false;
@@ -154,7 +225,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             if (activeDashUsesHellTrail)
             {
                 RecordTrailPoint(Player.Center);
-                SpawnForwardDashParticles(cfg, vis);
+                SpawnForwardDashParticles(cfg, vis, speed);
                 Lighting.AddLight(Player.Center, vis.CoreColor.ToVector3() * 0.95f);
             }
             else
@@ -168,8 +239,9 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
             if (dashTimer == 0)
             {
-                Player.velocity = dashDirection * (cfg.DashSpeed * cfg.ExitVelocityRetention);
-                cooldownTimer = triggeredVerticalRamThisDash ? cfg.VerticalRamCooldownTicks : cfg.CooldownTicks;
+                Player.velocity = dashDirection * (speed * cfg.ExitVelocityRetention);
+                int baseCd = triggeredVerticalRamThisDash ? cfg.VerticalRamCooldownTicks : cfg.CooldownTicks;
+                cooldownTimer = EffectiveCooldown(baseCd, phase2Rush, flawless);
                 if (activeDashUsesHellTrail)
                     trailFadeTimer = TrailFadeDuration;
                 hitNpcIndices.Clear();
@@ -179,7 +251,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
     public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot)
     {
-        // Только старшая версия (CanRamEnemies = true) защищает от контактного урона во время рывка
         if (IsDashing && GetActiveProfile() is { Dash.CanRamEnemies: true })
             return false;
 
@@ -254,19 +325,22 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             return Vector2.Normalize(held);
         }
 
+        float heldX = (Player.controlRight ? 1f : 0f) - (Player.controlLeft ? 1f : 0f);
+        float heldY = (Player.controlDown ? 1f : 0f) - (Player.controlUp ? 1f : 0f);
+
         if (Player.controlUp && Player.releaseUp && Player.doubleTapCardinalTimer[CardinalUp] < 15)
-            return new Vector2(0f, -1f);
+            return Vector2.Normalize(new Vector2(allowDiagonals ? heldX : 0f, -1f));
         if (Player.controlDown && Player.releaseDown && Player.doubleTapCardinalTimer[CardinalDown] < 15)
-            return new Vector2(0f, 1f);
+            return Vector2.Normalize(new Vector2(allowDiagonals ? heldX : 0f, 1f));
         if (Player.controlRight && Player.releaseRight && Player.doubleTapCardinalTimer[CardinalRight] < 15)
-            return new Vector2(1f, 0f);
+            return Vector2.Normalize(new Vector2(1f, allowDiagonals ? heldY : 0f));
         if (Player.controlLeft && Player.releaseLeft && Player.doubleTapCardinalTimer[CardinalLeft] < 15)
-            return new Vector2(-1f, 0f);
+            return Vector2.Normalize(new Vector2(-1f, allowDiagonals ? heldY : 0f));
 
         return Vector2.Zero;
     }
 
-    private void StartDash(Vector2 direction, VectorDashProfile cfg, VectorVisualProfile vis)
+    private void StartDash(Vector2 direction, VectorDashProfile cfg, VectorVisualProfile vis, float speed)
     {
         dashDirection = direction;
         dashTimer = cfg.DashDurationTicks;
@@ -279,7 +353,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         if (activeDashUsesHellTrail)
             RecordTrailPoint(Player.Center);
 
-        Player.velocity = dashDirection * cfg.DashSpeed;
+        Player.velocity = dashDirection * speed;
         Player.fallStart = (int)(Player.position.Y / 16f);
 
         bool isVertical = MathF.Abs(dashDirection.Y) > 0.5f;
@@ -332,7 +406,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             }
             else
             {
-                // Скромный выброс искр и коротких игл назад для Ashen Vector
                 EffectDrawing.SpawnParallaxNeedleWave(
                     epicenterWorld: Player.Center - dashDirection * 6f,
                     count: 5,
@@ -352,8 +425,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 for (int i = 0; i < vis.EmberBurstCount; i++)
                 {
                     Vector2 vel = -dashDirection * Main.rand.NextFloat(3.5f, 8.5f)
-                                + perp * Main.rand.NextFloat(-2.6f, 2.6f);
-                    int dustType = i % 2 == 0 ? DustID.Torch : DustID.Smoke;
+                        + perp * Main.rand.NextFloat(-2.6f, 2.6f);
+                    int dustType = HasFlawlessAdvance ? DustID.UltraBrightTorch : (i % 2 == 0 ? DustID.Torch : DustID.Smoke);
                     Dust d = Dust.NewDustPerfect(Player.Center, dustType, vel, 100, vis.CoreColor, Main.rand.NextFloat(0.9f, 1.3f));
                     d.noGravity = true;
                 }
@@ -361,7 +434,7 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         }
     }
 
-    private void SpawnForwardDashParticles(VectorDashProfile cfg, VectorVisualProfile vis)
+    private void SpawnForwardDashParticles(VectorDashProfile cfg, VectorVisualProfile vis, float speed)
     {
         if (Main.dedServ) return;
 
@@ -375,8 +448,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             EffectDrawing.SpawnParallaxNeedleWave(
                 epicenterWorld: noseWorld,
                 count: isVertical ? 2 : 1,
-                minSpeed: cfg.DashSpeed * 1.15f,
-                maxSpeed: cfg.DashSpeed * 1.55f,
+                minSpeed: speed * 1.15f,
+                maxSpeed: speed * 1.55f,
                 glowColor: isVertical ? vis.CoreColor : vis.EdgeColor,
                 coreColor: new Color(255, 236, 200),
                 drag: 0.86f,
@@ -391,8 +464,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         for (int i = 0; i < 2; i++)
         {
             Vector2 spawnPos = noseWorld + perp * Main.rand.NextFloat(-10f, 10f);
-            Vector2 vel = dashDirection * Main.rand.NextFloat(cfg.DashSpeed * 1.05f, cfg.DashSpeed * 1.45f)
-                        + perp * Main.rand.NextFloat(-3.2f, 3.2f);
+            Vector2 vel = dashDirection * Main.rand.NextFloat(speed * 1.05f, speed * 1.45f)
+                + perp * Main.rand.NextFloat(-3.2f, 3.2f);
 
             int dustType = i == 0 ? DustID.Torch : DustID.CrimsonTorch;
             Color tint = i == 0 ? vis.CoreColor : vis.EdgeColor;
@@ -411,7 +484,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         Vector2 spawnPos = Player.Center - dashDirection * 8f + perp * Main.rand.NextFloat(-8f, 8f);
         Vector2 vel = -dashDirection * Main.rand.NextFloat(2.2f, 5.2f) + perp * Main.rand.NextFloat(-1.2f, 1.2f);
 
-        Dust d = Dust.NewDustPerfect(spawnPos, DustID.Torch, vel, 110, vis.CoreColor, Main.rand.NextFloat(0.8f, 1.15f));
+        int dustType = HasFlawlessAdvance ? DustID.UltraBrightTorch : DustID.Torch;
+        Dust d = Dust.NewDustPerfect(spawnPos, dustType, vel, 110, vis.CoreColor, Main.rand.NextFloat(0.8f, 1.15f));
         d.noGravity = true;
     }
 
@@ -514,10 +588,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         return best;
     }
 
-    // =========================================================================
-    // РЕНДЕР ЧЕРЕЗ EFFECTDRAWING
-    // =========================================================================
-
     internal void DrawVisuals(SpriteBatch sb)
     {
         var profile = GetActiveProfile() ?? VectorOfPerditionProfile.Default;
@@ -529,7 +599,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
         Color hotCore = new(255, 232, 195);
         float time = Main.GlobalTimeWrappedHourly;
 
-        // 1. Порталы отрыва (полный 2.5D-портал у Vector of Perdition или скромная пентаграмма у Ashen Vector)
         for (int i = 0; i < activePortals.Count; i++)
         {
             DashPortalFx p = activePortals[i];
@@ -540,7 +609,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
             if (!p.FullHellVisual)
             {
-                // Скромная перспективная пентаграмма в точке отрыва
                 var modestSeal = new EffectDrawing.OccultSealProfile(
                     Foreshorten: 0.40f,
                     FlashIntensity: 0.45f,
@@ -610,11 +678,11 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
                 primaryColor: magma,
                 coreColor: hotCore,
                 foreshorten: 0.34f,
+                flashProgress: flash,
                 isFrontRing: true
             );
         }
 
-        // 2. Адский конусный луч + RadialRays + молния (только у Vector of Perdition)
         if (trailPoints.Count >= 2)
         {
             float trailAlpha = IsDashing ? 1f : (trailFadeTimer / (float)TrailFadeDuration);
@@ -671,7 +739,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             }
         }
 
-        // Таранный клин и компас на игроке — только у старшей версии
         if (IsDashing && activeDashUsesHellTrail)
         {
             Vector2 centerScreen = Player.Center - Main.screenPosition;
@@ -702,7 +769,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-        // 3. Вспышки пролёта сквозь врагов (только у старшей версии)
         for (int i = 0; i < activeImpacts.Count; i++)
         {
             RamImpactFx imp = activeImpacts[i];
@@ -770,7 +836,6 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
             );
         }
 
-        // 4. Индикатор готовности кулдауна (скромное кольцо у Ashen Vector / полный компас у Vector of Perdition)
         if (readyPulseTimer > 0 && readyPulseDuration > 0)
         {
             float t = 1f - (readyPulseTimer / (float)readyPulseDuration);
