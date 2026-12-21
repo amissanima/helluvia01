@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Checks")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1e87a8ef1870841fbda7446172bc853abc239280")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+687bd05cb9213941bee28849c637b6cae67fba1b")]
 [assembly: System.Reflection.AssemblyProductAttribute("Checks")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Checks")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
