@@ -147,7 +147,7 @@ public sealed partial class SanctuaryTrim
         foreach(var p in Pieces)
         {
             int dx=p.Name switch {
-                "Ivy"=>116,"Buttress"=>20,"Post"=>28,"ShortPost"=>24,"TallPost"=>34,"Pier"=>34,_=>0
+                "Ivy"=>116,"IvyEndWest" or "IvyEndEast"=>34,"Buttress"=>24,"Post"=>28,"ShortPost"=>24,"TallPost"=>34,"Pier" or "PierLit"=>34,_=>0
             };
             if(dx!=0)Shed(sb,new Vector2(p.X*16+dx,p.Y*16+24),108,time);
         }

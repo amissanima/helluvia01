@@ -19,11 +19,12 @@ public sealed partial class SanctuaryTrim : ModSystem
         new("Ivy",408,218),new("Ivy",515,218),
         new("Ivy",407,240),new("Ivy",515,240),
         new("Brace",406,241),new("Brace",519,241),
-        new("Ivy",426,186),new("Ivy",502,186),
+        new("ApseSupportWest",430,188),new("ApseSupportEast",508,188),
+        new("IvyEndWest",429,186),new("IvyEndEast",508,186),
         new("Ivy",540,190),new("Ivy",584,190),
         new("Brace",425,220),new("Brace",502,220),
         new("SilkFall",446,220),new("SilkFall",483,220),new("Ivy",430,221),new("Ivy",498,221),
-        new("Pier",449,239),new("Pier",485,239),
+        new("PierLit",449,239),new("PierLit",485,239),
         new("Ivy",445,240),new("Ivy",482,240),
         new("SilkFall",436,242),new("SilkFall",491,242)
     };

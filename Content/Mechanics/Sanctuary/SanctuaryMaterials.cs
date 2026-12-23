@@ -126,9 +126,12 @@ public sealed class SanctuaryMaterialArt : ModSystem
         archWest=ModContent.Request<Texture2D>(AssetRoot+"FlyingArchWest",AssetRequestMode.ImmediateLoad);
         highRib=ModContent.Request<Texture2D>(AssetRoot+"HighRib",AssetRequestMode.ImmediateLoad);
         highRibWest=ModContent.Request<Texture2D>(AssetRoot+"HighRibWest",AssetRequestMode.ImmediateLoad);
-        foreach(var b in SanctuaryArcades.Parts)Register(b.Name,b.X,b.Y);
-        foreach(var b in SanctuaryDecorCatalog.Bays)
-            Register(b.Name,SanctuaryLayout.Nave.Left+b.X,SanctuaryLayout.Nave.Top+b.Y);
+        // The bay PNGs still belong to their ModTile types and the world builder.
+        // For rendering, use the three preassembled surfaces. Sampling one
+        // continuous RGBA surface prevents dark mask borders at fractional zoom.
+        Register("WestWing",SanctuaryLayout.Residence.Left,SanctuaryLayout.Residence.Top);
+        Register("Nave",SanctuaryLayout.HighSanctum.Left,SanctuaryLayout.HighSanctum.Top);
+        Register("EastWing",SanctuaryLayout.Barracks.Left,SanctuaryLayout.Barracks.Top);
         tracery=ModContent.Request<Texture2D>(AssetRoot+"Tracery",AssetRequestMode.ImmediateLoad);
         zephyr=ModContent.Request<Texture2D>(AssetRoot+"Zephyr",AssetRequestMode.ImmediateLoad);
         string[] names={"Empyrean","Mist","Cloudbank","Nimbus"};
@@ -140,7 +143,7 @@ public sealed class SanctuaryMaterialArt : ModSystem
     private static Asset<Texture2D>? arch,highRib,archWest,highRibWest;
     private static void Register(string name,int x,int y)
     {
-        Modules.Add((ModContent.Request<Texture2D>(AssetRoot+"Bays/"+name,AssetRequestMode.ImmediateLoad),
+        Modules.Add((ModContent.Request<Texture2D>(AssetRoot+"Architecture/"+name,AssetRequestMode.ImmediateLoad),
             new Vector2(x*16,y*16)));
     }
 
@@ -170,7 +173,7 @@ public sealed class SanctuaryMaterialArt : ModSystem
         }
     }
 
-    // Draw the same modules as the world builder once, before NPCs and players.
+    // Draw the preassembled visual surfaces once, before NPCs and players.
     // Tile and platform hooks still own collision and framing.
     internal static void DrawScene(SpriteBatch sb)
     {
