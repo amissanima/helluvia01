@@ -32,7 +32,9 @@ for n,x in [('ApseSupportWest',430),('ApseSupportEast',508)]:
     py=(188-155)*16+support.height-2
     assert roof.getchannel('A').crop((px,py-6,px+support.width,py+2)).getbbox(),n
 dark,lit=read('Pier'),read('PierLit')
-assert dark.size==lit.size and dark.getchannel('A').tobytes()==lit.getchannel('A').tobytes()
-for a,b in zip(ImageStat.Stat(dark.crop((18,70,44,190)).convert('RGB')).mean,ImageStat.Stat(lit.crop((18,70,44,190)).convert('RGB')).mean):
+assert dark.size==lit.size
+# The exterior capital has its own cornice. Compare the shared shaft silhouette.
+assert dark.getchannel('A').crop((0,106,70,202)).tobytes()==lit.getchannel('A').crop((0,106,70,202)).tobytes()
+for a,b in zip(ImageStat.Stat(dark.crop((18,106,44,190)).convert('RGB')).mean,ImageStat.Stat(lit.crop((18,106,44,190)).convert('RGB')).mean):
     assert a<b
 print('PASS: grounded cornice ends, no detached lower fragments, exact pixel grid and shaded outer columns')

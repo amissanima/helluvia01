@@ -11,7 +11,7 @@ public sealed partial class SanctuaryTrim : ModSystem
     internal readonly record struct Trim(string Name,int X,int Y);
     internal static readonly Trim[] Pieces={
         new("ApseWest",430,186),new("ApseEast",477,186),new("EastTrim",540,190),
-        new("Buttress",418,181),new("Buttress",519,181),
+        new("Buttress",418,181),new("ButtressEast",521,181),
         new("Post",411,193),new("Pier",520,191),
         new("Post",411,206),new("ShortPost",521,209),
         new("TallPost",411,219),new("TallPost",520,219),
