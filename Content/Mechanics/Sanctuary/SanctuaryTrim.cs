@@ -40,11 +40,10 @@ public sealed partial class SanctuaryTrim : ModSystem
         System.Array.Clear(sprites,0,sprites.Length);
         UnloadWind();
     }
-    public override void PostDrawTiles()
+    internal void DrawSanctuary(SpriteBatch sb)
     {
         if(Main.dedServ||!SanctuaryAccess.Active)return;
-        var sb=Main.spriteBatch;
-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,Main.Rasterizer,null,Main.GameViewMatrix.TransformationMatrix);
+        SanctuaryMaterialArt.DrawScene(sb);
         bool moving=SanctuaryAmbientSystem.Enabled;
         float time=(float)(Main.GameUpdateCount%216000UL)/60f;
         DrawCloth(sb,time,moving);
@@ -56,8 +55,6 @@ public sealed partial class SanctuaryTrim : ModSystem
             if(moving)Wave(sb,sprites[i].Value,anchor,false,time);
             else sb.Draw(sprites[i].Value,anchor-Main.screenPosition-new Vector2(Padding),Color.White);
         }
-        sb.End();
-        sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.PointClamp,DepthStencilState.None,Main.Rasterizer,null,Main.GameViewMatrix.TransformationMatrix);
         for(int i=0;i<Pieces.Length;i++)
         {
             var p=Pieces[i];
@@ -67,6 +64,5 @@ public sealed partial class SanctuaryTrim : ModSystem
         }
         if(moving)DrawLeaves(sb,time);
         SanctuaryMaterialArt.DrawFringe(sb);
-        sb.End();
     }
 }

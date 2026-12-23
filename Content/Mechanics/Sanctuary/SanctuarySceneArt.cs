@@ -26,16 +26,13 @@ public sealed class SanctuarySceneArt : ModSystem
         SanctuaryDecorPlacements.Landings.Clear();
     }
     internal static bool DrawPlatform(int i,int j,SpriteBatch batch)
+        => !SanctuaryDecorPlacements.Landings.ContainsKey(new Point(i,j));
+
+    internal static void DrawLips(SpriteBatch batch)
     {
-        if(!SanctuaryDecorPlacements.Landings.TryGetValue(new Point(i,j),out var f))return true;
-        SanctuaryMaterialArt.Back(i,j,batch);
-        Vector2 p=new Vector2(i*16,j*16)-Main.screenPosition+SanctuaryMaterialArt.ScreenOffset;
-        batch.Draw(TextureAssets.Tile[f.Art].Value,p,new Rectangle(f.U,f.V,16,16),Color.White);
-        // A small lip belongs to the actual pass-through tile. It cannot
-        // hang into the lift or cover any of the floating steps below.
         var east=SanctuaryLayout.Shafts[2];
-        if(i>=east.Left && i<east.Right && (j==SanctuaryLayout.Floor || (j==east.Top && i<east.Left+4)))
-            batch.Draw(threshold.Value,p,new Rectangle((i-east.Left)*16,0,16,16),Color.White);
-        return false;
+        Vector2 start=new Vector2(east.Left*16,0)-Main.screenPosition;
+        batch.Draw(threshold.Value,start+new Vector2(0,SanctuaryLayout.Floor*16),Color.White);
+        batch.Draw(threshold.Value,start+new Vector2(0,east.Top*16),new Rectangle(0,0,64,16),Color.White);
     }
 }

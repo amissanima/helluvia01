@@ -39,6 +39,7 @@ public sealed partial class SanctuaryAmbientSystem
             Haze(sb,At(SanctuaryLayout.Axis,248),54,214,Azure,.21f);
         }
         DrawLights(sb,WarmLights,true,t);
+        DrawLights(sb,RoofLights,true,t);
         DrawLights(sb,ColdLights,false,t);
         DrawRoomMotion(sb,t);
         Vector2 basin=At(368.1f,237.7f);

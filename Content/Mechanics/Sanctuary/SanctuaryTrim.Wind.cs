@@ -15,42 +15,42 @@ public sealed partial class SanctuaryTrim
     // World pixels, aligned to the same grid as the cut-outs in the bays.
     private readonly record struct Cloth(string Sprite,int X,int Y,bool Flag);
     private static readonly Cloth[] Hangings={
-        new("Dawn", 7090, 3102, true),
-        new("Exaltation", 7240, 3072, true),
-        new("Dusk", 7736, 3072, true),
-        new("Mercy", 6988, 3294, true),
-        new("Vigil", 7936, 3314, true),
+        new("Dawn", 7084, 3102, true),
+        new("Exaltation", 7234, 3072, true),
+        new("Dusk", 7730, 3072, true),
+        new("Mercy", 6982, 3294, true),
+        new("Vigil", 7930, 3314, true),
         new("Library", 6838, 3094, false),
         new("Apothecary", 6890, 3314, false),
-        new("Matins", 7136, 2720, true),
-        new("Vespers", 7854, 2720, true),
-        new("Sun", 7318, 2690, true),
-        new("Moon", 7682, 2690, true),
-        new("Standard", 9214, 3106, true),
-        new("Steel", 9004, 3394, true),
-        new("Bronze", 9184, 3394, true),
+        new("Matins", 7130, 2720, true),
+        new("Vespers", 7848, 2720, true),
+        new("Sun", 7312, 2690, true),
+        new("Moon", 7676, 2690, true),
+        new("Standard", 9208, 3106, true),
+        new("Steel", 8998, 3394, true),
+        new("Bronze", 9178, 3394, true),
         new("Council", 8912, 3088, false),
         new("ArsenalWest", 8966, 3374, false),
         new("ArsenalEast", 9162, 3374, false),
-        new("Oath", 8906, 3608, true),
-        new("Valour", 9308, 3608, true),
-        new("Evening", 5456, 3148, true),
-        new("Morning", 5916, 3110, true),
+        new("Oath", 8900, 3608, true),
+        new("Valour", 9302, 3608, true),
+        new("Evening", 5450, 3148, true),
+        new("Morning", 5910, 3110, true),
         new("Bedside", 5622, 3106, false),
         new("Lotus", 5530, 3552, false),
         new("Lily", 6150, 3552, false),
-        new("CrossWest", 7296, 3692, true),
-        new("CrossEast", 7702, 3692, true),
+        new("CrossWest", 7290, 3692, true),
+        new("CrossEast", 7696, 3692, true),
         new("Pearl", 6902, 3688, false),
         new("Shell", 7962, 3688, false),
         new("WestKnot", 7062, 3698, false),
         new("EastKnot", 7892, 3698, false),
         new("WestLoop", 7412, 3708, false),
         new("EastLoop", 7552, 3708, false),
-        new("Ribbon86", 6694, 3688, true),
-        new("Ribbon1682", 8290, 3688, true),
-        new("Ribbon814", 7422, 3744, true),
-        new("Ribbon986", 7594, 3744, true),
+        new("Ribbon86", 6688, 3688, true),
+        new("Ribbon1682", 8284, 3688, true),
+        new("Ribbon814", 7416, 3744, true),
+        new("Ribbon986", 7588, 3744, true),
     };
 
     // Flower clusters embedded in the masonry. Coordinates and drop lengths
@@ -107,14 +107,14 @@ public sealed partial class SanctuaryTrim
             var tex=clothArt[i]!.Value;
             Vector2 anchor=new(c.X,c.Y);
             if(!OnScreen(anchor-Main.screenPosition,tex.Width,tex.Height))continue;
-            if(moving)Wave(sb,tex,anchor,c.Flag,time);
+            if(moving)Wave(sb,tex,anchor,c.Flag,time,c.Sprite);
             else sb.Draw(tex,anchor-Main.screenPosition-new Vector2(Padding),Color.White);
         }
     }
 
-    // Linear sampling only on moving fabric. Transparent gutters keep both
+    // Transparent gutters keep both
     // silhouette edges inside each quad throughout fractional translations.
-    private static void Wave(SpriteBatch sb,Texture2D tex,Vector2 anchor,bool flag,float time)
+    private static void Wave(SpriteBatch sb,Texture2D tex,Vector2 anchor,bool flag,float time,string name="")
     {
         Vector2 p=anchor-Main.screenPosition-new Vector2(Padding);
         if(!OnScreen(p,tex.Width,tex.Height))return;
@@ -126,6 +126,12 @@ public sealed partial class SanctuaryTrim
         {
             float u=(float)i/(length-1);
             float weight=flag?u*u:MathF.Sin(MathHelper.Pi*u);
+            // These swags cross a fixed capital. Pin the whole crossing and
+            // bend only the two unsupported sections. Keep ribbon joins still.
+            if(name is "Pearl" or "Shell")
+                weight*=MathHelper.SmoothStep(0f,1f,MathHelper.Clamp((MathF.Abs(u-.5f)-.16f)/.15f,0f,1f));
+            if(name=="WestLoop")weight*=MathHelper.Clamp((u-.39f)*6f,0f,1f);
+            if(name=="EastLoop")weight*=MathHelper.Clamp((.61f-u)*6f,0f,1f);
             float offset=amplitude*weight*(slow+.76f*MathF.Sin(phase-1.85f*u));
             int v=i+Padding;
             Rectangle src=flag?new Rectangle(0,v,tex.Width,1):new Rectangle(v,0,1,tex.Height);

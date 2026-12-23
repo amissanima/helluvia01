@@ -14,14 +14,11 @@ public sealed class SanctuaryMaterialArt : ModSystem
 {
     internal const string AssetRoot="helluvia01/Content/Mechanics/Sanctuary/Assets/";
     private static readonly Asset<Texture2D>?[] Layers=new Asset<Texture2D>?[4];
-    private static readonly Point[] Origin=new Point[4];
     private static readonly float[] Parallax={.025f,.13f,.39f,.74f};
     private static readonly float[] Drift={0f,1.8f,5.8f,12.5f};
     private static readonly int[] Rows={0,640,760,1060};
     private static readonly int[] Offset={1024,205,979,442};
     private static readonly Color[] Tint={new(116,152,209),new Color(158,198,255)*.38f,new Color(182,217,255)*.64f,new Color(232,242,255)*.91f};
-    private static Vector2 previousCamera;
-    private static ulong previousTick=ulong.MaxValue;
     // The recess belongs to the building. Only the atmosphere moves with the camera.
     // The four atlas strips span 26, 38, 22 and 16 tile rows respectively.
     private static Asset<Texture2D>? tracery,zephyr;
@@ -100,7 +97,7 @@ public sealed class SanctuaryMaterialArt : ModSystem
     private static readonly (int X,int Y,float Scale,bool Flip)[] Wisps={
         (327,189,.85f,false),(612,192,.78f,true),
         (328,238,1f,false),(611,240,.92f,true),
-        (407,179,.66f,false),(531,179,.64f,true),
+        (397,159,.66f,false),(542,159,.64f,true),
         (446,256,.72f,false),(493,257,.66f,true)
     };
     internal static void DrawFringe(SpriteBatch sb)
@@ -117,7 +114,7 @@ public sealed class SanctuaryMaterialArt : ModSystem
             shift.Y=Math.Clamp(shift.Y,-18,18)+5*MathF.Sin(.31f*t+w.X);
             Vector2 q=anchor+shift-Main.screenPosition;
             if(q.X < -540 || q.X>Main.screenWidth+540 || q.Y < -300 || q.Y>Main.screenHeight+300)continue;
-            sb.Draw(tex,new Vector2(MathF.Round(q.X),MathF.Round(q.Y)),null,
+            sb.Draw(tex,q,null,
                 new Color(195,222,255)*.63f,0f,tex.Size()*.5f,w.Scale,
                 w.Flip?SpriteEffects.FlipHorizontally:SpriteEffects.None,0f);
         }
@@ -125,81 +122,94 @@ public sealed class SanctuaryMaterialArt : ModSystem
     public override void Load()
     {
         if(Main.dedServ)return;
+        arch=ModContent.Request<Texture2D>(AssetRoot+"FlyingArch",AssetRequestMode.ImmediateLoad);
+        archWest=ModContent.Request<Texture2D>(AssetRoot+"FlyingArchWest",AssetRequestMode.ImmediateLoad);
+        highRib=ModContent.Request<Texture2D>(AssetRoot+"HighRib",AssetRequestMode.ImmediateLoad);
+        highRibWest=ModContent.Request<Texture2D>(AssetRoot+"HighRibWest",AssetRequestMode.ImmediateLoad);
+        foreach(var b in SanctuaryArcades.Parts)Register(b.Name,b.X,b.Y);
+        foreach(var b in SanctuaryDecorCatalog.Bays)
+            Register(b.Name,SanctuaryLayout.Nave.Left+b.X,SanctuaryLayout.Nave.Top+b.Y);
         tracery=ModContent.Request<Texture2D>(AssetRoot+"Tracery",AssetRequestMode.ImmediateLoad);
         zephyr=ModContent.Request<Texture2D>(AssetRoot+"Zephyr",AssetRequestMode.ImmediateLoad);
         string[] names={"Empyrean","Mist","Cloudbank","Nimbus"};
         for(int i=0;i<names.Length;i++)
             Layers[i]=ModContent.Request<Texture2D>(AssetRoot+names[i],AssetRequestMode.ImmediateLoad);
     }
-    public override void Unload(){tracery=zephyr=null;Array.Clear(Layers,0,Layers.Length);previousTick=ulong.MaxValue;}
-    internal static Vector2 ScreenOffset=>Main.drawToScreen?Vector2.Zero:new Vector2(Main.offScreenRange);
-    private static int Wrap(int v,int size)=>((v%size)+size)%size;
-    private static void UpdateSky()
+    public override void Unload(){tracery=zephyr=null;Array.Clear(Layers,0,Layers.Length);Modules.Clear();arch=highRib=archWest=highRibWest=null;}
+    private static readonly System.Collections.Generic.List<(Asset<Texture2D> Art,Vector2 Position)> Modules=new();
+    private static Asset<Texture2D>? arch,highRib,archWest,highRibWest;
+    private static void Register(string name,int x,int y)
     {
-        if(previousTick==Main.GameUpdateCount && previousCamera==Main.screenPosition)return;
-        previousTick=Main.GameUpdateCount;
-        previousCamera=Main.screenPosition;
-        Vector2 center=previousCamera+new Vector2(Main.screenWidth,Main.screenHeight)*.5f;
+        Modules.Add((ModContent.Request<Texture2D>(AssetRoot+"Bays/"+name,AssetRequestMode.ImmediateLoad),
+            new Vector2(x*16,y*16)));
+    }
+
+    // Work in camera space. Only the repeat index is integral, never the displacement.
+    private static void Sky(SpriteBatch sb)
+    {
+        Vector2 center=Main.screenPosition+new Vector2(Main.screenWidth,Main.screenHeight)*.5f;
         Vector2 delta=center-new Vector2(SanctuaryLayout.Axis*16,213*16);
         for(int k=0;k<4;k++)
         {
-            double drift=Main.GameUpdateCount/60.0*Drift[k]%1536;
-            // Each world pixel samples the same layer coordinates regardless of tile type.
-            Origin[k]=new Point((int)Math.Round(-center.X+delta.X*Parallax[k]+Offset[k]-drift),
-                (int)Math.Round(-center.Y+delta.Y*Parallax[k]+(k==0?757:k==1?298:k==2?135:904)));
-        }
-    }
-    internal static void Back(int i,int j,SpriteBatch batch)
-    {
-        if(Layers[0]==null)return;
-        Vector2 p=new Vector2(i*16,j*16)-Main.screenPosition+ScreenOffset;
-        bool interior=i>=333 && i<605 && j>=155 && j<257;
-        // Straight spans bypass the sky entirely. At an edge, draw the sky
-        // first, then only the strips that lie behind the actual roof.
-        if(interior && j>=200 && j<241 && i>=335 && i<601)
-        {
-            int col=Wrap(i-465,80);
-            if(col>=40)col=79-col;
-            batch.Draw(tracery!.Value,p,new Rectangle(col*16,(j-155)*16,16,16),Color.White);
-            return;
-        }
-        UpdateSky();
-        for(int k=0;k<4;k++)
-        {
             Texture2D tex=Layers[k]!.Value;
-            int y=j*16+Origin[k].Y;
-            int period=k==0 ? tex.Height*2 : Rows[k];
-            int row=Wrap(y,period);
-            if(k!=0 && row>=tex.Height && row+16<=period)continue;
-            int x=i*16+Origin[k].X;
-            int v=0;
-            while(v<16)
+            float drift=(float)(Main.GameUpdateCount/60.0*Drift[k]%tex.Width);
+            float ox=Main.screenWidth*.5f-delta.X*Parallax[k]-Offset[k]+drift;
+            float oy=Main.screenHeight*.5f-delta.Y*Parallax[k]-(k==0?757:k==1?298:k==2?135:904);
+            int step=k==0?tex.Height:Rows[k];
+            for(int j=(int)MathF.Floor((-oy-32)/step);oy+j*step<Main.screenHeight+32;j++)
             {
-                int sy=Wrap(row+v,period);
-                bool mirror=k==0 && sy>=tex.Height;
-                if(!mirror && sy>=tex.Height){v+=period-sy;continue;}
-                int h=Math.Min(16-v,(mirror?period:tex.Height)-sy);
-                int stagger=k==0 ? 0 : (y+v-sy)/period*587;
-                if(mirror)sy=period-sy-h;
-                int u=0;
-                while(u<16)
+                float start=ox-(k==0?0:j*587);
+                for(int i=(int)MathF.Floor((-start-32)/tex.Width);start+i*tex.Width<Main.screenWidth+32;i++)
                 {
-                    int sx=Wrap(x+u+stagger,k==0?tex.Width*2:tex.Width);
-                    bool flip=sx>=tex.Width;
-                    int w=Math.Min(16-u,(flip?2:1)*tex.Width-sx);
-                    if(flip)sx=tex.Width*2-sx-w;
-                    batch.Draw(tex,p+new Vector2(u,v),new Rectangle(sx,sy,w,h),Tint[k],
-                        0f,Vector2.Zero,1f,(flip?SpriteEffects.FlipHorizontally:SpriteEffects.None) | (mirror?SpriteEffects.FlipVertically:SpriteEffects.None),0f);
-                    u+=w;
+                    SpriteEffects flip=SpriteEffects.None;
+                    if(k==0 && (i&1)!=0)flip|=SpriteEffects.FlipHorizontally;
+                    if(k==0 && (j&1)!=0)flip|=SpriteEffects.FlipVertically;
+                    sb.Draw(tex,new Vector2(start+i*tex.Width,oy+j*step),null,Tint[k],0f,Vector2.Zero,1f,flip,0);
                 }
-                v+=h;
             }
         }
-        if(interior)Wall(batch,p,i,j);
     }
+
+    // Draw the same modules as the world builder once, before NPCs and players.
+    // Tile and platform hooks still own collision and framing.
+    internal static void DrawScene(SpriteBatch sb)
+    {
+        Sky(sb);
+        int left=Math.Max(333,(int)(Main.screenPosition.X/16)-2);
+        int right=Math.Min(605,(int)((Main.screenPosition.X+Main.screenWidth)/16)+3);
+        int top=Math.Max(155,(int)(Main.screenPosition.Y/16)-2);
+        int bottom=Math.Min(257,(int)((Main.screenPosition.Y+Main.screenHeight)/16)+3);
+        for(int x=left;x<right;x++)
+        for(int y=top;y<bottom;y++)
+            Wall(sb,new Vector2(x*16,y*16)-Main.screenPosition,x,y);
+
+        // The springers sit behind the parapet. Both feet land inside the roof trim.
+        Rib(sb,516,171,false,true);
+        Rib(sb,522,179,false,false);
+        Rib(sb,417,171,true,true);
+        Rib(sb,416,179,true,false);
+        foreach(var m in Modules)
+        {
+            var p=m.Position-Main.screenPosition;
+            var tex=m.Art.Value;
+            if(p.X+tex.Width>=-32 && p.Y+tex.Height>=-32 && p.X<Main.screenWidth+32 && p.Y<Main.screenHeight+32)
+                sb.Draw(tex,p,Color.White);
+        }
+        SanctuarySceneArt.DrawLips(sb);
+    }
+
+    private static void Rib(SpriteBatch sb,int x,int y,bool west,bool high)
+    {
+        // Each span is authored on the facade's 2px grid. The western bays have different spacing.
+        var tex=(west ? (high ? highRibWest : archWest) : (high ? highRib : arch))!.Value;
+        Vector2 p=new Vector2(x*16-(west?tex.Width:0),y*16)-Main.screenPosition;
+        sb.Draw(tex,p,null,Color.White,0,Vector2.Zero,1f,
+            west?SpriteEffects.FlipHorizontally:SpriteEffects.None,0);
+    }
+    private static int Wrap(int v,int size)=>((v%size)+size)%size;
     internal static bool Draw(int i,int j,int material,bool wall,SpriteBatch batch)
     {
-        if(!wall || !Main.tile[i,j].HasTile)Back(i,j,batch);
+        if(!SanctuaryAccess.Active)return true;
         return false;
     }
 }

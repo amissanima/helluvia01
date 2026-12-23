@@ -30,9 +30,31 @@ public sealed partial class SanctuaryAmbientSystem : ModSystem
 
     public override void PostDrawTiles()
     {
-        if(Main.dedServ||!Enabled||!SubworldSystem.IsActive<SanctuarySubworld>())return;
+        if(Main.dedServ||!SubworldSystem.IsActive<SanctuarySubworld>())return;
         SpriteBatch sb=Main.spriteBatch;float time=Main.GlobalTimeWrappedHourly;
+        var device=Main.instance.GraphicsDevice;
+        var oldSampler=device.SamplerStates[0];
+        var oldBlend=device.BlendState;
+        var oldDepth=device.DepthStencilState;
+        var oldRaster=device.RasterizerState;
         sb.Begin(SpriteSortMode.Deferred,BlendState.AlphaBlend,SamplerState.LinearClamp,DepthStencilState.None,Main.Rasterizer,null,Main.GameViewMatrix.TransformationMatrix);
+        try
+        {
+            ModContent.GetInstance<SanctuaryTrim>().DrawSanctuary(sb);
+            if(Enabled)DrawAtmosphere(sb,time);
+        }
+        finally
+        {
+            sb.End();
+            device.SamplerStates[0]=oldSampler;
+            device.BlendState=oldBlend;
+            device.DepthStencilState=oldDepth;
+            device.RasterizerState=oldRaster;
+        }
+    }
+
+    private static void DrawAtmosphere(SpriteBatch sb,float time)
+    {
         foreach(Rectangle shaft in SanctuaryLayout.Shafts)
         {
             float x=shaft.Center.X*16f;
@@ -91,7 +113,6 @@ public sealed partial class SanctuaryAmbientSystem : ModSystem
             Ring(sb,portal,EffectDrawing.SeraphicRuneRing,174,time*.20f,.75f,new Vector2(.64f,1));
             Ring(sb,portal,EffectDrawing.SoftShockwaveRing,152,-time*.22f,.65f,new Vector2(.56f,1));
         }
-        sb.End();
     }
 
     private static void DrawMotes(SpriteBatch sb,Rectangle room,float t)

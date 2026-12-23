@@ -67,6 +67,19 @@ public sealed partial class SanctuaryAmbientSystem
         new(453.2f,254.1f),new(465,253),new(475,253),new(485.9f,254.1f)
     };
 
+    private static readonly Fixture[] RoofLights={
+        new(542.4375f,181.6875f),
+        new(557.6875f,186.4375f),
+        new(527.4375f,186.3125f),
+        new(533.1875f,188.5625f),
+        new(538.6875f,189.4375f),
+        new(390.5625f,181.6875f),
+        new(375.3125f,186.4375f),
+        new(410.5625f,186.3125f),
+        new(404.8125f,188.5625f),
+        new(399.3125f,189.4375f),
+    };
+
     private static void DrawLights(SpriteBatch sb,Fixture[] group,bool warm,float t)
     {
         Color c=warm?Honey:Azure;

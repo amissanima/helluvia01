@@ -28,14 +28,6 @@ public abstract class SanctuaryDecorTile : ModTile
     public override bool Slope(int i,int j)=>false;
     public override bool PreDraw(int i,int j,SpriteBatch spriteBatch)
     {
-        Tile tile=Main.tile[i,j];
-        SanctuaryMaterialArt.Back(i,j,spriteBatch);
-        
-        Texture2D texture=TextureAssets.Tile[Type].Value;
-        int sx=tile.TileFrameX,sy=tile.TileFrameY;
-        if(sx<0||sy<0||sx+16>texture.Width||sy+16>texture.Height)return false;
-        Vector2 pos=new Vector2(i*16,j*16)-Main.screenPosition+SanctuaryMaterialArt.ScreenOffset;
-        spriteBatch.Draw(texture,pos,new Rectangle(sx,sy,16,16),Color.White);
-        return false;
+        return !SanctuaryAccess.Active;
     }
 }
