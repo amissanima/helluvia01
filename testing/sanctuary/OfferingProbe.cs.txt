@@ -1,0 +1,35 @@
+// Optional local testing only. Rename to OfferingProbe.cs in Content/Mechanics/Sanctuary.
+// Use on a separate test character. This changes real equipment and progression.
+using Terraria.ID;
+using Terraria;
+using Terraria.ModLoader;
+namespace helluvia01.Content.Mechanics.Sanctuary;
+
+public sealed class OfferingProbe : ModCommand
+{
+    public override string Command => "offertest";
+    public override CommandType Type => CommandType.Chat;
+    public override string Usage => "/offertest <0..5>";
+    public override string Description => "Тест скверны в предпросмотре святилища.";
+    public override void Action(CommandCaller caller, string input, string[] args)
+    {
+        if (Main.netMode != NetmodeID.SinglePlayer || !SanctuaryAccess.Active || !SanctuaryAccess.Preview)
+        {
+            caller.Reply("Войди через /sanctuary preview.");
+            return;
+        }
+        if (args.Length != 1 || !int.TryParse(args[0], out int tier) || tier < 0 || tier > 5)
+        {
+            caller.Reply(Usage);
+            return;
+        }
+        Item item = caller.Player.HeldItem;
+        if (item.favorited || item.IsAir || !(item.accessory || item.damage > 0) ||
+            !SanctuaryItemAlignment.TrySetLevel(item, -tier))
+        {
+            caller.Reply("Возьми в руки незакреплённое одиночное оружие или аксессуар.");
+            return;
+        }
+        caller.Reply($"{item.Name} · скверна {tier}");
+    }
+}

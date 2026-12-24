@@ -22,7 +22,7 @@ internal static class SanctuaryLayout
     };
     internal static readonly Point[] Stations={
         new(477,257),new(381,219),new(564,219),new(352,241),new(480,181),
-        new(557,241),new(459,219),new(374,206),new(570,209),
-        new(431,206),new(500,207),new(431,219)
+        new(557,241),new(475,219),new(374,206),new(570,209),
+        new(431,206),new(500,207),new(431,219),new(373,241)
     };
 }

@@ -32,7 +32,7 @@ stairs=[18]*26+run('West')+[31]*25+run('East')+[19]*11+[20]*2+[21]*16
 def solid(x,y):
     if x<413:return (y in (206,219) and not 394<=x<406) or y>=241
     if x>=525:return y in (209,219) or y>=241
-    if y<188:return y==181
+    if y<188:return False
     if y<226:return (y>=219 or y==188+stairs[x-413]) and not (y>219 and 463<=x<477)
     if y>=241:return y==241 or y>=257 or x<451 or x>=487
     return False
@@ -51,34 +51,32 @@ with Image.open(root/'Assets/Empyrean.png') as im:
 assert "DrawScene(sb)" in read("Trim") and "DrawLips(sb)" in read("Materials")
 print(len(ledges),'floating ledges,',len(steps),'one-way stair cells')
 stations=group('Stations')
-assert len(stations)==12
-for locked in [False,True]:
-    air={p for p in occupied if not solid(*p)}|platforms
-    if locked:air-=rect(413,181,112,1)
-    def clear(x,y):return all((a,b) in air for a in (x,x+1) for b in range(y-3,y))
-    for x,y,w,h in group('Shafts'):
-        top=185 if locked and y==181 else y
-        assert all(clear(i,j) for i in range(x,x+w-1) for j in range(top,y+h+1)),(x,y)
-        assert all((i,y+h) not in air for i in range(x,x+w))
-    for x,y in steps|rocks:
-        assert (x,y) in air and ((x,y+1) in air or y==218),(x,y)
-    for x in (398,470,531):
-        bottom=257 if x==470 else 241
-        top=(185 if locked else 181) if x==470 else (199 if x==398 else 209)
-        for yy in range(bottom*16,top*16-1,-1):
-            assert all((i,j) in air for i in (x,x+1) for j in range((yy-46)//16,(yy-1)//16+1)),(x,yy)
-    if locked:assert (470,181) not in air
-    seen={(470,257)}
-    q=deque(seen)
-    while q:
-        x,y=q.popleft()
-        for nx,ny in ((x+1,y),(x-1,y),(x,y-1),(x,y+1),(x-1,y-1),(x+1,y-1),(x+1,y+1),(x-1,y+1)):
-            if (nx,ny) not in seen and clear(nx,ny):
-                seen.add((nx,ny));q.append((nx,ny))
-    for k,p in enumerate(stations):
-        assert (p not in air or p in platforms) and (p in seen)==(k!=4 or not locked),(locked,k,p)
-    for y in (219,241):assert all(clear(x,y) for x in range(335,603) if y==241 or not 438<=x<=498)
-    print('gate closed',locked,'reachable NPC stations',sum(p in seen for p in stations),'three clear lift routes')
+assert len(stations)==13
+air={p for p in occupied if not solid(*p)}|platforms
+def clear(x,y):return all((a,b) in air for a in (x,x+1) for b in range(y-3,y))
+for x,y,w,h in group('Shafts'):
+    top=y
+    assert all(clear(i,j) for i in range(x,x+w-1) for j in range(top,y+h+1)),(x,y)
+    assert all((i,y+h) not in air for i in range(x,x+w))
+for x,y in steps|rocks:
+    assert (x,y) in air and ((x,y+1) in air or y==218),(x,y)
+for x in (398,470,531):
+    bottom=257 if x==470 else 241
+    top=181 if x==470 else (199 if x==398 else 209)
+    for yy in range(bottom*16,top*16-1,-1):
+        assert all((i,j) in air for i in (x,x+1) for j in range((yy-46)//16,(yy-1)//16+1)),(x,yy)
+assert (470,181) in air
+seen={(470,257)}
+q=deque(seen)
+while q:
+    x,y=q.popleft()
+    for nx,ny in ((x+1,y),(x-1,y),(x,y-1),(x,y+1),(x-1,y-1),(x+1,y-1),(x+1,y+1),(x-1,y+1)):
+        if (nx,ny) not in seen and clear(nx,ny):
+            seen.add((nx,ny));q.append((nx,ny))
+for k,p in enumerate(stations):
+    assert (p not in air or p in platforms) and p in seen,(k,p)
+for y in (219,241):assert all(clear(x,y) for x in range(335,603) if y==241 or not 438<=x<=498)
+print('reachable NPC stations',sum(p in seen for p in stations),'three clear lift routes')
 for n,x,y in re.findall(r'new\("(\w+)",(\d+),(\d+)\)',read('Trim')):
     w,h=Image.open(root/f'Assets/{n}.png').size
     x,y=int(x)*16,int(y)*16
@@ -87,7 +85,10 @@ for n,x,y in re.findall(r'new\("(\w+)",(\d+),(\d+)\)',read('Trim')):
 for n,h in [('Mist',228),('Cloudbank',302),('Nimbus',494)]:
     with Image.open(root/f'Assets/{n}.png') as im:
         assert im.size==(1536,h) and im.mode=='RGBA'
-assert 'Preview=preview' in read('Access') and 'SanctuaryAccess.Preview ||' in read('Runtime')
+assert 'if(!preview&&!Allowed(p))' in read('Access')
+assert 'SetGate(' not in read('DecorPlacements') and 'UpdateSeal(' not in read('Runtime')
+assert 'Put(x,y,f,pass,!pass && Solid(x,y));' in read('DecorPlacements')
+assert 'SanctuaryAcolyte' not in read('Runtime') and stations[6]==(475,219)
 print('PASS: no trim in flight lanes, four sky layers, preview entry')
 
 # These checks model the authored stair geometry, not the game's collision engine.
@@ -160,10 +161,32 @@ assert 'DrawRoomMotion(sb,t)' in read('AmbientSystem.Sources')
 assert 'DrawOffering(sb,t)' in read('AmbientSystem.Motion')
 assert 'DrawFootfall(sb,t)' in read('AmbientSystem.Motion')
 residents=re.findall(r'public sealed class (\w+) : SanctuaryResident\s*\{\s*protected override int Station=>(\d+);\s*protected override string Sprite=>"(\w+)"',read('Residents'))
+keeper=read('StarKeeper')
+assert 'Station => 12;' in keeper and 'Sprite => "KeeperV3";' in keeper
+residents.append(('SanctuaryStarKeeper','12','KeeperV3'))
+priest=read('Priest')
+assert 'Station => 6;' in priest and 'Sprite => "AzurePriest_Idle";' in priest
+residents.append(('SanctuaryPriest','6','AzurePriest_Idle'))
 assert sorted(int(idx) for _,idx,_ in residents)==list(range(len(stations)))
 assert set(re.findall(r'Ensure<(Sanctuary\w+)>\(\);',read('Runtime')))=={name for name,_,_ in residents}
 for name,idx,sprite in residents:
-    assert Image.open(root/f'Assets/{sprite}.png').size==(48,46)
+    if sprite=='AzurePriest_Idle':
+        for action in ['Idle','Prayer','Walk','Blessing']:
+            im=Image.open(root/f'Assets/AzurePriest_{action}.png')
+            assert im.mode=='RGBA' and im.size==(48,64*12)
+            frames=[im.crop((0,i*64,48,(i+1)*64)) for i in range(12)]
+            assert len({f.tobytes() for f in frames})==12
+            assert all(f.getbbox()[0]>0 and f.getbbox()[2]<48 for f in frames)
+    elif sprite=='KeeperV3':
+        for suffix,count in [('',28),('_Idle',24)]:
+            im=Image.open(root/f'Assets/{sprite}{suffix}.png')
+            assert im.mode=='RGBA' and im.size==(56,84*count)
+            frames=[im.crop((0,i*84,56,(i+1)*84)) for i in range(count)]
+            assert len({f.tobytes() for f in frames})==count
+            assert all(f.getbbox()[3]==82 for f in frames[2:16])
+            assert all(f.getbbox()[0]>0 and f.getbbox()[2]<56 for f in frames)
+        assert all(clear(x,241) for x in range(370,376))
+    else:assert Image.open(root/f'Assets/{sprite}.png').size==(48,46)
 assert (root/'Assets/Sigil.png').is_file()
 assert 'ShouldSave => false' in read('Subworld')
 assert 'SanctuaryAccess.Active' in read('LightLift')

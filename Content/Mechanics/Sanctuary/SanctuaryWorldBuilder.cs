@@ -16,9 +16,7 @@ internal static class SanctuaryWorldBuilder
             t.TileType=stone;t.HasTile=true;t.WallType=wall;
         }
         SanctuaryDecorPlacements.Build();
-        if(SanctuaryAccess.Preview)SetUpperGates(true);
         Main.spawnTileX=SanctuaryLayout.Spawn.X;
         Main.spawnTileY=SanctuaryLayout.Spawn.Y;
     }
-    internal static void SetUpperGates(bool open)=>SanctuaryDecorPlacements.SetGate(open);
 }

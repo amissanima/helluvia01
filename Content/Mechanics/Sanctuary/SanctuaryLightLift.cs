@@ -9,7 +9,7 @@ public sealed class SanctuaryLightLift : ModPlayer
 {
     private const float Speed=6f;
     // A downward velocity on its own can be cancelled by platform collision.
-    // Move the feet just past a registered ledge, never through a solid or a closed gate.
+    // Move the feet just past a registered ledge, never through a solid tile.
     private void DropFromLedge()
     {
         float feet=Player.Bottom.Y;

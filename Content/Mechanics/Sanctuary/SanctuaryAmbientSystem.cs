@@ -41,7 +41,33 @@ public sealed partial class SanctuaryAmbientSystem : ModSystem
         try
         {
             ModContent.GetInstance<SanctuaryTrim>().DrawSanctuary(sb);
-            if(Enabled)DrawAtmosphere(sb,time);
+            if (Enabled)
+            {
+                DrawBasinFog(sb);
+                DrawAtmosphere(sb,time);
+            }
+            // Full-size speakers use fractional scale. Use the same
+            // sampling and view transform as the stone directly under them.
+            foreach (NPC npc in Main.npc)
+            {
+                if (!npc.active || npc.ModNPC is not SanctuarySpeaker speaker) continue;
+                if (!Visible(npc.Center, 96)) continue;
+                Point tile = npc.Center.ToTileCoordinates();
+                Color light = Lighting.GetColor(tile.X, tile.Y);
+                speaker.DrawResident(sb, Main.screenPosition, Color.Lerp(light, Color.White, .35f));
+            }
+            sb.End();
+            sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp,
+                DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            foreach (NPC npc in Main.npc)
+            {
+                if (!npc.active || npc.ModNPC is not SanctuaryResident resident || resident is SanctuarySpeaker) continue;
+                Vector2 pos = npc.Bottom - Main.screenPosition;
+                if (pos.X < -64 || pos.X > Main.screenWidth + 64 ||
+                    pos.Y < -64 || pos.Y > Main.screenHeight + 96) continue;
+                Color light = Lighting.GetColor(npc.Center.ToTileCoordinates().X, npc.Center.ToTileCoordinates().Y);
+                resident.DrawResident(sb, Main.screenPosition, Color.Lerp(light, Color.White, .35f));
+            }
         }
         finally
         {

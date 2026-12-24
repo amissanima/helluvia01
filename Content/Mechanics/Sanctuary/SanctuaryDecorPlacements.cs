@@ -24,7 +24,6 @@ internal static class SanctuaryDecorPlacements
     internal readonly record struct Frame(ushort Art,ushort Stone,short U,short V);
     internal static readonly Dictionary<Point,Frame> Landings=new();
     private static ushort Id(string name)=>(ushort)ModContent.GetInstance<SanctuarySceneArt>().Mod.Find<ModTile>(name).Type;
-    private static bool gateOpen;
     // x inclusive, y surface, width. Heights measured from the floating ledges in the wing sprites.
     internal static readonly (int X,int Y,int Width)[] Ledges={
         (396,199,7),(399,207,6),(396,212,6),(399,217,6),(399,221,6),(396,227,6),
@@ -46,7 +45,7 @@ internal static class SanctuaryDecorPlacements
     {
         if(x<413)return ((x<394||x>=406)&&(y==206||y==219))||y>=241;
         if(x>=525)return y==209||y==219||y>=241;
-        if(y<188)return y==181;
+        if(y<188)return false;
         if(y<226)
         {
             if(y>219&&x>=463&&x<477)return false;
@@ -90,22 +89,12 @@ internal static class SanctuaryDecorPlacements
             Frame f=new(art,stone,(short)(u*16),(short)(v*16));
             bool pass=Landing(x,y);
             if(pass)Landings.Add(new Point(x,y),f);
-            Put(x,y,f,pass&&y!=181,y==181||Solid(x,y));
+            Put(x,y,f,pass,!pass && Solid(x,y));
         }
-    }
-    internal static void SetGate(bool open)
-    {
-        if(gateOpen==open)return;
-        for(int x=SanctuaryLayout.HighSanctum.Left;x<SanctuaryLayout.HighSanctum.Right;x++)
-        {
-            if(!Landings.TryGetValue(new Point(x,181),out var f))return;
-            Put(x,181,f,open,!open);
-        }
-        gateOpen=open;
     }
     internal static void Build()
     {
-        Lights.Clear();CrossLights.Clear();Landings.Clear();gateOpen=false;
+        Lights.Clear();CrossLights.Clear();Landings.Clear();
         var r=SanctuaryLayout.Nave;
         foreach(var b in SanctuaryDecorCatalog.Bays)
             Stamp(b.Name,r.X+b.X,r.Y+b.Y,b.Width,b.Height,b.Mask);

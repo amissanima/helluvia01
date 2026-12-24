@@ -1,3 +1,5 @@
+using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -10,6 +12,7 @@ public abstract class SanctuaryResident : ModNPC
 {
     protected abstract int Station {get;}
     internal Point Home=>SanctuaryLayout.Stations[Station];
+    internal virtual bool AtStation=>Vector2.DistanceSquared(NPC.Bottom,new Vector2(Home.X*16+8,Home.Y*16))<4f;
     protected abstract string Sprite {get;}
     public override string Texture=>SanctuaryMaterialArt.AssetRoot+Sprite;
     public override void SetStaticDefaults(){Main.npcFrameCount[Type]=1;}
@@ -19,6 +22,23 @@ public abstract class SanctuaryResident : ModNPC
         NPC.damage=0;NPC.defense=80;NPC.lifeMax=500;NPC.knockBackResist=0;
         NPC.noGravity=true;NPC.noTileCollide=true;NPC.dontTakeDamage=true;
     }
+    // The sanctuary paints an opaque room in PostDrawTiles. Draw residents
+    // once, at the end of that pass, independent of NPC draw cache order.
+    public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+        => !SanctuaryAccess.Active;
+
+    private Asset<Texture2D>? _art;
+    protected Texture2D Art => (_art ??= ModContent.Request<Texture2D>(
+        Texture, AssetRequestMode.ImmediateLoad)).Value;
+
+    internal virtual void DrawResident(SpriteBatch batch, Vector2 screenPos, Color color)
+    {
+        Texture2D tex = Art;
+        Vector2 anchor = new(tex.Width * .5f, tex.Height);
+        batch.Draw(tex, NPC.Bottom - screenPos, null, color, 0f, anchor, NPC.scale,
+            NPC.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0f);
+    }
+
     public override bool CanChat()=>SanctuaryAccess.Active;
     public override bool CheckActive()=>false;
     public override void AI()
@@ -38,7 +58,7 @@ public sealed class SanctuaryGatekeeper : SanctuaryResident
     protected override int Station=>0;
     protected override string Sprite=>"Gatekeeper";
     public override string GetChat()=>Alignment.IsCorrupted?
-        "The passage was earned, not absolution. You may walk our halls. The upper sanctum is still forbidden.":
+        "Your passage is recognised. The central beam will carry you all the way to the upper sanctum.":
         "Welcome to the Azure Sanctuary. Hold UP in a light column to rise. Hold DOWN to descend. The western halls preserve knowledge; the eastern halls house the Order.";
     public override void SetChatButtons(ref string button,ref string button2){button="Return to the world";button2="Directions";}
     public override void OnChatButtonClicked(bool firstButton,ref string shopName)
@@ -76,22 +96,13 @@ public sealed class SanctuaryCustodian : SanctuaryResident
 {
     protected override int Station=>3;
     protected override string Sprite=>"Custodian";
-    public override string GetChat()=>"Bring a consecratable relic. The ritual accepts only objects recognized as Sanctuary Offerings.";
-    public override void SetChatButtons(ref string button,ref string button2){button="Offer held item";button2="";}
-    public override void OnChatButtonClicked(bool firstButton,ref string shopName)
-    {
-        if(!firstButton)return;
-        Item item=Main.LocalPlayer.HeldItem;
-        if(item.ModItem is not ISanctuaryOfferingItem){Say("This object is not a Sanctuary Offering.");return;}
-        string name=item.Name;
-        if(Alignment.TrySubmitSanctuaryOffering(item))Say($"Accepted: {name}. Your alignment is now {Alignment.Value:0.0}.");
-    }
+    public override string GetChat()=>"За подношениями ступай в главный зал. Священник стоит справа от алтаря.";
 }
 public sealed class SanctuaryPrelate : SanctuaryResident
 {
     protected override int Station=>4;
     protected override string Sprite=>"Prelate";
-    public override string GetChat()=>"Here the light is unbound. The Exalted enter not as visitors, but as witnesses.";
+    public override string GetChat()=>"The whole sanctuary lies below us. Follow the central beam down to the altar.";
 }
 public sealed class SanctuaryInstructor : SanctuaryResident
 {
@@ -99,22 +110,6 @@ public sealed class SanctuaryInstructor : SanctuaryResident
     protected override string Sprite=>"Instructor";
     public override string GetChat()=>"This is the eastern proving ground. The formal trials have not yet been consecrated.";
 }
-public sealed class SanctuaryAcolyte : SanctuaryResident
-{
-    protected override int Station=>6;
-    protected override string Sprite=>"Acolyte";
-    public override string GetChat()=>"The central altar binds this sanctuary together. The upper wings are reached by either marble stairway.";
-    public override void SetChatButtons(ref string button,ref string button2){button="Offer held item";button2="";}
-    public override void OnChatButtonClicked(bool firstButton,ref string shopName)
-    {
-        if(!firstButton)return;
-        Item item=Main.LocalPlayer.HeldItem;
-        if(item.ModItem is not ISanctuaryOfferingItem){Say("The altar recognizes no offering in your hand.");return;}
-        string name=item.Name;
-        if(Alignment.TrySubmitSanctuaryOffering(item))Say($"Accepted: {name}. Your alignment is now {Alignment.Value:0.0}.");
-    }
-}
-
 public sealed class SanctuaryHospitaler : SanctuaryResident
 {
     protected override int Station=>7;

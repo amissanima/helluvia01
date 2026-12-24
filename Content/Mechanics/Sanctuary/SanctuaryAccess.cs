@@ -85,7 +85,7 @@ public sealed class SanctuaryDebugCommand : ModCommand
     }
 
     // Read the final world after vanilla framing. This command never repairs
-    // tiles, opens the seal, spawns NPCs or changes player state.
+    // tiles, spawns NPCs or changes player state.
     private static void CheckWorld(CommandCaller caller)
     {
         if(!SanctuaryAccess.Active){caller.Reply("Войди в святилище для проверки.");return;}
@@ -113,17 +113,29 @@ public sealed class SanctuaryDebugCommand : ModCommand
         for(int x=shaft.Left;x<shaft.Right;x++)
         for(int y=shaft.Top;y<shaft.Bottom;y++)
         {
-            if(y==SanctuaryLayout.Upper && !SanctuaryAccess.Preview)continue;
             Tile tile=Main.tile[x,y];
             if(tile.HasTile && Main.tileSolid[tile.TileType] && !Main.tileSolidTop[tile.TileType])blocked++;
+        }
+        int keeper = NPC.FindFirstNPC(ModContent.NPCType<SanctuaryStarKeeper>());
+        if (keeper < 0)
+            caller.Reply("хранительница звезды не появилась", Color.OrangeRed);
+        else
+        {
+            NPC star = Main.npc[keeper];
+            if (star.ModNPC is SanctuaryStarKeeper keeperNpc)
+                caller.Reply($"спрайт — {keeperNpc.DrawStatus}, обновлён за последние 5 тиков — " +
+                    (keeperNpc.LastDrawTick != 0 && Main.GameUpdateCount - keeperNpc.LastDrawTick <= 5 ? "да" : "нет"), Color.SkyBlue);
+            Vector2 delta = (star.Bottom - caller.Player.Bottom) / 16f;
+            caller.Reply($"хранительница звезды — тайл {(int)(star.Bottom.X/16f)}, {(int)(star.Bottom.Y/16f)}. " +
+                $"от тебя по X {delta.X:+0;-0;0}, по Y {delta.Y:+0;-0;0} (плюс вправо и вниз)", Color.SkyBlue);
         }
         int present=0;
         foreach(NPC npc in Main.npc)
             if(npc.active && npc.ModNPC is SanctuaryResident resident &&
-                Vector2.DistanceSquared(npc.Bottom,new Vector2(resident.Home.X*16+8,resident.Home.Y*16))<4f)present++;
+                resident.AtStation)present++;
         bool ok=ramps==25 && ledges==SanctuaryDecorPlacements.Ledges.Length &&
             blocked==0 && present==SanctuaryLayout.Stations.Length;
-        caller.Reply($"наклоны {ramps}/25, камни {ledges}/11, препятствия {blocked}, жители на местах {present}/12",
+        caller.Reply($"наклоны {ramps}/25, камни {ledges}/11, препятствия {blocked}, жители на местах {present}/{SanctuaryLayout.Stations.Length}",
             ok?Color.LightGreen:Color.Orange);
     }
 }

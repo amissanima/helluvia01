@@ -26,10 +26,15 @@ public sealed partial class SanctuaryAmbientSystem
     };
     public override void Load()
     {
+        LoadMist();
         if(!Main.dedServ)
             plume=ModContent.Request<Texture2D>(SanctuaryMaterialArt.AssetRoot+"Plume",AssetRequestMode.ImmediateLoad);
     }
-    public override void Unload()=>plume=null;
+    public override void Unload()
+    {
+        UnloadMist();
+        plume = null;
+    }
 
     private static void DrawRoomMotion(SpriteBatch sb,float t)
     {
