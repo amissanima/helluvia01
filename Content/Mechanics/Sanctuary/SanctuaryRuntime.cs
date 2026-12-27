@@ -24,6 +24,7 @@ public sealed class SanctuaryRuntime : ModSystem
         Ensure<SanctuaryScribe>();Ensure<SanctuarySentinel>();Ensure<SanctuarySteward>();
         Ensure<SanctuaryStarKeeper>();
         Ensure<SanctuaryPriest>();
+        Ensure<SanctuaryBlacksmith>();
     }
 
     private static void Ensure<T>() where T:SanctuaryResident

@@ -12,6 +12,7 @@ namespace helluvia01.Content.Mechanics.Sanctuary;
 internal static class SanctuaryAccess
 {
     internal static bool Preview { get; private set; }
+    internal static bool ForgeMoonLordDefeated { get; private set; }
     internal static bool Active=>SubworldSystem.IsActive<SanctuarySubworld>();
     internal static bool Allowed(Player p)=>p.GetModPlayer<RighteousnessPlayer>().CanEnterSanctuary;
     internal static bool TryEnter(Player p,bool preview=false)
@@ -27,6 +28,7 @@ internal static class SanctuaryAccess
         foreach(NPC npc in Main.npc)
             if(npc.active&&npc.boss){Main.NewText("Finish the current battle first.",Color.OrangeRed);return false;}
         Preview=preview;
+        ForgeMoonLordDefeated=NPC.downedMoonlord;
         SubworldSystem.Enter<SanctuarySubworld>();
         return true;
     }

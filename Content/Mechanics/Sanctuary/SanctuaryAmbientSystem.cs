@@ -46,11 +46,10 @@ public sealed partial class SanctuaryAmbientSystem : ModSystem
                 DrawBasinFog(sb);
                 DrawAtmosphere(sb,time);
             }
-            // Full-size speakers use fractional scale. Use the same
-            // sampling and view transform as the stone directly under them.
+            // The smith uses native-size frames in the point-sampled pass below.
             foreach (NPC npc in Main.npc)
             {
-                if (!npc.active || npc.ModNPC is not SanctuarySpeaker speaker) continue;
+                if (!npc.active || npc.ModNPC is not SanctuarySpeaker speaker || speaker is SanctuaryBlacksmith) continue;
                 if (!Visible(npc.Center, 96)) continue;
                 Point tile = npc.Center.ToTileCoordinates();
                 Color light = Lighting.GetColor(tile.X, tile.Y);
@@ -61,7 +60,8 @@ public sealed partial class SanctuaryAmbientSystem : ModSystem
                 DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
             foreach (NPC npc in Main.npc)
             {
-                if (!npc.active || npc.ModNPC is not SanctuaryResident resident || resident is SanctuarySpeaker) continue;
+                if (!npc.active || npc.ModNPC is not SanctuaryResident resident ||
+                    (resident is SanctuarySpeaker && resident is not SanctuaryBlacksmith)) continue;
                 Vector2 pos = npc.Bottom - Main.screenPosition;
                 if (pos.X < -64 || pos.X > Main.screenWidth + 64 ||
                     pos.Y < -64 || pos.Y > Main.screenHeight + 96) continue;
