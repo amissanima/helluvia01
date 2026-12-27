@@ -442,6 +442,76 @@ Items: {
 		// DisplayName: Nadir Blade
 		// Tooltip: ""
 	}
+
+	BramblethornWhipblade: {
+		// DisplayName: Bramblethorn Whipblade
+		// Tooltip: ""
+	}
+
+	TidebreakerHarpoon: {
+		// DisplayName: Tidebreaker Harpoon
+		// Tooltip: ""
+	}
+
+	SanguineVesper: {
+		// DisplayName: Sanguine Vesper
+		// Tooltip: ""
+	}
+
+	SkyforgedRapier: {
+		// DisplayName: Skyforged Rapier
+		// Tooltip: ""
+	}
+
+	VoltaicJellyspear: {
+		// DisplayName: Voltaic Jellyspear
+		// Tooltip: ""
+	}
+
+	AcheronSpire: {
+		// DisplayName: Acheron Spire
+		// Tooltip: ""
+	}
+
+	OssuaryScythe: {
+		// DisplayName: Ossuary Scythe
+		// Tooltip: ""
+	}
+
+	GelatinousTwinfangs: {
+		// DisplayName: Gelatinous Twinfangs
+		// Tooltip: ""
+	}
+
+	MonolithFistGauntlets: {
+		// DisplayName: Monolith Fist Gauntlets
+		// Tooltip: ""
+	}
+
+	GlacialSorrow: {
+		// DisplayName: Glacial Sorrow
+		// Tooltip: ""
+	}
+
+	StarfallHalberd: {
+		// DisplayName: Starfall Halberd
+		// Tooltip: ""
+	}
+
+	BrimstoneExecutioner: {
+		// DisplayName: Brimstone Executioner
+		// Tooltip: ""
+	}
+
+	SulphurMawSawblade: {
+		// DisplayName: Sulphur Maw Sawblade
+		// Tooltip: ""
+	}
+
+	PrismOdachi: {
+		// DisplayName: Prism Odachi
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -921,6 +991,72 @@ Projectiles: {
 	// HecatombLegionHoldout.DisplayName: Hecatomb Legion Holdout
 	// HecatombLegionWall.DisplayName: Hecatomb Legion Wall
 	// HecatombSpearFragment.DisplayName: Hecatomb Spear Fragment
+	// GloomquartzCleaverHoldout.DisplayName: Gloomquartz Cleaver Holdout
+	// GloomquartzCrystalWave.DisplayName: Gloomquartz Crystal Wave
+	// SiroccoSandWave.DisplayName: Sirocco Sand Wave
+	// SiroccoVaultHoldout.DisplayName: Sirocco Vault Holdout
+	// StormtalonAerialSpinHoldout.DisplayName: Stormtalon Aerial Spin Holdout
+	// StormtalonCursorBolt.DisplayName: Stormtalon Cursor Bolt
+	// StormtalonTempestDiveHoldout.DisplayName: Stormtalon Tempest Dive Holdout
+	// GloomquartzEmpowerHoldout.DisplayName: Gloomquartz Empower Holdout
+	// BramblethornSporeNeedle.DisplayName: Bramblethorn Spore Needle
+	// BramblethornVortexHoldout.DisplayName: Bramblethorn Vortex Holdout
+	// BramblethornWhipSnapHoldout.DisplayName: Bramblethorn Whip Snap Holdout
+	// TidebreakerAquaCrossVfx.DisplayName: Tidebreaker Aqua Cross Vfx
+	// TidebreakerChainSlashHoldout.DisplayName: Tidebreaker Chain Slash Holdout
+	// TidebreakerThrownHarpoon.DisplayName: Tidebreaker Thrown Harpoon
+	// BramblethornLongWhipHoldout.DisplayName: Bramblethorn Long Whip Holdout
+	// DaggerLmbSlashHoldout.DisplayName: Dagger Lmb Slash Holdout
+	// DaggerShadowExecutionHoldout.DisplayName: Dagger Shadow Execution Holdout
+	// DaggerThrownProjectile.DisplayName: Dagger Thrown Projectile
+	// CarnifexHoldout.DisplayName: Carnifex Holdout
+	// CarnifexShadowBladeEruption.DisplayName: Carnifex Shadow Blade Eruption
+	// MyceliumCrescentDanceHoldout.DisplayName: Mycelium Crescent Dance Holdout
+	// MyceliumCrescentThrowerHoldout.DisplayName: Mycelium Crescent Thrower Holdout
+	// MyceliumCrescentThrownSickle.DisplayName: Mycelium Crescent Thrown Sickle
+	// SkyforgedRapierDashHoldout.DisplayName: Skyforged Rapier Dash Holdout
+	// SkyforgedRapierThrustHoldout.DisplayName: Skyforged Rapier Thrust Holdout
+	// VoltaicJellyspearBlinkHoldout.DisplayName: Voltaic Jellyspear Blink Holdout
+	// VoltaicJellyspearComboHoldout.DisplayName: Voltaic Jellyspear Combo Holdout
+	// VoltaicJellyspearForwardBolt.DisplayName: Voltaic Jellyspear Forward Bolt
+	// VoltaicPinkSkyBolt.DisplayName: Voltaic Pink Sky Bolt
+	// AcheronSpireSpinHoldout.DisplayName: Acheron Spire Spin Holdout
+	// AcheronSpireStormHoldout.DisplayName: Acheron Spire Storm Holdout
+	// OssuaryScytheComboHoldout.DisplayName: Ossuary Scythe Combo Holdout
+	// OssuaryScytheExecutionHoldout.DisplayName: Ossuary Scythe Execution Holdout
+	// OssuaryScytheThrownFinisher.DisplayName: Ossuary Scythe Thrown Finisher
+	// AcheronSpireChevronWave.DisplayName: Acheron Spire Chevron Wave
+	// GelatinousConvergingFang.DisplayName: Gelatinous Converging Fang
+	// GelatinousRicochetFang.DisplayName: Gelatinous Ricochet Fang
+	// GelatinousTwinfangsComboHoldout.DisplayName: Gelatinous Twinfangs Combo Holdout
+	// MonolithPunchHoldout.DisplayName: Monolith Punch Holdout
+	// MonolithThrustFlightHoldout.DisplayName: Monolith Thrust Flight Holdout
+	// GlacialSorrowAcrobatHoldout.DisplayName: Glacial Sorrow Acrobat Holdout
+	// GlacialSorrowIceKnife.DisplayName: Glacial Sorrow Ice Knife
+	// GlacialSorrowSlashHoldout.DisplayName: Glacial Sorrow Slash Holdout
+	// StarfallDashSlashBurst.DisplayName: Starfall Dash Slash Burst
+	// StarfallHalberdDashHoldout.DisplayName: Starfall Halberd Dash Holdout
+	// StarfallHalberdSpinHoldout.DisplayName: Starfall Halberd Spin Holdout
+	// BrimstoneCataclysmWave.DisplayName: Brimstone Cataclysm Wave
+	// BrimstoneCrossProjectile.DisplayName: Brimstone Cross Projectile
+	// BrimstoneExecutionerHoldout.DisplayName: Brimstone Executioner Holdout
+	// GlacialFrostRiftSlash.DisplayName: Glacial Frost Rift Slash
+	// SulphurMawAcidShard.DisplayName: Sulphur Maw Acid Shard
+	// SulphurMawComboHoldout.DisplayName: Sulphur Maw Combo Holdout
+	// SulphurMawDetonationWave.DisplayName: Sulphur Maw Detonation Wave
+	// SulphurMawOverdriveHoldout.DisplayName: Sulphur Maw Overdrive Holdout
+	// PrismOdachiComboHoldout.DisplayName: Prism Odachi Combo Holdout
+	// PrismOdachiCrescent.DisplayName: Prism Odachi Crescent
+	// PrismOdachiDashHoldout.DisplayName: Prism Odachi Dash Holdout
+	// PrismOdachiSpaceRift.DisplayName: Prism Odachi Space Rift
+	// ClockworkPilebunkerHydroSlamHoldout.DisplayName: Clockwork Pilebunker Hydro Slam Holdout
+	// ClockworkPilebunkerThrustHoldout.DisplayName: Clockwork Pilebunker Thrust Holdout
+	// PhylacteryScytheComboHoldout.DisplayName: Phylactery Scythe Combo Holdout
+	// PhylacteryScytheHarvestHoldout.DisplayName: Phylactery Scythe Harvest Holdout
+	// PhylacterySickleRipHoldout.DisplayName: Phylactery Sickle Rip Holdout
+	// PhylacterySicklesKillAuraHoldout.DisplayName: Phylactery Sickles Kill Aura Holdout
+	// PhylacteryThrownSickle.DisplayName: Phylactery Thrown Sickle
+	// ClockworkPilebunkerJetHoldout.DisplayName: Clockwork Pilebunker Jet Holdout
 }
 
 MonsterAffixes: {
@@ -1027,12 +1163,23 @@ Buffs: {
 		// DisplayName: Deicide Black Flame Debuff
 		// Description: Mods.helluvia01.Buffs.DeicideBlackFlameDebuff.Description
 	}
+
+	ToxynDebuff: {
+		// DisplayName: Toxyn Debuff
+		// Description: Mods.helluvia01.Buffs.ToxynDebuff.Description
+	}
+
+	PrimordialFlameDebuff: {
+		// DisplayName: Primordial Flame Debuff
+		// Description: Mods.helluvia01.Buffs.PrimordialFlameDebuff.Description
+	}
 }
 
 DamageClasses: {
 	// OccultDamageClass.DisplayName: occult damage
 	// WandDamage.DisplayName: wand damage
 	// FaithDamageClass.DisplayName: faith damage
+	// DaggerDamageClass.DisplayName: dagger damage
 }
 
 Witness: {

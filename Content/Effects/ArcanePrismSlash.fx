@@ -1,18 +1,18 @@
-// Reusable Crystalline / Quartz / Glacial / Prismatic Faceted Slash Shader.
+// Refined Crystalline / Quartz / Glacial / Prismatic Slash Shader (v2 - Soft Luminous Facets).
 // Compile target: fx_2_0, pixel shader: ps_3_0 (CompileMeleeShaders.ps1).
 // Premultiplied alpha output for Terraria AlphaBlend.
 sampler uImage0 : register(s0);
 
 float uTime;
 float uOpacity;       // 0..1 overall opacity
-float uFacetDensity;  // Crystal Voronoi/angular cell scale (default ~7.0)
-float uShimmerSpeed;  // Specular glint sweep speed (default ~4.5)
-float uShatter;       // 0..1 crack/shatter energy intensity
+float uFacetDensity;  // Crystal facet scale (default ~5.0)
+float uShimmerSpeed;  // Specular glint sweep speed (default ~4.8)
+float uShatter;       // 0..1 internal fracture brilliance
 float uSeed;
 float uAspect;        // Length / Width ratio
 
-float3 uDarkColor;    // Deep obsidian / crystal shadow
-float3 uFacetColor;   // Primary crystal hue (amethyst / glacial cyan / rainbow)
+float3 uDarkColor;    // Deep obsidian crystal shadow
+float3 uFacetColor;   // Primary crystal hue (amethyst / glacial cyan / prism)
 float3 uSpecColor;    // Razor specular white-tinted highlight
 
 float Hash21(float2 p)
@@ -22,7 +22,19 @@ float Hash21(float2 p)
     return frac(p.x * p.y);
 }
 
-// Fast 2D crystal Voronoi returning (minDist, edgeDist, cellIdHash)
+float Noise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+
+    float a = Hash21(i);
+    float b = Hash21(i + float2(1.0, 0.0));
+    float c = Hash21(i + float2(0.0, 1.0));
+    float d = Hash21(i + float2(1.0, 1.0));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
 float3 CrystalCells(float2 p)
 {
     float2 n = floor(p);
@@ -70,43 +82,50 @@ float4 MainPS(float4 sampleColor : COLOR0, float2 coords : TEXCOORD0) : COLOR0
     float u = coords.x;
     float v = coords.y * 2.0 - 1.0;
     float av = abs(v);
-    float aspect = clamp(uAspect, 1.2, 12.0);
+    float aspect = clamp(uAspect, 1.2, 14.0);
 
-    // Sharp crystalline diamond/blade silhouette
+    // 1. Элегантный, плавно сужающийся силуэт лезвия (без жёсткого овала!)
     float alongEnv = sin(u * 3.14159265);
-    float bladeWidth = pow(saturate(alongEnv), 0.58) * 0.86;
-    if (av > bladeWidth + 0.14)
+    float lenFade = smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.84, 1.0, u));
+    float bladeWidth = pow(saturate(alongEnv), 0.85) * 0.78;
+    if (bladeWidth <= 0.01)
         return float4(0.0, 0.0, 0.0, 0.0);
 
-    float2 cellUv = float2(u * aspect * 0.55 + uSeed * 0.7, v * 0.85) * clamp(uFacetDensity, 2.5, 16.0);
+    // Лёгкое органическое искажение границы кристальным шумом
+    float nFlow = Noise(float2(u * aspect * 1.4 - t * 2.4 + uSeed, v * 2.2 + t * 0.9));
+    float normR = av / max(0.04, bladeWidth * (0.85 + 0.30 * nFlow));
+    if (normR >= 1.35)
+        return float4(0.0, 0.0, 0.0, 0.0);
+
+    // Мягкая экспоненциальная оболочка (плавно тает в воздух без резкой кромки!)
+    float softShell = exp(-normR * normR * 2.8) * lenFade;
+    float coreBody = (1.0 - smoothstep(0.28, 0.96, normR)) * lenFade;
+    float spineCore = exp(-pow(normR / 0.24, 2.0)) * lenFade;
+
+    // 2. Вытянутые вдоль клинка кристаллические грани (не мелкая резкая сетка!)
+    float dens = clamp(uFacetDensity * 0.65, 2.0, 9.0);
+    float2 cellUv = float2(u * aspect * 0.38 - t * 0.55 + uSeed * 0.7, v * 1.15) * dens;
     float3 vor = CrystalCells(cellUv);
     float edgeDist = vor.y;
     float cellHash = vor.z;
 
-    // Jagged crystalline outer rim driven by facet hash
-    float jaggedEdge = bladeWidth * (0.82 + 0.24 * cellHash);
-    float bodyMask = 1.0 - smoothstep(jaggedEdge * 0.86, jaggedEdge + 0.03, av);
-    float outerRim = exp(-abs(av - jaggedEdge) / 0.055) * saturate(alongEnv);
+    // Деликатные тонкие грани кристаллов внутри ядра (без белой паутины)
+    float innerMask = smoothstep(0.95, 0.15, normR) * coreBody;
+    float thinCrack = (1.0 - smoothstep(0.015, 0.065, edgeDist)) * innerMask * (0.28 + 0.42 * saturate(uShatter));
 
-    // Internal glowing crystal fracture lines along Voronoi borders
-    float crackLine = (1.0 - smoothstep(0.02, 0.11 + 0.08 * uShatter, edgeDist)) * bodyMask;
+    // Перламутровый блик по отдельным граням
+    float shimmer = 0.5 + 0.5 * sin(cellHash * 14.0 + u * 5.2 - t * uShimmerSpeed);
+    float facetDepth = lerp(0.32, 0.92, pow(shimmer, 1.8));
+    float microGlint = pow(shimmer, 7.0) * innerMask * 0.65;
 
-    // Animated prismatic facet glint sweeping across cells
-    float glintWave = 0.5 + 0.5 * sin(cellHash * 18.0 + u * 6.5 - t * uShimmerSpeed);
-    float facetShade = 0.35 + 0.65 * pow(glintWave, 2.2);
-    float sharpSpec = pow(glintWave, 8.0) * bodyMask;
+    // 3. Благородная градация: глубокий обсидиан -> аметист -> раскалённая ось
+    float3 bodyCol = lerp(uDarkColor, uFacetColor, saturate(facetDepth * coreBody + softShell * 0.45));
+    float3 rgb = bodyCol * (softShell * 0.85 + coreBody * 0.75);
+    rgb += uFacetColor * (thinCrack * 0.70 + spineCore * 0.55);
+    rgb += uSpecColor * (spineCore * spineCore * (0.95 + 0.35 * saturate(uShatter)) + thinCrack * 0.32 + microGlint);
 
-    // Dark obsidian outline for strong daytime visibility
-    float darkOutline = smoothstep(jaggedEdge * 0.68, jaggedEdge * 0.94, av) * bodyMask;
-
-    float3 facetRgb = lerp(uDarkColor, uFacetColor, facetShade);
-    facetRgb = lerp(facetRgb, uDarkColor * 0.55, darkOutline * 0.75);
-    facetRgb += uFacetColor * (outerRim * 0.95 + crackLine * (0.65 + 0.75 * uShatter));
-    facetRgb += uSpecColor * (sharpSpec * 1.10 + crackLine * (0.45 + 0.65 * uShatter) + pow(outerRim, 2.4) * 0.85);
-
-    float endFade = smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.95, 1.0, u));
-    float alpha = saturate(max(bodyMask * 0.94, outerRim * 0.88)) * endFade * op;
-    return float4(saturate(facetRgb) * alpha, alpha);
+    float alpha = saturate(max(coreBody * 0.88, softShell * 0.72) + spineCore * 0.35) * op;
+    return float4(saturate(rgb) * alpha, alpha);
 }
 
 technique ArcanePrismSlash

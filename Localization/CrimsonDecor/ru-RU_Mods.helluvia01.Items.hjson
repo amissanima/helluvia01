@@ -318,3 +318,38 @@ Exsanguine: {
 	// DisplayName: Exsanguine
 	// Tooltip: ""
 }
+
+GloomquartzCleaver: {
+	// DisplayName: Gloomquartz Cleaver
+	// Tooltip: ""
+}
+
+SiroccoFang: {
+	// DisplayName: Sirocco Fang
+	// Tooltip: ""
+}
+
+StormtalonGlaive: {
+	// DisplayName: Stormtalon Glaive
+	// Tooltip: ""
+}
+
+Carnifex: {
+	// DisplayName: Carnifex
+	// Tooltip: ""
+}
+
+MyceliumCrescent: {
+	// DisplayName: Mycelium Crescent
+	// Tooltip: ""
+}
+
+ClockworkPilebunker: {
+	// DisplayName: Clockwork Pilebunker
+	// Tooltip: ""
+}
+
+PhylacteryGreatscythe: {
+	// DisplayName: Phylactery Greatscythe
+	// Tooltip: ""
+}

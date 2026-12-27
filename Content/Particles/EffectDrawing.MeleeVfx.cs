@@ -12,9 +12,93 @@ public static partial class EffectDrawing
     public static Effect? DimensionalRiftShader =>
         GetShader("helluvia01/Content/Effects/DimensionalRiftSlash");
 
+    // --- Переиспользуемые ParticleSystemStyle для melee-арсенала (без ванильного Dust!) ---
+    public static readonly ParticleSystemStyle NadirRiftStarParticle = new()
+    {
+        Shape = ParticleShape.StarShard,
+        DarkColor = new Color(6, 4, 18),
+        MainColor = new Color(46, 216, 255),
+        CoreColor = new Color(242, 252, 255),
+        AlignToVelocity = false,
+        AngularVelocity = 0.18f,
+        BloomHalo = true,
+        Lifetime = 22,
+        Drag = 0.92f
+    };
+
+    public static readonly ParticleSystemStyle NadirVoidNeedleParticle = new()
+    {
+        Shape = ParticleShape.Needle,
+        DarkColor = new Color(8, 6, 24),
+        MainColor = new Color(82, 64, 255),
+        CoreColor = new Color(242, 252, 255),
+        Lifetime = 16,
+        Drag = 0.90f,
+        StretchBySpeed = 5.2f
+    };
+
+    public static readonly ParticleSystemStyle SiroccoSandNeedleParticle = new()
+    {
+        Shape = ParticleShape.Needle,
+        DarkColor = new Color(32, 18, 8),
+        MainColor = new Color(245, 174, 58),
+        CoreColor = new Color(255, 246, 215),
+        Lifetime = 17,
+        Drag = 0.91f,
+        StretchBySpeed = 5.0f
+    };
+
+    public static readonly ParticleSystemStyle SiroccoOasisStarParticle = new()
+    {
+        Shape = ParticleShape.StarShard,
+        DarkColor = new Color(18, 34, 38),
+        MainColor = new Color(44, 232, 214),
+        CoreColor = new Color(255, 250, 230),
+        AlignToVelocity = false,
+        AngularVelocity = 0.16f,
+        BloomHalo = true,
+        Lifetime = 22,
+        Drag = 0.92f
+    };
+
+    public static readonly ParticleSystemStyle GloomquartzShardParticle = new()
+    {
+        Shape = ParticleShape.StarShard,
+        DarkColor = new Color(16, 6, 28),
+        MainColor = new Color(178, 72, 255),
+        CoreColor = new Color(250, 242, 255),
+        AlignToVelocity = false,
+        AngularVelocity = 0.20f,
+        BloomHalo = true,
+        Lifetime = 24,
+        Drag = 0.92f
+    };
+
+    public static readonly ParticleSystemStyle GloomquartzNeedleParticle = new()
+    {
+        Shape = ParticleShape.Needle,
+        DarkColor = new Color(14, 4, 26),
+        MainColor = new Color(216, 118, 255),
+        CoreColor = Color.White,
+        Lifetime = 18,
+        Drag = 0.90f,
+        StretchBySpeed = 5.4f
+    };
+
+    public static readonly ParticleSystemStyle StormtalonAmberNeedleParticle = new()
+    {
+        Shape = ParticleShape.Needle,
+        DarkColor = new Color(20, 24, 44),
+        MainColor = new Color(255, 198, 62),
+        CoreColor = new Color(252, 254, 244),
+        Lifetime = 17,
+        Drag = 0.91f,
+        StretchBySpeed = 5.4f
+    };
+
     /// <summary>
-    /// Рисует шейдерный пространственный разлом в мировых координатах.
-    /// Работает внутри активного SpriteBatch (перезапускает его с шейдером и аккуратно возвращает в Deferred).
+    /// Рисует шейдерный пространственный разлом в мировых координатах (DimensionalRiftSlash.fx).
+    /// КРИТИЧНО: MagicPixel в Terraria имеет размер 1x1000, поэтому sourceRect = null для полных UV 0..1!
     /// </summary>
     public static void DrawDimensionalRift(
         SpriteBatch sb,
@@ -58,7 +142,7 @@ public static partial class EffectDrawing
                 BlendState.AlphaBlend,
                 SamplerState.LinearClamp,
                 DepthStencilState.None,
-                Main.Rasterizer,
+                RasterizerState.CullNone,
                 shader,
                 activeMatrix
             );
@@ -66,11 +150,11 @@ public static partial class EffectDrawing
             sb.Draw(
                 pixel,
                 screenCenter,
-                new Rectangle(0, 0, 1, 1),
+                null,
                 Color.White,
                 rotation,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(lengthPx, widthPx),
+                pixel.Size() * 0.5f,
+                new Vector2(lengthPx / pixel.Width, widthPx / pixel.Height),
                 SpriteEffects.None,
                 0f
             );
@@ -88,7 +172,7 @@ public static partial class EffectDrawing
             return;
         }
 
-        // Процедурный фоллбек на случай, если .fxb ещё не скомпилирован
+        // Процедурный фоллбек, если .fxb ещё не скомпилирован
         Texture2D shard = SoftDiamondShard;
         Vector2 origin = shard.Size() * 0.5f;
         float openW = widthPx * MathHelper.Lerp(0.18f, 0.72f, openProgress);
@@ -102,7 +186,7 @@ public static partial class EffectDrawing
     }
 
     /// <summary>
-    /// Рисует 3-слойную контрастную ломаную молнию между startWorld и endWorld (в текущем AlphaBlend-батче).
+    /// Перенаправляет на полноценный многооктавный DrawUltraHDLightning из EffectDrawing (с ветками и блумом узлов).
     /// </summary>
     public static void DrawJaggedLightning(
         SpriteBatch sb,
@@ -117,52 +201,26 @@ public static partial class EffectDrawing
         Color glowColor,
         Color coreColor)
     {
-        if (Main.dedServ || opacity <= 0.01f || segments < 2)
+        if (Main.dedServ || opacity <= 0.01f)
             return;
 
-        Vector2 span = endWorld - startWorld;
-        if (span.LengthSquared() < 4f)
-            return;
-
-        Vector2 perp = new Vector2(-span.Y, span.X).SafeNormalize(Vector2.UnitY);
-        Texture2D beam = SoftDiamondShard;
-        Vector2 beamOrigin = beam.Size() * 0.5f;
-
-        Vector2 prev = startWorld;
-        for (int i = 1; i <= segments; i++)
-        {
-            float t = i / (float)segments;
-            Vector2 next = Vector2.Lerp(startWorld, endWorld, t);
-            if (i < segments)
-            {
-                float h = MathF.Sin((i * 41.3f + seed * 17.7f) * 127.1f) * 43758.5453f;
-                float rand = (h - MathF.Floor(h)) - 0.5f;
-                next += perp * (rand * 2f * jaggednessPx * MathF.Sin(t * MathHelper.Pi));
-            }
-
-            Vector2 p1 = prev - Main.screenPosition;
-            Vector2 p2 = next - Main.screenPosition;
-            Vector2 diff = p2 - p1;
-            float len = diff.Length();
-            if (len > 0.5f)
-            {
-                float rot = diff.ToRotation();
-                Vector2 mid = (p1 + p2) * 0.5f;
-
-                sb.Draw(beam, mid, null, Surface(darkInk, 0.85f * opacity),
-                    rot, beamOrigin, new Vector2((len * 1.24f) / beam.Width, (thicknessPx * 1.65f) / beam.Height), SpriteEffects.None, 0f);
-                sb.Draw(beam, mid, null, Emission(glowColor, 0.95f * opacity),
-                    rot, beamOrigin, new Vector2((len * 1.18f) / beam.Width, thicknessPx / beam.Height), SpriteEffects.None, 0f);
-                sb.Draw(beam, mid, null, Emission(coreColor, 0.95f * opacity),
-                    rot, beamOrigin, new Vector2((len * 1.08f) / beam.Width, (thicknessPx * 0.34f) / beam.Height), SpriteEffects.None, 0f);
-            }
-
-            prev = next;
-        }
+        DrawUltraHDLightning(
+            sb: sb,
+            startScreenPos: startWorld - Main.screenPosition,
+            endScreenPos: endWorld - Main.screenPosition,
+            seed: seed,
+            thicknessPx: Math.Max(1.8f, thicknessPx),
+            maxDisplacementPx: Math.Max(6f, jaggednessPx),
+            opacity: opacity,
+            darkShadowColor: darkInk,
+            primaryGlowColor: glowColor,
+            coreColor: coreColor,
+            spawnBranches: segments >= 6
+        );
     }
 
     /// <summary>
-    /// Кинематографичный многослойный блик + сжатая ударная волна (для импактов, финишеров и детонаций).
+    /// Кинематографичный многослойный блик + сжатая ударная волна (без экранных вспышек).
     /// </summary>
     public static void DrawKineticImpactStar(
         SpriteBatch sb,
@@ -183,20 +241,58 @@ public static partial class EffectDrawing
         Texture2D ring = SoftShockwaveRing;
 
         sb.Draw(bloom, screenPos, null, Surface(darkColor, 0.55f * opacity),
-            0f, bloom.Size() * 0.5f, (radiusPx * 1.45f) / bloom.Width, SpriteEffects.None, 0f);
-        sb.Draw(bloom, screenPos, null, Emission(glowColor, 0.72f * opacity),
-            0f, bloom.Size() * 0.5f, (radiusPx * 1.25f) / bloom.Width, SpriteEffects.None, 0f);
+            0f, bloom.Size() * 0.5f, (radiusPx * 1.35f) / bloom.Width, SpriteEffects.None, 0f);
+        sb.Draw(bloom, screenPos, null, Emission(glowColor, 0.68f * opacity),
+            0f, bloom.Size() * 0.5f, (radiusPx * 1.18f) / bloom.Width, SpriteEffects.None, 0f);
 
-        sb.Draw(ring, screenPos, null, Emission(glowColor, 0.80f * opacity),
-            angle, ring.Size() * 0.5f, new Vector2(radiusPx * 1.5f / ring.Width, radiusPx * 0.55f / ring.Height), SpriteEffects.None, 0f);
+        sb.Draw(ring, screenPos, null, Emission(glowColor, 0.78f * opacity),
+            angle, ring.Size() * 0.5f, new Vector2(radiusPx * 1.45f / ring.Width, radiusPx * 0.52f / ring.Height), SpriteEffects.None, 0f);
 
-        Vector2 mainRay = new((radiusPx * 2.4f) / ray.Width, (radiusPx * 0.24f) / ray.Height);
-        Vector2 crossRay = new((radiusPx * 1.35f) / ray.Width, (radiusPx * 0.16f) / ray.Height);
+        Vector2 mainRay = new((radiusPx * 2.3f) / ray.Width, (radiusPx * 0.22f) / ray.Height);
+        Vector2 crossRay = new((radiusPx * 1.30f) / ray.Width, (radiusPx * 0.15f) / ray.Height);
 
         sb.Draw(ray, screenPos, null, Emission(glowColor, 0.95f * opacity), angle, ray.Size() * 0.5f, mainRay * 1.15f, SpriteEffects.None, 0f);
-        sb.Draw(ray, screenPos, null, Emission(glowColor, 0.90f * opacity), angle + MathHelper.PiOver2, ray.Size() * 0.5f, crossRay * 1.15f, SpriteEffects.None, 0f);
+        sb.Draw(ray, screenPos, null, Emission(glowColor, 0.88f * opacity), angle + MathHelper.PiOver2, ray.Size() * 0.5f, crossRay * 1.15f, SpriteEffects.None, 0f);
 
-        sb.Draw(ray, screenPos, null, Emission(coreColor, opacity), angle, ray.Size() * 0.5f, mainRay * new Vector2(0.85f, 0.48f), SpriteEffects.None, 0f);
-        sb.Draw(ray, screenPos, null, Emission(coreColor, opacity), angle + MathHelper.PiOver2, ray.Size() * 0.5f, crossRay * new Vector2(0.85f, 0.48f), SpriteEffects.None, 0f);
+        sb.Draw(ray, screenPos, null, Emission(coreColor, opacity), angle, ray.Size() * 0.5f, mainRay * new Vector2(0.85f, 0.46f), SpriteEffects.None, 0f);
+        sb.Draw(ray, screenPos, null, Emission(coreColor, opacity), angle + MathHelper.PiOver2, ray.Size() * 0.5f, crossRay * new Vector2(0.85f, 0.46f), SpriteEffects.None, 0f);
+    }
+
+    /// <summary>
+    /// Единая аккуратная полоска зарядки на базе SoftBeamRibbon + SoftSharpDiamond (стиль EffectDrawing.Mainspring).
+    /// </summary>
+    public static void DrawMeleeChargeBar(
+        SpriteBatch sb,
+        Vector2 anchorWorld,
+        float charge01,
+        float widthPx,
+        Color darkColor,
+        Color fillColor,
+        Color coreColor)
+    {
+        if (Main.dedServ)
+            return;
+
+        float t = Math.Clamp(charge01, 0f, 1f);
+        Texture2D ribbon = SoftBeamRibbon;
+        Texture2D diamond = SoftSharpDiamond;
+        Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
+        Vector2 leftScreen = anchorWorld - Main.screenPosition - new Vector2(widthPx * 0.5f, 0f);
+
+        sb.Draw(ribbon, leftScreen - new Vector2(2f, 0f), null, Surface(darkColor, 0.90f),
+            0f, ribOrig, new Vector2((widthPx + 4f) / ribbon.Width, 9.0f / ribbon.Height), SpriteEffects.None, 0f);
+
+        if (t > 0.01f)
+        {
+            Color activeCol = t >= 0.99f ? coreColor : fillColor;
+            sb.Draw(ribbon, leftScreen, null, Emission(activeCol, 0.94f),
+                0f, ribOrig, new Vector2((widthPx * t) / ribbon.Width, 4.8f / ribbon.Height), SpriteEffects.None, 0f);
+            sb.Draw(ribbon, leftScreen, null, Emission(coreColor, 0.80f * t),
+                0f, ribOrig, new Vector2((widthPx * t) / ribbon.Width, 2.0f / ribbon.Height), SpriteEffects.None, 0f);
+
+            Vector2 cursorPos = leftScreen + new Vector2(widthPx * t, 0f);
+            sb.Draw(diamond, cursorPos, null, Emission(coreColor, 0.98f),
+                MathHelper.PiOver2, diamond.Size() * 0.5f, new Vector2(12f / diamond.Width, 3.0f / diamond.Height), SpriteEffects.None, 0f);
+        }
     }
 }

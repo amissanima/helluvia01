@@ -4,7 +4,15 @@ $shaders = @(
     "Content\Effects\DimensionalRiftSlash.fx",
     "Content\Effects\LiquidFlameArc.fx",
     "Content\Effects\VoltaicChainArc.fx",
-    "Content\Effects\ArcanePrismSlash.fx"
+    "Content\Effects\ArcanePrismSlash.fx",
+    "Content\Effects\ShadowBladeEruption.fx",
+    "Content\Effects\CrimsonShadowRibbon.fx",
+    "Content\Effects\ToxicAcidGlob.fx",
+    "Content\Effects\PrismaticCrescent.fx",
+    "Content\Effects\HellfireCrescent.fx",
+    "Content\Effects\PrismaticCrescentBlade.fx",
+    "Content\Effects\PhylacterySoulReap.fx",
+    "Content\Effects\SoulChainBeam.fx"
 )
 
 $cs = @"

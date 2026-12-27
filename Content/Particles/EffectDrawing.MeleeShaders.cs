@@ -37,19 +37,20 @@ public static partial class EffectDrawing
             BlendState.AlphaBlend,
             SamplerState.LinearClamp,
             DepthStencilState.None,
-            Main.Rasterizer,
+            RasterizerState.CullNone,
             shader,
             activeMatrix
         );
 
+        // КРИТИЧНО: MagicPixel = 1x1000 в Terraria -> sourceRect ОБЯЗАН быть null для UV [0..1] x [0..1]!
         sb.Draw(
             pixel,
             screenCenter,
-            new Rectangle(0, 0, 1, 1),
+            null,
             Color.White,
             rotation,
-            new Vector2(0.5f, 0.5f),
-            new Vector2(lengthPx, widthPx),
+            pixel.Size() * 0.5f,
+            new Vector2(lengthPx / pixel.Width, widthPx / pixel.Height),
             SpriteEffects.None,
             0f
         );
@@ -106,7 +107,6 @@ public static partial class EffectDrawing
             return;
         }
 
-        // Фоллбек на случай отсутствия .fxb
         Vector2 screenCenter = worldCenter - Main.screenPosition;
         Texture2D shard = SoftDiamondShard;
         Vector2 origin = shard.Size() * 0.5f;
@@ -165,8 +165,8 @@ public static partial class EffectDrawing
             return;
         }
 
-        // Фоллбек на процедурную ломаную молнию
-        DrawJaggedLightning(sb, startWorld, endWorld, 6, widthPx * 0.35f, widthPx * 0.14f, opacity, seed, darkColor, arcColor, coreColor);
+        DrawUltraHDLightning(sb, startWorld - Main.screenPosition, endWorld - Main.screenPosition,
+            seed, Math.Max(2.2f, widthPx * 0.14f), widthPx * 0.36f, opacity, darkColor, arcColor, coreColor, spawnBranches: true);
     }
 
     /// <summary>
@@ -209,7 +209,6 @@ public static partial class EffectDrawing
             return;
         }
 
-        // Фоллбек на случай отсутствия .fxb
         Vector2 screenCenter = worldCenter - Main.screenPosition;
         Texture2D shard = SoftDiamondShard;
         Vector2 origin = shard.Size() * 0.5f;

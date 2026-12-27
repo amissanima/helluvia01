@@ -12,12 +12,6 @@ using Terraria.ModLoader;
 
 namespace helluvia01.Content.Items.Weapons.Melee;
 
-/// <summary>
-/// NadirBlade — Post-Moon Lord пространственный одати.
-/// ЛКМ: 4-ударное комбо, накладывающее стаки метки Надира (до 15).
-/// ПКМ (2 заряда): поглощает все метки цели и спавнит по дуге над врагом (1 + метки) X-рифтов,
-/// которые последовательно и стремительно врезаются во врага.
-/// </summary>
 public sealed class NadirBlade : CustomMeleeWeapon
 {
     public const string AssetPath = "helluvia01/Content/Assets/NadirBlade/NadirBlade";
@@ -69,14 +63,14 @@ public sealed class NadirBlade : CustomMeleeWeapon
         BladeGlowStyle = new EffectDrawing.GlowStyleProfile(
             PrimaryColor: ElectricCyan,
             SecondaryColor: DeepIndigo,
-            Intensity: 3.35f,
-            Spread: 0.48f,
-            BloomOpacity: 0.72f,
-            HaloRadiusMult: 1.45f,
+            Intensity: 3.15f,
+            Spread: 0.44f,
+            BloomOpacity: 0f, // Убираем фоновый круглый блум на игроке во время атак!
+            HaloRadiusMult: 0f,
             CoreWhiteness: 0.58f,
             CoreOpacity: 1.65f,
             PulseSpeed: 8.5f,
-            PulseAmplitude: 0.28f,
+            PulseAmplitude: 0.24f,
             WorldLight: new Vector3(0.32f, 0.92f, 1.25f),
             TightContour: true
         ),
@@ -90,7 +84,6 @@ public sealed class NadirBlade : CustomMeleeWeapon
         UseTicks = 20,
         AutoReuse = true,
 
-        // Точная геометрия снята с 256x256 спрайта NadirBlade.png
         Grip = new Vector2(59f, 196f),
         TipAngle = -0.7938f,
         Length = 267f,
@@ -111,18 +104,6 @@ public sealed class NadirBlade : CustomMeleeWeapon
         BladeLight = new Vector3(0.32f, 0.88f, 1.18f),
         SheenColor = ElectricCyan,
         SwingSound = SoundID.Item71 with { Pitch = 0.14f, PitchVariance = 0.14f, Volume = 0.80f },
-
-        SwingDust = new(
-            PrimaryDustType: DustID.DungeonSpirit,
-            SecondaryDustType: DustID.ShadowbeamStaff,
-            CountPerTick: 3,
-            Scale: 1.15f,
-            MinBladeRatio: 0.45f,
-            MaxBladeRatio: 1.04f,
-            TangentialSpeed: 4.6f,
-            PrimaryNoGravity: true,
-            SecondaryNoGravity: true
-        ),
 
         HeavySwing = new(
             AfterimageCount: 7,
@@ -170,7 +151,13 @@ public sealed class NadirBlade : CustomMeleeWeapon
                 CoreColor: StarWhite,
                 ArcCount: 2,
                 JaggednessPx: 14f,
-                ThicknessPx: 5.5f
+                ThicknessPx: 4.0f
+            ),
+            new SwingParticleEmitterLayer(
+                PrimaryStyle: EffectDrawing.NadirRiftStarParticle,
+                SecondaryStyle: EffectDrawing.NadirVoidNeedleParticle,
+                CountPerTick: 2,
+                TangentialSpeed: 6.5f
             ),
             new TipStarFlareLayer(
                 SizePx: 44f,
@@ -179,9 +166,9 @@ public sealed class NadirBlade : CustomMeleeWeapon
                 CoreColor: StarWhite
             ),
             new CinematicHitPunchLayer(
-                FlashColor: ElectricCyan,
-                PrimaryDustType: DustID.DungeonSpirit,
-                SecondaryDustType: DustID.ShadowbeamStaff,
+                GlowColor: ElectricCyan,
+                CoreColor: StarWhite,
+                HitSparkStyle: EffectDrawing.NadirRiftStarParticle,
                 HitShake: 3.0f
             ),
             new NadirMarkApplyLayer(NormalStacks: 1, FinisherStacks: 2)
@@ -190,14 +177,12 @@ public sealed class NadirBlade : CustomMeleeWeapon
         ComboWindowTicks = 34,
         Combo = new MeleeStroke[]
         {
-            // 1. Быстрый диагональный росчерк вниз
             new(
                 Ready: -1.85f, Drawn: -2.55f, Follow: 1.95f, Rest: 1.35f,
                 WindupEnd: 0.16f, CutEnd: 0.72f,
                 Curve: SwingCurve.Standard,
                 ReachExtend: 14f
             ),
-            // 2. Восходящий 2.5D-разрез
             new(
                 Ready: 1.65f, Drawn: 2.45f, Follow: -2.10f, Rest: -1.35f,
                 WindupEnd: 0.16f, CutEnd: 0.74f,
@@ -206,7 +191,6 @@ public sealed class NadirBlade : CustomMeleeWeapon
                 ReachExtend: 22f,
                 DamageMultiplier: 1.15f
             ),
-            // 3. Полный 360° срыв
             new(
                 Ready: -2.20f, Drawn: -3.00f, Follow: 2.85f, Rest: 1.95f,
                 WindupEnd: 0.22f, CutEnd: 0.78f,
@@ -216,7 +200,6 @@ public sealed class NadirBlade : CustomMeleeWeapon
                 ReachExtend: 26f,
                 DamageMultiplier: 1.25f
             ),
-            // 4. Финишер «Раскол» (накладывает сразу +2 стака метки)
             new(
                 Ready: -1.45f, Drawn: -2.45f, Follow: 2.05f, Rest: 1.25f,
                 WindupEnd: 0.26f, CutEnd: 0.78f,
@@ -248,7 +231,7 @@ public sealed class NadirBlade : CustomMeleeWeapon
                 TooltipEntry.Text("4-strike spatial odachi combo laced with void lightning.\nEach hit applies Nadir Mark stacks (+2 on finisher, up to 15 stacks)."),
 
                 TooltipEntry.Ability("RMB (2 Charges) — Sky-Rift Barrage", new Color(160, 145, 255)),
-                TooltipEntry.Text("Consumes all Nadir Marks on the target, tearing open (1 + Marks) overhead X-rifts\nthat rapidly plunge through the enemy in sequence."),
+                TooltipEntry.Text("Consumes all Nadir Marks on the target, tearing open (1 + Marks) overhead X-rifts\nthat hover for 1s before rapidly plunging through the enemy in sequence."),
 
                 TooltipEntry.Quote(
                     "«Where the horizon breaks, distance ceases to forgive.»"
@@ -261,7 +244,6 @@ public sealed class NadirBlade : CustomMeleeWeapon
     {
         int bestMarked = -1;
         float bestMarkedDistSq = 950f * 950f;
-
         int bestAny = -1;
         float bestAnyDistSq = 720f * 720f;
 

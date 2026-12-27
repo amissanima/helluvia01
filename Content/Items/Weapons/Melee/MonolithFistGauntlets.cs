@@ -1,0 +1,345 @@
+#nullable enable
+using System;
+using helluvia01.Content.Mechanics;
+using helluvia01.Content.Particles;
+using helluvia01.Content.Projectiles;
+using helluvia01.Content.UI;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Terraria;
+using Terraria.DataStructures;
+using Terraria.GameContent;
+using Terraria.ID;
+using Terraria.ModLoader;
+
+namespace helluvia01.Content.Items.Weapons.Melee;
+
+/// <summary>
+/// Гарантирует, что заряд ПКМ MonolithFistGauntlets перезаряжается СТРОГО когда оружие в руках игрока.
+/// Когда игрок убирает кастеты из рук, таймер перезарядки и кулдауна замораживается до возврата в руки!
+/// </summary>
+public sealed class MonolithHeldChargeGuardPlayer : ModPlayer
+{
+    private bool _hasSnapshot;
+    private int _frozenCharges;
+    private int _frozenRechargeTimer;
+    private int _frozenCooldownTimer;
+
+    public override void PostUpdate()
+    {
+        int itemType = ModContent.ItemType<MonolithFistGauntlets>();
+        if (ModContent.GetModItem(itemType) is not MonolithFistGauntlets modItem || modItem.Profile.Charges is not { } cfg)
+            return;
+
+        // Ищем экземпляр в руках или инвентаре (если игрок вообще держит/имеет кастеты)
+        Item? targetItem = Player.HeldItem.type == itemType ? Player.HeldItem : null;
+        bool isHeld = targetItem != null && !Player.dead;
+
+        if (!isHeld)
+        {
+            for (int i = 0; i < Main.InventorySlotsTotal; i++)
+            {
+                if (Player.inventory[i].type == itemType)
+                {
+                    targetItem = Player.inventory[i];
+                    break;
+                }
+            }
+        }
+
+        if (targetItem == null)
+        {
+            _hasSnapshot = false;
+            return;
+        }
+
+        ChargePoolState state = Player.GetModPlayer<ItemChargePlayer>().GetOrCreateState(targetItem, cfg);
+        int max = Math.Max(1, cfg.MaxCharges);
+
+        if (isHeld)
+        {
+            _hasSnapshot = true;
+            _frozenCharges = state.Charges;
+            // Держим сохранённый таймер не выше RechargeTicks - 2 при заморозке, чтобы при свапе он не тикнул в фоне
+            _frozenRechargeTimer = state.Charges < max
+                ? Math.Clamp(state.RechargeTimer, 0, Math.Max(0, cfg.RechargeTicks - 2))
+                : 0;
+            _frozenCooldownTimer = state.CooldownTimer;
+        }
+        else if (_hasSnapshot)
+        {
+            // Оружие не в руках -> замораживаем перезарядку (отменяем тик ResetEffects)
+            state.Charges = Math.Min(state.Charges, _frozenCharges);
+            if (state.Charges < max)
+                state.RechargeTimer = _frozenRechargeTimer;
+            state.CooldownTimer = Math.Max(state.CooldownTimer, _frozenCooldownTimer);
+        }
+    }
+
+    public override void UpdateDead() => _hasSnapshot = false;
+    public override void OnEnterWorld() => _hasSnapshot = false;
+}
+
+internal static class MonolithIdleHelper
+{
+    public static bool ShouldDrawIdleGauntlets(Player p)
+    {
+        if (!p.active || p.dead || p.invis)
+            return false;
+
+        if (p.HeldItem.type != ModContent.ItemType<MonolithFistGauntlets>())
+            return false;
+
+        if (p.ownedProjectileCounts[ModContent.ProjectileType<MonolithPunchHoldout>()] > 0
+            || p.ownedProjectileCounts[ModContent.ProjectileType<MonolithThrustFlightHoldout>()] > 0)
+            return false;
+
+        return true;
+    }
+}
+
+public sealed class MonolithGauntletBackIdleLayer : PlayerDrawLayer
+{
+    private static readonly Color GraniteCyan = new(56, 214, 255);
+
+    public override Position GetDefaultPosition() => new BeforeParent(PlayerDrawLayers.Skin);
+
+    public override bool GetDefaultVisibility(PlayerDrawSet drawInfo) =>
+        drawInfo.shadow == 0f && MonolithIdleHelper.ShouldDrawIdleGauntlets(drawInfo.drawPlayer);
+
+    protected override void Draw(ref PlayerDrawSet drawInfo)
+    {
+        Player p = drawInfo.drawPlayer;
+        int itemType = ModContent.ItemType<MonolithFistGauntlets>();
+        Texture2D tex = TextureAssets.Item[itemType].Value;
+        Texture2D glowTex = EffectDrawing.Texture(MonolithFistGauntlets.GlowAssetPath).Value;
+
+        float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * 2.6f) * 0.05f;
+        const float scale = 0.15f; // -25% размера (0.20f -> 0.15f)
+        const float tipAngle = -0.7622f;
+        bool flip = p.direction < 0;
+        Vector2 origin = new(94f, flip ? (tex.Height - 159f) : 159f);
+        SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
+
+        float angle = (p.direction > 0 ? 0.35f : MathHelper.Pi - 0.35f) + breath * p.direction;
+        Vector2 pos = p.MountedCenter + new Vector2(p.direction * 8f, 2f) - Main.screenPosition;
+        float rot = angle + (flip ? tipAngle : -tipAngle);
+
+        drawInfo.DrawDataCache.Add(new DrawData(tex, pos, null, drawInfo.colorArmorBody * 0.90f, rot, origin, scale, fx, 0));
+        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, 1.30f), rot, origin, scale, fx, 0));
+    }
+}
+
+public sealed class MonolithGauntletFrontIdleLayer : PlayerDrawLayer
+{
+    private static readonly Color GraniteCyan = new(56, 214, 255);
+
+    public override Position GetDefaultPosition() => new AfterParent(PlayerDrawLayers.ArmOverItem);
+
+    public override bool GetDefaultVisibility(PlayerDrawSet drawInfo) =>
+        drawInfo.shadow == 0f && MonolithIdleHelper.ShouldDrawIdleGauntlets(drawInfo.drawPlayer);
+
+    protected override void Draw(ref PlayerDrawSet drawInfo)
+    {
+        Player p = drawInfo.drawPlayer;
+        int itemType = ModContent.ItemType<MonolithFistGauntlets>();
+        Texture2D tex = TextureAssets.Item[itemType].Value;
+        Texture2D glowTex = EffectDrawing.Texture(MonolithFistGauntlets.GlowAssetPath).Value;
+
+        float breath = MathF.Sin(Main.GlobalTimeWrappedHourly * 2.6f) * 0.05f;
+        const float scale = 0.158f; // -25% размера (0.21f -> 0.158f)
+        const float tipAngle = -0.7622f;
+        bool flip = p.direction < 0;
+        Vector2 origin = new(94f, flip ? (tex.Height - 159f) : 159f);
+        SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
+
+        float angle = (p.direction > 0 ? 0.65f : MathHelper.Pi - 0.65f) - breath * p.direction;
+        Vector2 pos = p.MountedCenter + new Vector2(-p.direction * 4f, 6f) - Main.screenPosition;
+        float rot = angle + (flip ? tipAngle : -tipAngle);
+
+        drawInfo.DrawDataCache.Add(new DrawData(tex, pos, null, drawInfo.colorArmorBody, rot, origin, scale, fx, 0));
+        drawInfo.DrawDataCache.Add(new DrawData(glowTex, pos, null, EffectDrawing.Emission(GraniteCyan, 1.45f), rot, origin, scale, fx, 0));
+    }
+}
+
+public sealed class MonolithFistGauntlets : CustomMeleeWeapon
+{
+    public const string AssetPath = "helluvia01/Content/Assets/MonolithFistGauntlets/MonolithFistGauntlets";
+    public const string GlowAssetPath = "helluvia01/Content/Assets/MonolithFistGauntlets/MonolithFistGauntlets_Glow";
+
+    private static readonly Color GraniteSlate = new(16, 24, 42);
+    private static readonly Color ElectricCyan = new(46, 206, 255);
+    private static readonly Color RuneBronze = new(232, 178, 92);
+    private static readonly Color CoreWhite = new(232, 252, 255);
+
+    protected override int SwingType => ModContent.ProjectileType<MonolithPunchHoldout>();
+
+    public override string Texture => AssetPath;
+
+    public override MeleeWeaponProfile Profile { get; } = new()
+    {
+        Texture = AssetPath,
+        BladeGlowTexture = GlowAssetPath,
+        BladeGlowStyle = new EffectDrawing.GlowStyleProfile(
+            PrimaryColor: ElectricCyan,
+            SecondaryColor: RuneBronze,
+            Intensity: 3.15f,
+            Spread: 0.42f,
+            BloomOpacity: 0f,
+            HaloRadiusMult: 0f,
+            CoreWhiteness: 0.56f,
+            CoreOpacity: 1.65f,
+            PulseSpeed: 7.4f,
+            PulseAmplitude: 0.22f,
+            WorldLight: new Vector3(0.24f, 0.84f, 1.18f),
+            TightContour: true
+        ),
+
+        ItemSize = new Point(256, 256),
+        Rarity = ItemRarityID.Orange,
+        Value = Item.sellPrice(gold: 4, silver: 80),
+        Damage = 64,
+        Crit = 12,
+        Knockback = 7.4f,
+        UseTicks = 14,
+        AutoReuse = true,
+
+        Grip = new Vector2(94f, 159f),
+        TipAngle = -0.7622f,
+        Length = 192f,
+        Scale = 0.165f, // -25% размера спрайта (0.22f -> 0.165f)
+        HitBox = 28f,
+
+        BladeLight = new Vector3(0.24f, 0.84f, 1.18f),
+        SheenColor = ElectricCyan,
+        SwingSound = SoundID.Item71 with { Pitch = -0.22f, PitchVariance = 0.14f, Volume = 0.85f },
+
+        IdleStance = null,
+        Charges = new ItemChargesProfile(
+            MaxCharges: 1,
+            RechargeTicks: 7 * 60, // Перезаряжается ТОЛЬКО пока кастеты в руках (MonolithHeldChargeGuardPlayer)!
+            UseCooldownTicks: 20,
+            ReadyLabel: "Monolith Overdrive",
+            ReadyColor: ElectricCyan
+        ),
+
+        Alternate = new(ContactDamage: false),
+
+        Tooltip = new(
+            PrimaryColor: ElectricCyan,
+            DarkColor: new Color(14, 22, 42),
+            HighlightColor: CoreWhite,
+            AuraColor: RuneBronze,
+            OutlineColor: new Color(8, 12, 24),
+            WaveSpeed: 5.2f,
+            BobAmplitude: 0.72f,
+            EmberCount: 14,
+            ShowDivider: true,
+            DividerWidth: 495f,
+            Entries: new TooltipEntry[]
+            {
+                TooltipEntry.Ability("LMB — Alternating Left/Right Granite Energy Punches", ElectricCyan),
+                TooltipEntry.Text("Alternates heavy left and right gauntlet punches, blasting a pressurized volumetric\n[c/2ECEFF:granite energy blade] forward (~322px) while a recoil shockwave slams back into you."),
+
+                TooltipEntry.Ability("RMB (7s CD • Recharges Only While Held) — 2.15s Monolith Jet Flight", RuneBronze),
+                TooltipEntry.Text("Propels you toward your cursor for [c/E8FCFF:2.15s] on a jet of granite energy, finishing\nwith a devastating forward blow ([c/2ECEFF:620% Crit]) that blasts you safely backward."),
+
+                TooltipEntry.Quote(
+                    "«Every knuckle carries the weight of a falling obelisk—and the recoil to prove it.»"
+                )
+            }
+        )
+    };
+
+    public override void SetStaticDefaults()
+    {
+        base.SetStaticDefaults();
+        ItemID.Sets.ItemsThatAllowRepeatedRightClick[Type] = true;
+    }
+
+    public override bool AltFunctionUse(Player player) => true;
+
+    public override bool CanUseItem(Player player)
+    {
+        if (player.ownedProjectileCounts[ModContent.ProjectileType<MonolithPunchHoldout>()] > 0
+            || player.ownedProjectileCounts[ModContent.ProjectileType<MonolithThrustFlightHoldout>()] > 0)
+            return false;
+
+        if (player.altFunctionUse == 2 && Profile.Charges is { } charges)
+            return player.GetModPlayer<ItemChargePlayer>().CanUse(Item, charges);
+
+        return true;
+    }
+
+    public override bool Shoot(
+        Player player,
+        EntitySource_ItemUse_WithAmmo source,
+        Vector2 position,
+        Vector2 velocity,
+        int type,
+        int damage,
+        float knockback)
+    {
+        if (player.whoAmI != Main.myPlayer)
+            return false;
+
+        var comboPlayer = player.GetModPlayer<MeleeComboPlayer>();
+        Vector2 aim = (Main.MouseWorld - player.MountedCenter).SafeNormalize(Vector2.UnitX * player.direction);
+
+        if (player.altFunctionUse == 2)
+        {
+            if (Profile.Charges is { } charges && !player.GetModPlayer<ItemChargePlayer>().TryConsume(Item, charges))
+                return false;
+
+            comboPlayer.ResetCombo();
+            Projectile.NewProjectile(
+                source,
+                player.MountedCenter,
+                aim,
+                ModContent.ProjectileType<MonolithThrustFlightHoldout>(),
+                damage,
+                knockback * 1.85f,
+                player.whoAmI,
+                ai0: Type
+            );
+            return false;
+        }
+
+        int duration = Math.Max(10, player.itemAnimationMax);
+        int step = comboPlayer.AdvanceCustomCombo(
+            Type,
+            comboCount: 2,
+            durationTicks: duration,
+            comboWindowTicks: 34
+        );
+
+        Projectile.NewProjectile(
+            source,
+            player.MountedCenter,
+            aim,
+            ModContent.ProjectileType<MonolithPunchHoldout>(),
+            damage,
+            knockback,
+            player.whoAmI,
+            ai0: step,
+            ai1: Type,
+            ai2: duration
+        );
+        return false;
+    }
+
+    public override void AddRecipes()
+    {
+        Recipe r = CreateRecipe()
+            .AddIngredient(ItemID.Granite, 40)
+            .AddIngredient(ItemID.HellstoneBar, 10)
+            .AddIngredient(ItemID.FallenStar, 8);
+
+        int thorCore = MeleeCrossMod.ThoriumItem("GraniteEnergyCore", "UnstableCore");
+        int calMat = MeleeCrossMod.CalamityItem("AerialiteBar", "SeaPrism");
+        int crossMat = thorCore > 0 ? thorCore : calMat;
+        MeleeCrossMod.AddCrossModIngredient(r, crossMat, 8, ItemID.Sapphire, 5);
+
+        r.AddTile(TileID.Anvils).Register();
+    }
+}
