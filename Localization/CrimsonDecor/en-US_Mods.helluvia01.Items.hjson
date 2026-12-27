@@ -248,3 +248,108 @@ NoitaSpell_BloodToPower.DisplayName: Blood to Power
 NoitaSpell_DamageField.DisplayName: Damage Field
 NoitaSpell_TripleSpell.DisplayName: Triple Spell
 NoitaSpell_DivideBy10.DisplayName: Divide By 10
+
+NadirRiftArrow: {
+	DisplayName: Nadir Rift Arrow
+	Tooltip: ""
+}
+
+AbyssalNadir: {
+	DisplayName: Abyssal Nadir
+	Tooltip: ""
+}
+
+TartarusPyre: {
+	DisplayName: Tartarus Pyre
+	Tooltip: ""
+}
+
+SingularityBolt: {
+	DisplayName: Singularity Bolt
+	Tooltip: ""
+}
+
+Eschaton: {
+	DisplayName: Eschaton
+	Tooltip: ""
+}
+
+Stigmata: {
+	DisplayName: Stigmata
+	Tooltip: ""
+}
+
+TendrilBolt: {
+	DisplayName: Tendril Bolt
+	Tooltip: ""
+}
+
+Nethermaw: {
+	DisplayName: Nethermaw
+	Tooltip: ""
+}
+
+Argentveil: {
+	DisplayName: Argentveil
+	Tooltip: ""
+}
+
+Matins: {
+	DisplayName: Matins
+	Tooltip: ""
+}
+
+Covenant: {
+	DisplayName: Covenant
+	Tooltip: ""
+}
+
+Hyperion: {
+	DisplayName: Hyperion
+	Tooltip: ""
+}
+
+Mournstar: {
+	DisplayName: Mournstar
+	Tooltip: ""
+}
+
+Exsanguine: {
+	DisplayName: Exsanguine
+	Tooltip: ""
+}
+
+GloomquartzCleaver: {
+	DisplayName: Gloomquartz Cleaver
+	Tooltip: ""
+}
+
+SiroccoFang: {
+	DisplayName: Sirocco Fang
+	Tooltip: ""
+}
+
+StormtalonGlaive: {
+	DisplayName: Stormtalon Glaive
+	Tooltip: ""
+}
+
+Carnifex: {
+	DisplayName: Carnifex
+	Tooltip: ""
+}
+
+MyceliumCrescent: {
+	DisplayName: Mycelium Crescent
+	Tooltip: ""
+}
+
+ClockworkPilebunker: {
+	DisplayName: Clockwork Pilebunker
+	Tooltip: ""
+}
+
+PhylacteryGreatscythe: {
+	DisplayName: Phylactery Greatscythe
+	Tooltip: ""
+}

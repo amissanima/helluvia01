@@ -742,3 +742,8 @@ GothicSet02TilesRoughStoneItem: {
 	DisplayName: Gothic Rough Stone (02)
 	Tooltip: Place on a background wall. Decorative panel, not a solid block.
 }
+
+CrimsonRevenant: {
+	DisplayName: Crimson Revenant
+	Tooltip: ""
+}

@@ -108,6 +108,8 @@ public sealed record MeleeWeaponProfile : ModWeaponProfile
     public EffectDrawing.SwingTrailProfile? SwingTrail { get; init; }
     public EffectDrawing.SilkSteelTrailProfile? SilkSteelTrail { get; init; }
     public HolyCrossLightProfile? HolyCrossLight { get; init; }
+    public IReadOnlyList<IMeleeSwingLayer>? VfxLayers { get; init; }
+    public bool SuppressDefaultBladeSprite { get; init; } = false;
 
     internal int ComboCount => Combo is { Count: > 0 } ? Combo.Count : 1;
     internal MeleeStroke Primary(int index) => Combo is { Count: > 0 } ? Combo[index] ?? Basic : Basic;
@@ -294,7 +296,9 @@ public sealed record AwakeningProfile(
     int PlayerAfterimageCount = 9,
     Color? PlayerAfterimageColor = null,
     float PlayerAfterimageOpacity = 0.45f,
-    ScreenDistortionProfile AwakenedDistortion = default
+    ScreenDistortionProfile AwakenedDistortion = default,
+    int AwakenDustType = DustID.CrimsonTorch,
+    Action<Player>? OnAwaken = null
 );
 
 public sealed record HeavySwingProfile(
@@ -518,7 +522,12 @@ public sealed record MeleeStroke(
     EffectDrawing.SilkSteelTrailProfile? SilkSteelTrail = null,
     float ReachExtend = 0f,
     float PerspectiveTilt = 0f,
-    float FullSpinTurns = 0f)
+    float FullSpinTurns = 0f,
+    float DamageMultiplier = 1f,
+    float KnockbackMultiplier = 1f,
+    IReadOnlyList<IMeleeSwingLayer>? VfxLayers = null,
+    Action<MeleeSwingContext>? OnActionCustom = null
+)
 {
     internal float Start => Math.Clamp(WindupEnd ?? .22f, .001f, .998f);
     internal float End => Math.Clamp(CutEnd ?? .73f, Start + .001f, .999f);
@@ -612,4 +621,5 @@ public sealed record MeleeStroke(
         Vector2? PrayerCrossOffset = null,          // Смещение точки хвата (X — перед игроком, Y — по вертикали)
         float PrayerCrossAngle = MathHelper.PiOver2 // Pi/2 — вертикальный крест длинным клинком вниз
     );
+    
 }

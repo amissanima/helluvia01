@@ -64,7 +64,6 @@ public sealed class RighteousnessGlobalNPC : GlobalNPC
         if (npc.friendly || npc.townNPC || npc.CountsAsACritter || npc.lifeMax <= 5 || IsBossOrSegment(npc))
             return;
 
-        // Не перемасштабируем карателей Инквизиции (у них свой скейл от Корапта)
         if (npc.ModNPC is IAzurePunisherNPC)
             return;
 
@@ -157,7 +156,7 @@ public sealed class RighteousnessGlobalItem : GlobalItem
     {
         if (player.TryGetModPlayer(out RighteousnessPlayer rp))
         {
-            if (!rp.TryEnforceCorruptionGate(item))
+            if (!rp.TryEnforceCorruptionGate(item, isActiveUse: true))
                 return false;
 
             if (item.damage > 0 && item.DamageType.CountsAsClass(ModContent.GetInstance<OccultDamageClass>()))
@@ -170,7 +169,23 @@ public sealed class RighteousnessGlobalItem : GlobalItem
     public override void UpdateAccessory(Item item, Player player, bool hideVisual)
     {
         if (item.ModItem is ICorruptionGatedItem && player.TryGetModPlayer(out RighteousnessPlayer rp))
-            rp.TryEnforceCorruptionGate(item);
+            rp.TryEnforceCorruptionGate(item, isActiveUse: false);
+    }
+
+    public override void UpdateEquip(Item item, Player player)
+    {
+        if (item.ModItem is ICorruptionGatedItem && player.TryGetModPlayer(out RighteousnessPlayer rp))
+            rp.TryEnforceCorruptionGate(item, isActiveUse: false);
+    }
+
+    public override void HoldItem(Item item, Player player)
+    {
+        if (item.ModItem is ICorruptionGatedItem gated
+            && RighteousnessConfig.IsWearableCorruptionGate(gated.RequiredCorruptionPhase)
+            && player.TryGetModPlayer(out RighteousnessPlayer rp))
+        {
+            rp.NotifyTier1CorruptItemActivity(gated.Tier1CorruptionRateMultiplier, applyUseImpulse: false);
+        }
     }
 
     public override void ModifyTooltips(Item item, List<TooltipLine> tooltips)
@@ -182,14 +197,29 @@ public sealed class RighteousnessGlobalItem : GlobalItem
         {
             bool met = rp.MeetsCorruptionRank(gated.RequiredCorruptionPhase);
             string reqName = RighteousnessConfig.GetPhaseDisplayName(gated.RequiredCorruptionPhase);
-            string text = met
-                ? $"Corruption Pact: {reqName} (Satisfied)"
-                : $"Requires {reqName} — will devour the unworthy upon use";
 
-            tooltips.Add(new TooltipLine(Mod, "CorruptionGate", text)
+            if (RighteousnessConfig.IsWearableCorruptionGate(gated.RequiredCorruptionPhase))
             {
-                OverrideColor = met ? new Color(185, 225, 165) : new Color(245, 58, 78)
-            });
+                string text = met
+                    ? $"Corruption Tier I ({reqName}): Satisfied — yields Corruption points while worn or used"
+                    : $"Corruption Tier I ({reqName}): usable without penalty — inflicts Corruption points while worn or used";
+
+                tooltips.Add(new TooltipLine(Mod, "CorruptionGate", text)
+                {
+                    OverrideColor = met ? new Color(185, 225, 165) : new Color(255, 178, 102)
+                });
+            }
+            else
+            {
+                string text = met
+                    ? $"Corruption Pact: {reqName} (Satisfied)"
+                    : $"Requires {reqName} — will devour the unworthy upon use";
+
+                tooltips.Add(new TooltipLine(Mod, "CorruptionGate", text)
+                {
+                    OverrideColor = met ? new Color(185, 225, 165) : new Color(245, 58, 78)
+                });
+            }
         }
 
         if (item.ModItem is ISanctuaryOfferingItem offering)

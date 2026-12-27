@@ -1,6 +1,6 @@
 # Компилирует HLSL-шейдеры (.fx -> .fxb) через системный Windows d3dcompiler_47.dll
 # Запуск из корня мода helluvia01:
-# powershell -ExecutionPolicy Bypass -File .\CompileMinaShaders.ps1
+# powershell.exe -ExecutionPolicy Bypass -File ./CompileMinaShaders.ps1
 
 $ErrorActionPreference = "Stop"
 
@@ -63,7 +63,11 @@ $shaders = @(
     "Content\Effects\MinaOverdriveTunnel.fx",
     "Content\Effects\MinaIvorySanctum.fx",
     "Content\Effects\ScreenFlicker.fx",
-    "Content\Effects\ScreenDuotone.fx"
+    "Content\Effects\ScreenDuotone.fx",
+    "Content\Effects\MinaGargantuaBlackHole.fx",
+    "Content\Effects\ScreenTiltVortex.fx",
+    "Content\Effects\MinaCosmicWebTunnel.fx",
+    "Content\Effects\MinaStarTrailRibbon.fx"
 )
 
 foreach ($relPath in $shaders) {

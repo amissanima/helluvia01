@@ -140,18 +140,39 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
         return true;
     }
 
-    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position, Vector2 velocity, int type, int damage, float knockback)
-    {
-        bool isRightClick = player.altFunctionUse == 2;
-        int currentCombo = _comboStep;
+    public override bool Shoot(
+    Player player,
+    EntitySource_ItemUse_WithAmmo source,
+    Vector2 position,
+    Vector2 velocity,
+    int type,
+    int damage,
+    float knockback)
+{
+    bool isRightClick = player.altFunctionUse == 2;
+    var comboPlayer = player.GetModPlayer<MeleeComboPlayer>();
 
-        if (!isRightClick)
-            _comboStep = (_comboStep + 1) % 3;
+    if (player.whoAmI == Main.myPlayer)
+    {
+        int currentCombo = 0;
+        if (isRightClick)
+        {
+            comboPlayer.ResetCombo();
+        }
+        else
+        {
+            currentCombo = comboPlayer.AdvanceCustomCombo(
+                Type,
+                comboCount: 3,
+                durationTicks: player.itemAnimationMax,
+                comboWindowTicks: Profile.ComboWindowTicks ?? 30
+            );
+        }
 
         Projectile.NewProjectile(
             source,
             player.MountedCenter,
-            velocity.SafeNormalize(Vector2.UnitX),
+            velocity.SafeNormalize(Vector2.UnitX * player.direction),
             type,
             damage,
             knockback,
@@ -160,9 +181,10 @@ public sealed class LonginusCrimsonSpear : CustomMeleeWeapon
             ai1: Item.type,
             ai2: isRightClick ? 0f : currentCombo
         );
-
-        return false;
     }
+
+    return false;
+}
     private int _idleArcCooldown;
 
     public override void HoldItem(Player player)

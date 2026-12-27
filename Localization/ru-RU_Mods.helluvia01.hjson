@@ -237,6 +237,281 @@ Items: {
 		// DisplayName: Relayweaver Treads
 		// Tooltip: 5% increased wand damage
 	}
+
+	AzureSanctuarySigil: {
+		// DisplayName: Azure Sanctuary Sigil
+		// Tooltip: ""
+	}
+
+	ZeroAxiomSummonItem: {
+		// DisplayName: Theorem Key (Zero Axiom)
+		// Tooltip: Summons The Zero Axiom Not consumable
+	}
+
+	KineticHook: {
+		// DisplayName: Kinetic Hook
+		// Tooltip: ""
+	}
+
+	OrthogonalPinions: {
+		// DisplayName: Orthogonal Pinions
+		// Tooltip: ""
+	}
+
+	GodOfLightning: {
+		// DisplayName: God Of Lightning
+		// Tooltip: ""
+	}
+
+	CaelumSanctum: {
+		// DisplayName: Caelum Sanctum
+		// Tooltip: ""
+	}
+
+	UmbralArrow: {
+		// DisplayName: Umbral Arrow
+		// Tooltip: ""
+	}
+
+	UmbralEclipse: {
+		// DisplayName: Umbral Eclipse
+		// Tooltip: ""
+	}
+
+	TenebrisHarpoon: {
+		// DisplayName: Tenebris Harpoon
+		// Tooltip: ""
+	}
+
+	FlamingBolt: {
+		// DisplayName: Flaming Bolt
+		// Tooltip: ""
+	}
+
+	FrostburnBolt: {
+		// DisplayName: Frostburn Bolt
+		// Tooltip: ""
+	}
+
+	IronBolt: {
+		// DisplayName: Iron Bolt
+		// Tooltip: ""
+	}
+
+	JestersBolt: {
+		// DisplayName: Jesters Bolt
+		// Tooltip: ""
+	}
+
+	UnholyBolt: {
+		// DisplayName: Unholy Bolt
+		// Tooltip: ""
+	}
+
+	Arbalest: {
+		// DisplayName: Arbalest
+		// Tooltip: ""
+	}
+
+	Gelspire: {
+		// DisplayName: Gelspire
+		// Tooltip: ""
+	}
+
+	Mainspring: {
+		// DisplayName: Mainspring
+		// Tooltip: ""
+	}
+
+	Nullweaver: {
+		// DisplayName: Nullweaver
+		// Tooltip: ""
+	}
+
+	Pyroclast: {
+		// DisplayName: Pyroclast
+		// Tooltip: ""
+	}
+
+	Duskfang: {
+		// DisplayName: Duskfang
+		// Tooltip: ""
+	}
+
+	Sightbreaker: {
+		// DisplayName: Sightbreaker
+		// Tooltip: ""
+	}
+
+	Aphelion: {
+		// DisplayName: Aphelion
+		// Tooltip: ""
+	}
+
+	Chronoclave: {
+		// DisplayName: Chronoclave
+		// Tooltip: ""
+	}
+
+	Schism: {
+		// DisplayName: Schism
+		// Tooltip: ""
+	}
+
+	Vespera: {
+		// DisplayName: Vespera
+		// Tooltip: ""
+	}
+
+	WraithboneArrow: {
+		// DisplayName: Wraithbone Arrow
+		// Tooltip: ""
+	}
+
+	Epitaph: {
+		// DisplayName: Epitaph
+		// Tooltip: ""
+	}
+
+	Deicide: {
+		// DisplayName: Deicide
+		// Tooltip: ""
+	}
+
+	Blightcoil: {
+		// DisplayName: Blightcoil
+		// Tooltip: ""
+	}
+
+	Dreadwire: {
+		// DisplayName: Dreadwire
+		// Tooltip: ""
+	}
+
+	Harrowquill: {
+		// DisplayName: Harrowquill
+		// Tooltip: ""
+	}
+
+	Verdantspire: {
+		// DisplayName: Verdantspire
+		// Tooltip: ""
+	}
+
+	Verdict: {
+		// DisplayName: Verdict
+		// Tooltip: ""
+	}
+
+	Nocturne: {
+		// DisplayName: Nocturne
+		// Tooltip: ""
+	}
+
+	Voltstride: {
+		// DisplayName: Voltstride
+		// Tooltip: ""
+	}
+
+	Benediction: {
+		// DisplayName: Benediction
+		// Tooltip: ""
+	}
+
+	Ossiarch: {
+		// DisplayName: Ossiarch
+		// Tooltip: ""
+	}
+
+	Aetherion: {
+		// DisplayName: Aetherion
+		// Tooltip: ""
+	}
+
+	Ionoclast: {
+		// DisplayName: Ionoclast
+		// Tooltip: ""
+	}
+
+	Hecatomb: {
+		// DisplayName: Hecatomb
+		// Tooltip: ""
+	}
+
+	NadirBlade: {
+		// DisplayName: Nadir Blade
+		// Tooltip: ""
+	}
+
+	BramblethornWhipblade: {
+		// DisplayName: Bramblethorn Whipblade
+		// Tooltip: ""
+	}
+
+	TidebreakerHarpoon: {
+		// DisplayName: Tidebreaker Harpoon
+		// Tooltip: ""
+	}
+
+	SanguineVesper: {
+		// DisplayName: Sanguine Vesper
+		// Tooltip: ""
+	}
+
+	SkyforgedRapier: {
+		// DisplayName: Skyforged Rapier
+		// Tooltip: ""
+	}
+
+	VoltaicJellyspear: {
+		// DisplayName: Voltaic Jellyspear
+		// Tooltip: ""
+	}
+
+	AcheronSpire: {
+		// DisplayName: Acheron Spire
+		// Tooltip: ""
+	}
+
+	OssuaryScythe: {
+		// DisplayName: Ossuary Scythe
+		// Tooltip: ""
+	}
+
+	GelatinousTwinfangs: {
+		// DisplayName: Gelatinous Twinfangs
+		// Tooltip: ""
+	}
+
+	MonolithFistGauntlets: {
+		// DisplayName: Monolith Fist Gauntlets
+		// Tooltip: ""
+	}
+
+	GlacialSorrow: {
+		// DisplayName: Glacial Sorrow
+		// Tooltip: ""
+	}
+
+	StarfallHalberd: {
+		// DisplayName: Starfall Halberd
+		// Tooltip: ""
+	}
+
+	BrimstoneExecutioner: {
+		// DisplayName: Brimstone Executioner
+		// Tooltip: ""
+	}
+
+	SulphurMawSawblade: {
+		// DisplayName: Sulphur Maw Sawblade
+		// Tooltip: ""
+	}
+
+	PrismOdachi: {
+		// DisplayName: Prism Odachi
+		// Tooltip: ""
+	}
 }
 
 Sakura.ParticleDiagnostics: Сакура   {0} активно   +{1}/кадр   {2} пропущено   обновление {3} мс   отрисовка {4} мс
@@ -449,6 +724,7 @@ Keybinds: {
 	// VeilJudasTwin.DisplayName: Veil Judas Twin
 	// DetonateOccultRings.DisplayName: Detonate Occult Rings
 	// "Vector of Perdition Dash.DisplayName": Vector of  Perdition  Dash
+	// "Kinetic Hook (Hold).DisplayName": Kinetic  Hook ( Hold)
 }
 
 Projectiles: {
@@ -590,6 +866,197 @@ Projectiles: {
 	// AzureBulwarkCrescentProjectile.DisplayName: Azure Bulwark Crescent Projectile
 	// AzureBulwarkHolyBurstProjectile.DisplayName: Azure Bulwark Holy Burst Projectile
 	// AzureInquisitorShotVfxProjectile.DisplayName: Azure Inquisitor Shot Vfx Projectile
+	// AxiomParryOrbProjectile.DisplayName: Axiom Parry Orb Projectile
+	// AxiomShardProjectile.DisplayName: Axiom Shard Projectile
+	// CrimsonRevenantBolt.DisplayName: Crimson Revenant Bolt
+	// AbyssalNadirDepthLance.DisplayName: Abyssal Nadir Depth Lance
+	// CrimsonRevenantChainLightning.DisplayName: Crimson Revenant Chain Lightning
+	// GodOfLightningHoldout.DisplayName: God Of Lightning Holdout
+	// GodOfLightningStrike.DisplayName: God Of Lightning Strike
+	// CaelumSanctumGrandCross.DisplayName: Caelum Sanctum Grand Cross
+	// CaelumSanctumHoldout.DisplayName: Caelum Sanctum Holdout
+	// CaelumSanctumNeedleCross.DisplayName: Caelum Sanctum Needle Cross
+	// UmbralEclipseComet.DisplayName: Umbral Eclipse Comet
+	// UmbralEclipseHoldout.DisplayName: Umbral Eclipse Holdout
+	// TenebrisArrowRainSignal.DisplayName: Tenebris Arrow Rain Signal
+	// TenebrisDarkHarpoon.DisplayName: Tenebris Dark Harpoon
+	// TenebrisHarpoonHoldout.DisplayName: Tenebris Harpoon Holdout
+	// TenebrisRainArrow.DisplayName: Tenebris Rain Arrow
+	// TartarusFlameLaser.DisplayName: Tartarus Flame Laser
+	// TartarusFlamePillar.DisplayName: Tartarus Flame Pillar
+	// TartarusPyreHoldout.DisplayName: Tartarus Pyre Holdout
+	// CrossbowHoldout.DisplayName: Crossbow Holdout
+	// FlamingBoltProjectile.DisplayName: Flaming Bolt Projectile
+	// FrostburnBoltProjectile.DisplayName: Frostburn Bolt Projectile
+	// IronBoltProjectile.DisplayName: Iron Bolt Projectile
+	// JestersBoltProjectile.DisplayName: Jesters Bolt Projectile
+	// UnholyBoltProjectile.DisplayName: Unholy Bolt Projectile
+	// EschatonCataclysmBolt.DisplayName: Eschaton Cataclysm Bolt
+	// EschatonDiesIrae.DisplayName: Eschaton Dies Irae
+	// EschatonHoldout.DisplayName: Eschaton Holdout
+	// SingularityBoltProjectile.DisplayName: Singularity Bolt Projectile
+	// StigmataExcommunication.DisplayName: Stigmata Excommunication
+	// StigmataHoldout.DisplayName: Stigmata Holdout
+	// StigmataNailProjectile.DisplayName: Stigmata Nail Projectile
+	// NethermawHoldout.DisplayName: Nethermaw Holdout
+	// NethermawMarkBoltProjectile.DisplayName: Nethermaw Mark Bolt Projectile
+	// NethermawTendrilBoltProjectile.DisplayName: Nethermaw Tendril Bolt Projectile
+	// StigmataDeathSoulProjectile.DisplayName: Stigmata Death Soul Projectile
+	// GelspireBoltProjectile.DisplayName: Gelspire Bolt Projectile
+	// GelspireHoldout.DisplayName: Gelspire Holdout
+	// GelspirePrismProjectile.DisplayName: Gelspire Prism Projectile
+	// MainspringBoltProjectile.DisplayName: Mainspring Bolt Projectile
+	// MainspringHoldout.DisplayName: Mainspring Holdout
+	// NullweaverNeedleArrow.DisplayName: Nullweaver Needle Arrow
+	// NullweaverPortalProjectile.DisplayName: Nullweaver Portal Projectile
+	// NullweaverRefractedNeedle.DisplayName: Nullweaver Refracted Needle
+	// PyroclastHoldout.DisplayName: Pyroclast Holdout
+	// PyroclastMagmaFireball.DisplayName: Pyroclast Magma Fireball
+	// DuskfangHarpoonBolt.DisplayName: Duskfang Harpoon Bolt
+	// DuskfangRmbHoldout.DisplayName: Duskfang Rmb Holdout
+	// DuskfangShadowArrow.DisplayName: Duskfang Shadow Arrow
+	// SightbreakerArrow.DisplayName: Sightbreaker Arrow
+	// SightbreakerRmbHoldout.DisplayName: Sightbreaker Rmb Holdout
+	// AphelionGammaJetProjectile.DisplayName: Aphelion Gamma Jet Projectile
+	// AphelionHoldout.DisplayName: Aphelion Holdout
+	// AphelionOrbitalBolt.DisplayName: Aphelion Orbital Bolt
+	// ChronoclaveBoltProjectile.DisplayName: Chronoclave Bolt Projectile
+	// ChronoclaveDomeProjectile.DisplayName: Chronoclave Dome Projectile
+	// ChronoclaveHoldout.DisplayName: Chronoclave Holdout
+	// SchismCrossProjectile.DisplayName: Schism Cross Projectile
+	// SchismHoldout.DisplayName: Schism Holdout
+	// VesperaGlassShard.DisplayName: Vespera Glass Shard
+	// VesperaHoldout.DisplayName: Vespera Holdout
+	// VesperaMirrorProjectile.DisplayName: Vespera Mirror Projectile
+	// VesperaMoonBolt.DisplayName: Vespera Moon Bolt
+	// EpitaphBlackComet.DisplayName: Epitaph Black Comet
+	// EpitaphCloneProjectile.DisplayName: Epitaph Clone Projectile
+	// DeicideComboHoldout.DisplayName: Deicide Combo Holdout
+	// DeicideCursorVortex.DisplayName: Deicide Cursor Vortex
+	// DeicidePlasmaBlast.DisplayName: Deicide Plasma Blast
+	// BlightcoilBloodLaser.DisplayName: Blightcoil Blood Laser
+	// BlightcoilHoldout.DisplayName: Blightcoil Holdout
+	// BlightcoilInjectorBolt.DisplayName: Blightcoil Injector Bolt
+	// DreadwireAnchorBolt.DisplayName: Dreadwire Anchor Bolt
+	// DreadwireHoldout.DisplayName: Dreadwire Holdout
+	// HarrowquillHoldout.DisplayName: Harrowquill Holdout
+	// HarrowquillQuillArrow.DisplayName: Harrowquill Quill Arrow
+	// VerdantspireArrow.DisplayName: Verdantspire Arrow
+	// VerdantspireRmbHoldout.DisplayName: Verdantspire Rmb Holdout
+	// VerdictHoldout.DisplayName: Verdict Holdout
+	// VerdictHolyBolt.DisplayName: Verdict Holy Bolt
+	// VerdictJudgmentBeam.DisplayName: Verdict Judgment Beam
+	// NocturneBlackFlamePillar.DisplayName: Nocturne Black Flame Pillar
+	// NocturneDarkCrossBolt.DisplayName: Nocturne Dark Cross Bolt
+	// NocturneHoldout.DisplayName: Nocturne Holdout
+	// VoltstrideBolt.DisplayName: Voltstride Bolt
+	// VoltstrideHoldout.DisplayName: Voltstride Holdout
+	// BenedictionBellProjectile.DisplayName: Benediction Bell Projectile
+	// BenedictionChoirSpear.DisplayName: Benediction Choir Spear
+	// BenedictionHoldout.DisplayName: Benediction Holdout
+	// OssiarchAnchorCross.DisplayName: Ossiarch Anchor Cross
+	// OssiarchBoneSpear.DisplayName: Ossiarch Bone Spear
+	// OssiarchHoldout.DisplayName: Ossiarch Holdout
+	// ArgentveilPhantomArcher.DisplayName: Argentveil Phantom Archer
+	// ArgentveilSilverArrow.DisplayName: Argentveil Silver Arrow
+	// ArgentveilSilverShard.DisplayName: Argentveil Silver Shard
+	// MatinsGracefulBeam.DisplayName: Matins Graceful Beam
+	// MatinsHoldout.DisplayName: Matins Holdout
+	// MatinsHolyCross.DisplayName: Matins Holy Cross
+	// MatinsLunarMoth.DisplayName: Matins Lunar Moth
+	// CovenantHoldout.DisplayName: Covenant Holdout
+	// CovenantJudgmentWheel.DisplayName: Covenant Judgment Wheel
+	// CovenantSeraphSpear.DisplayName: Covenant Seraph Spear
+	// HyperionTachyonArrow.DisplayName: Hyperion Tachyon Arrow
+	// HyperionVortexRelay.DisplayName: Hyperion Vortex Relay
+	// MournstarDyingStarSpike.DisplayName: Mournstar Dying Star Spike
+	// MournstarHoldout.DisplayName: Mournstar Holdout
+	// CovenantHolyCrossBolt.DisplayName: Covenant Holy Cross Bolt
+	// ExsanguineBloodBolt.DisplayName: Exsanguine Blood Bolt
+	// ExsanguineHoldout.DisplayName: Exsanguine Holdout
+	// DeicideDeathCataclysmBeam.DisplayName: Deicide Death Cataclysm Beam
+	// DeicideRapid360Bolt.DisplayName: Deicide Rapid360 Bolt
+	// PyroclastMagmaZone.DisplayName: Pyroclast Magma Zone
+	// MainspringOverdriveLaser.DisplayName: Mainspring Overdrive Laser
+	// AetherionEnergyArrow.DisplayName: Aetherion Energy Arrow
+	// AetherionHoldout.DisplayName: Aetherion Holdout
+	// AetherionPlasmaCross.DisplayName: Aetherion Plasma Cross
+	// IonoclastHoldout.DisplayName: Ionoclast Holdout
+	// IonoclastPlasmaBolt.DisplayName: Ionoclast Plasma Bolt
+	// IonoclastPlasmaGrenade.DisplayName: Ionoclast Plasma Grenade
+	// NadirCollapseHoldout.DisplayName: Nadir Collapse Holdout
+	// NadirSpatialRift.DisplayName: Nadir Spatial Rift
+	// HecatombCrossSpear.DisplayName: Hecatomb Cross Spear
+	// HecatombLegionBolt.DisplayName: Hecatomb Legion Bolt
+	// HecatombLegionHoldout.DisplayName: Hecatomb Legion Holdout
+	// HecatombLegionWall.DisplayName: Hecatomb Legion Wall
+	// HecatombSpearFragment.DisplayName: Hecatomb Spear Fragment
+	// GloomquartzCleaverHoldout.DisplayName: Gloomquartz Cleaver Holdout
+	// GloomquartzCrystalWave.DisplayName: Gloomquartz Crystal Wave
+	// SiroccoSandWave.DisplayName: Sirocco Sand Wave
+	// SiroccoVaultHoldout.DisplayName: Sirocco Vault Holdout
+	// StormtalonAerialSpinHoldout.DisplayName: Stormtalon Aerial Spin Holdout
+	// StormtalonCursorBolt.DisplayName: Stormtalon Cursor Bolt
+	// StormtalonTempestDiveHoldout.DisplayName: Stormtalon Tempest Dive Holdout
+	// GloomquartzEmpowerHoldout.DisplayName: Gloomquartz Empower Holdout
+	// BramblethornSporeNeedle.DisplayName: Bramblethorn Spore Needle
+	// BramblethornVortexHoldout.DisplayName: Bramblethorn Vortex Holdout
+	// BramblethornWhipSnapHoldout.DisplayName: Bramblethorn Whip Snap Holdout
+	// TidebreakerAquaCrossVfx.DisplayName: Tidebreaker Aqua Cross Vfx
+	// TidebreakerChainSlashHoldout.DisplayName: Tidebreaker Chain Slash Holdout
+	// TidebreakerThrownHarpoon.DisplayName: Tidebreaker Thrown Harpoon
+	// BramblethornLongWhipHoldout.DisplayName: Bramblethorn Long Whip Holdout
+	// DaggerLmbSlashHoldout.DisplayName: Dagger Lmb Slash Holdout
+	// DaggerShadowExecutionHoldout.DisplayName: Dagger Shadow Execution Holdout
+	// DaggerThrownProjectile.DisplayName: Dagger Thrown Projectile
+	// CarnifexHoldout.DisplayName: Carnifex Holdout
+	// CarnifexShadowBladeEruption.DisplayName: Carnifex Shadow Blade Eruption
+	// MyceliumCrescentDanceHoldout.DisplayName: Mycelium Crescent Dance Holdout
+	// MyceliumCrescentThrowerHoldout.DisplayName: Mycelium Crescent Thrower Holdout
+	// MyceliumCrescentThrownSickle.DisplayName: Mycelium Crescent Thrown Sickle
+	// SkyforgedRapierDashHoldout.DisplayName: Skyforged Rapier Dash Holdout
+	// SkyforgedRapierThrustHoldout.DisplayName: Skyforged Rapier Thrust Holdout
+	// VoltaicJellyspearBlinkHoldout.DisplayName: Voltaic Jellyspear Blink Holdout
+	// VoltaicJellyspearComboHoldout.DisplayName: Voltaic Jellyspear Combo Holdout
+	// VoltaicJellyspearForwardBolt.DisplayName: Voltaic Jellyspear Forward Bolt
+	// VoltaicPinkSkyBolt.DisplayName: Voltaic Pink Sky Bolt
+	// AcheronSpireSpinHoldout.DisplayName: Acheron Spire Spin Holdout
+	// AcheronSpireStormHoldout.DisplayName: Acheron Spire Storm Holdout
+	// OssuaryScytheComboHoldout.DisplayName: Ossuary Scythe Combo Holdout
+	// OssuaryScytheExecutionHoldout.DisplayName: Ossuary Scythe Execution Holdout
+	// OssuaryScytheThrownFinisher.DisplayName: Ossuary Scythe Thrown Finisher
+	// AcheronSpireChevronWave.DisplayName: Acheron Spire Chevron Wave
+	// GelatinousConvergingFang.DisplayName: Gelatinous Converging Fang
+	// GelatinousRicochetFang.DisplayName: Gelatinous Ricochet Fang
+	// GelatinousTwinfangsComboHoldout.DisplayName: Gelatinous Twinfangs Combo Holdout
+	// MonolithPunchHoldout.DisplayName: Monolith Punch Holdout
+	// MonolithThrustFlightHoldout.DisplayName: Monolith Thrust Flight Holdout
+	// GlacialSorrowAcrobatHoldout.DisplayName: Glacial Sorrow Acrobat Holdout
+	// GlacialSorrowIceKnife.DisplayName: Glacial Sorrow Ice Knife
+	// GlacialSorrowSlashHoldout.DisplayName: Glacial Sorrow Slash Holdout
+	// StarfallDashSlashBurst.DisplayName: Starfall Dash Slash Burst
+	// StarfallHalberdDashHoldout.DisplayName: Starfall Halberd Dash Holdout
+	// StarfallHalberdSpinHoldout.DisplayName: Starfall Halberd Spin Holdout
+	// BrimstoneCataclysmWave.DisplayName: Brimstone Cataclysm Wave
+	// BrimstoneCrossProjectile.DisplayName: Brimstone Cross Projectile
+	// BrimstoneExecutionerHoldout.DisplayName: Brimstone Executioner Holdout
+	// GlacialFrostRiftSlash.DisplayName: Glacial Frost Rift Slash
+	// SulphurMawAcidShard.DisplayName: Sulphur Maw Acid Shard
+	// SulphurMawComboHoldout.DisplayName: Sulphur Maw Combo Holdout
+	// SulphurMawDetonationWave.DisplayName: Sulphur Maw Detonation Wave
+	// SulphurMawOverdriveHoldout.DisplayName: Sulphur Maw Overdrive Holdout
+	// PrismOdachiComboHoldout.DisplayName: Prism Odachi Combo Holdout
+	// PrismOdachiCrescent.DisplayName: Prism Odachi Crescent
+	// PrismOdachiDashHoldout.DisplayName: Prism Odachi Dash Holdout
+	// PrismOdachiSpaceRift.DisplayName: Prism Odachi Space Rift
+	// ClockworkPilebunkerHydroSlamHoldout.DisplayName: Clockwork Pilebunker Hydro Slam Holdout
+	// ClockworkPilebunkerThrustHoldout.DisplayName: Clockwork Pilebunker Thrust Holdout
+	// PhylacteryScytheComboHoldout.DisplayName: Phylactery Scythe Combo Holdout
+	// PhylacteryScytheHarvestHoldout.DisplayName: Phylactery Scythe Harvest Holdout
+	// PhylacterySickleRipHoldout.DisplayName: Phylactery Sickle Rip Holdout
+	// PhylacterySicklesKillAuraHoldout.DisplayName: Phylactery Sickles Kill Aura Holdout
+	// PhylacteryThrownSickle.DisplayName: Phylactery Thrown Sickle
+	// ClockworkPilebunkerJetHoldout.DisplayName: Clockwork Pilebunker Jet Holdout
 }
 
 MonsterAffixes: {
@@ -686,11 +1153,33 @@ Buffs: {
 		// DisplayName: Azure Stupor Debuff
 		// Description: Mods.helluvia01.Buffs.AzureStuporDebuff.Description
 	}
+
+	HellfireIncinerationDebuff: {
+		// DisplayName: Hellfire Incineration Debuff
+		// Description: Mods.helluvia01.Buffs.HellfireIncinerationDebuff.Description
+	}
+
+	DeicideBlackFlameDebuff: {
+		// DisplayName: Deicide Black Flame Debuff
+		// Description: Mods.helluvia01.Buffs.DeicideBlackFlameDebuff.Description
+	}
+
+	ToxynDebuff: {
+		// DisplayName: Toxyn Debuff
+		// Description: Mods.helluvia01.Buffs.ToxynDebuff.Description
+	}
+
+	PrimordialFlameDebuff: {
+		// DisplayName: Primordial Flame Debuff
+		// Description: Mods.helluvia01.Buffs.PrimordialFlameDebuff.Description
+	}
 }
 
 DamageClasses: {
 	// OccultDamageClass.DisplayName: occult damage
 	// WandDamage.DisplayName: wand damage
+	// FaithDamageClass.DisplayName: faith damage
+	// DaggerDamageClass.DisplayName: dagger damage
 }
 
 Witness: {
@@ -732,6 +1221,19 @@ NPCs: {
 	// AzureFamiliarNPC.DisplayName: Azure Familiar N P C
 	// AzureInquisitorNPC.DisplayName: Azure Inquisitor N P C
 	// AzurePriestNPC.DisplayName: Azure Priest N P C
+	// SanctuaryAcolyte.DisplayName: Sanctuary Acolyte
+	// SanctuaryArchivist.DisplayName: Sanctuary Archivist
+	// SanctuaryCustodian.DisplayName: Sanctuary Custodian
+	// SanctuaryGatekeeper.DisplayName: Sanctuary Gatekeeper
+	// SanctuaryHospitaler.DisplayName: Sanctuary Hospitaler
+	// SanctuaryInstructor.DisplayName: Sanctuary Instructor
+	// SanctuaryPrelate.DisplayName: Sanctuary Prelate
+	// SanctuaryQuartermaster.DisplayName: Sanctuary Quartermaster
+	// SanctuaryScribe.DisplayName: Sanctuary Scribe
+	// SanctuarySentinel.DisplayName: Sanctuary Sentinel
+	// SanctuarySteward.DisplayName: Sanctuary Steward
+	// SanctuaryWatchCaptain.DisplayName: Sanctuary Watch Captain
+	// SapphireArbiterBoss.DisplayName: The Zero Axiom
 }
 
 Biomes: {

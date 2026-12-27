@@ -15,7 +15,8 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaAmuletWardOrbProjectile
 {
-    private const int Shots = 15, Jump = 9, Telegraph = 29, Locked = 21, Fire = 12;
+    // Задержка перед выстрелом лазера увеличена на +20% (Telegraph: 29 -> 35 тиков, Locked: 21 -> 25 тиков)
+    private const int Shots = 15, Jump = 9, Telegraph = 35, Locked = 25, Fire = 12;
     private const int Cycle = Jump + Telegraph + Fire, Crack = 24;
     private const int BreakAt = Shots * Cycle + Crack, GatherAt = BreakAt + 12 * 60;
     // Three two-tick accents with fourteen normal-color ticks between them.
@@ -75,7 +76,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         writer.Write(_aim);
         writer.Write(_fieldAnchored);
         writer.Write(_fieldSequence);
-        if(SlotIndex==2) writer.Write(subject);
+        if (SlotIndex == 2) writer.Write(subject);
     }
 
     public override void ReceiveExtraAI(BinaryReader reader)
@@ -89,7 +90,7 @@ public sealed partial class MinaAmuletWardOrbProjectile
         ushort sequence = reader.ReadUInt16();
         if (_fieldSequence != sequence) _fracturePlayed = _blastPlayed = false;
         _fieldSequence = sequence;
-        if(SlotIndex==2) subject=reader.ReadInt32();
+        if (SlotIndex == 2) subject = reader.ReadInt32();
     }
 
     private void AnchorField(Vector2 center)
@@ -379,4 +380,3 @@ public sealed partial class MinaAmuletWardOrbProjectile
         EffectDrawing.DrawSharpCrossFlare(sc, 0f, 0.16f, 156f * split, 9f, Blood, Ruby, Color.White, split);
     }
 }
-

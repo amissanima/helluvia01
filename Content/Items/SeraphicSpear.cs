@@ -60,38 +60,51 @@ public sealed class SeraphicWingedSpear : CustomMeleeWeapon
         return base.CanUseItem(player);
     }
 
-    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position,
-        Vector2 velocity, int type, int damage, float knockback)
+   public override bool Shoot(
+    Player player,
+    EntitySource_ItemUse_WithAmmo source,
+    Vector2 position,
+    Vector2 velocity,
+    int type,
+    int damage,
+    float knockback)
+{
+    var comboPlayer = player.GetModPlayer<MeleeComboPlayer>();
+
+    // ПКМ: вход/выход из раскрытой стойки (выход возможен только спустя 30 сек)
+    if (player.altFunctionUse == 2)
     {
-        // ПКМ: вход/выход из раскрытой стойки (выход возможен только спустя 30 сек)
-        if (player.altFunctionUse == 2)
-        {
-            player.GetModPlayer<SeraphicSpearPlayer>().ToggleUnleashStance(damage, knockback);
-            return false;
-        }
-
-        // ЛКМ: комбо из 2 колющих выпадов (0, 1) и 1 горизонтального удара (2)
-        if (player.whoAmI == Main.myPlayer)
-        {
-            Vector2 aimDir = (Main.MouseWorld - player.MountedCenter).SafeNormalize(Vector2.UnitX * player.direction);
-            int step = _comboCounter % 3;
-            _comboCounter++;
-
-            Projectile.NewProjectile(
-                source,
-                player.MountedCenter,
-                aimDir,
-                ModContent.ProjectileType<SeraphicSpearHoldout>(),
-                damage,
-                knockback,
-                player.whoAmI,
-                ai0: step,
-                ai1: Type
-            );
-        }
-
+        comboPlayer.ResetCombo();
+        player.GetModPlayer<SeraphicSpearPlayer>().ToggleUnleashStance(damage, knockback);
         return false;
     }
+
+    // ЛКМ: комбо из 2 колющих выпадов (0, 1) и 1 горизонтального удара (2)
+    if (player.whoAmI == Main.myPlayer)
+    {
+        Vector2 aimDir = (Main.MouseWorld - player.MountedCenter).SafeNormalize(Vector2.UnitX * player.direction);
+        int step = comboPlayer.AdvanceCustomCombo(
+            Type,
+            comboCount: 3,
+            durationTicks: player.itemAnimationMax,
+            comboWindowTicks: 30
+        );
+
+        Projectile.NewProjectile(
+            source,
+            player.MountedCenter,
+            aimDir,
+            ModContent.ProjectileType<SeraphicSpearHoldout>(),
+            damage,
+            knockback,
+            player.whoAmI,
+            ai0: step,
+            ai1: Type
+        );
+    }
+
+    return false;
+}
 
     public override void ModifyTooltips(List<TooltipLine> tooltips)
     {

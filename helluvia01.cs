@@ -10,6 +10,7 @@ using helluvia01.Content.Mechanics.Tower.Runtime;
 using helluvia01.Content.Particles;
 using helluvia01.Content.Projectiles;
 using helluvia01.Content.Mechanics.Righteousness;
+using helluvia01.Content.Mechanics.Accessories;
 
 namespace helluvia01
 {
@@ -26,7 +27,8 @@ namespace helluvia01
         MinaCommittedPalm = 9,
         MinaPalmLaunch = 10,
         Righteousness = 11,
-        AzureAmbush = 12
+        AzureAmbush = 12,
+        KogHook = 13
     }
 
     public class helluvia01 : Mod
@@ -112,6 +114,10 @@ namespace helluvia01
                     
                 case ModPacketType.AzureAmbush:
                     AzureAmbushPackets.Receive(reader);
+                    break;
+
+                case ModPacketType.KogHook:
+                    KogHookPackets.Receive(reader, whoAmI);
                     break;
             }
         }

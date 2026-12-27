@@ -14,10 +14,12 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    private const int Phase2RushDurationTicks = 900;     // 15.0 секунд безостановочных рывков
-    private const int Phase2StaggerDurationTicks = 360;  // 6.0 секунд стаггера при безупречном прохождении!
+    private const int Phase2RushIntroGraceTicks = 120; // 2.0 штрафные секунды на подготовку до первого рывка!
+    private const int Phase2RushDurationTicks = 900;   // 15.0 секунд безостановочных рывков
+    private const int Phase2RushTotalTicks = Phase2RushIntroGraceTicks + Phase2RushDurationTicks;
+    private const int Phase2StaggerDurationTicks = 360; // 6.0 секунд стаггера при безупречном прохождении!
     private const float Phase2StaggerDamageMultiplier = 0.60f; // Мина получает 60% урона во время стаггера
-    private const float FlawlessParryPercentDamage = 0.04f;    // 4% макс. HP Мины за каждое парирование под FLAWLESS ADVANCE!
+    private const float FlawlessParryPercentDamage = 0.04f; // 4% макс. HP Мины за каждое парирование под FLAWLESS ADVANCE!
 
     // Погрешность расширенного закреплённого сектора: +8.5° в каждую сторону (итого 62° вместо 45°)
     private const float Phase2SectorGraceRad = 0.14835f; // ~8.5 градусов
@@ -66,19 +68,21 @@ public sealed partial class MinaTheWitchBoss
     internal bool IsPhase2Staggered => _state == BossPhaseState.Phase2Transition_MeditationHell && _p2StaggerActive;
     internal bool IsPhase2RushActive => _state == BossPhaseState.Phase2Transition_MeditationHell && !_p2StaggerActive;
 
+    private int Phase2RushElapsed => Math.Max(0, _stateTimer - Phase2RushIntroGraceTicks);
+
     internal float Phase2StaggerProgress => !IsPhase2Staggered
         ? 0f
         : Math.Clamp(1f - _p2StaggerTicks / (float)Phase2StaggerDurationTicks, 0f, 1f);
 
-    internal float Phase2DriveProgress => !IsPhase2RushActive ? 0f : Math.Clamp(_stateTimer / (float)Phase2RushDurationTicks, 0f, 1f);
-    internal float Phase2RemainingRatio => !IsPhase2RushActive ? 0f : Math.Clamp(1f - _stateTimer / (float)Phase2RushDurationTicks, 0f, 1f);
+    internal float Phase2DriveProgress => !IsPhase2RushActive ? 0f : Math.Clamp(Phase2RushElapsed / (float)Phase2RushDurationTicks, 0f, 1f);
+    internal float Phase2RemainingRatio => !IsPhase2RushActive ? 0f : Math.Clamp(1f - Phase2RushElapsed / (float)Phase2RushDurationTicks, 0f, 1f);
     internal float Phase2DashSurge => _p2DashSurge;
     internal float Phase2ParryFlash => _p2ParryFlash;
 
     internal float Phase2CompassAlpha => !IsPhase2RushActive
         ? 0f
-        : MathHelper.SmoothStep(0f, 1f, Math.Clamp(_stateTimer / 12f, 0f, 1f))
-          * MathHelper.SmoothStep(1f, 0f, Math.Clamp((_stateTimer - (Phase2RushDurationTicks - 14)) / 14f, 0f, 1f));
+        : MathHelper.SmoothStep(0f, 1f, Math.Clamp(_stateTimer / 18f, 0f, 1f))
+          * MathHelper.SmoothStep(1f, 0f, Math.Clamp((Phase2RushElapsed - (Phase2RushDurationTicks - 14)) / 14f, 0f, 1f));
 
     internal static readonly string[] SectorComboLabels =
     [
@@ -122,10 +126,6 @@ public sealed partial class MinaTheWitchBoss
 
     internal void ClearPhase2SectorLock() => _p2HasLockedSector = false;
 
-    /// <summary>
-    /// Фиксирует угол и сектор в самый момент, когда Мина остановилась и решила сделать атакующий рывок в игрока.
-    /// Пока тикает крест-предупреждение и идёт выпад, сектор НЕ перескакивает из-за падения или мелких движений игрока!
-    /// </summary>
     private void BeginPhase2PalmStrike(Player target)
     {
         Vector2 fromPlayer = NPC.Center - target.Center;
@@ -138,11 +138,6 @@ public sealed partial class MinaTheWitchBoss
         BeginPalmCharge(PalmStarLeadTicks);
     }
 
-    /// <summary>
-    /// Возвращает активный сектор для компаса и шейдера:
-    /// во время зарядки и выпада держит ЖЁСТКО ЗАКРЕПЛЁННЫЙ сектор (isLocked = true),
-    /// а во время обычных финтов плавно отслеживает текущую позицию Мины.
-    /// </summary>
     internal int GetActivePhase2DisplaySector(Vector2 playerCenter, out bool isLocked)
     {
         if (_p2HasLockedSector && (_charge > 0 || _isSuddenStrikeActive))
@@ -155,17 +150,6 @@ public sealed partial class MinaTheWitchBoss
         return GetSectorFromPlayerToPoint(playerCenter, NPC.Center);
     }
 
-    /// <summary>
-    /// Строит битовую маску допустимых 45°-секторов для уклонения от рывка Мины в 2-й переходной фазе:
-    /// 1) ВСЕГДА засчитывает закреплённый при остановке Мины сектор (_p2LockedSector),
-    ///    даже если игрок за время креста упал ниже или сместился в сторону;
-    /// 2) Даёт угловую погрешность на мелкие движения/падение игрока:
-    ///    - если из-за падения фактический вектор к Мине при вылете перешёл в соседний сектор (±1),
-    ///      допускает и закреплённый, и этот один новый соседний сектор;
-    ///    - если угол атаки изначально или к моменту вылета находится в пограничной полосе (±8.5° от стыка),
-    ///      прощает этот ближайший соседний сектор.
-    ///    Если же Мина атакует из чистого центра сектора без смещения — по-прежнему требуется ровно 1 сектор!
-    /// </summary>
     internal byte BuildPhase2AllowedSectorMask(Player target, Vector2 strikeOrigin)
     {
         int locked = _p2HasLockedSector
@@ -190,7 +174,7 @@ public sealed partial class MinaTheWitchBoss
             {
                 float nowAngle = nowVec.ToRotation();
                 float diff = MathHelper.WrapAngle(nowAngle - SectorCenterAngle(locked));
-                float innerStrictHalf = (MathHelper.Pi / 8f) - Phase2SectorGraceRad; // 22.5° - 8.5° = 14.0°
+                float innerStrictHalf = (MathHelper.Pi / 8f) - Phase2SectorGraceRad;
                 if (MathF.Abs(diff) > innerStrictHalf)
                 {
                     int neighbor = diff > 0f ? ((locked + 1) & 7) : ((locked + 7) & 7);
@@ -199,7 +183,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // Если сама точка остановки была в пограничной зоне (±8.5° от стыка) — тоже прощаем ближайший стык
         if (_p2HasLockedSector)
         {
             float lockedDiff = MathHelper.WrapAngle(_p2LockedAngle - SectorCenterAngle(locked));
@@ -216,7 +199,7 @@ public sealed partial class MinaTheWitchBoss
 
     internal void NotifyPhase2RushHit()
     {
-        if (IsPhase2RushActive)
+        if (IsPhase2RushActive && _stateTimer >= Phase2RushIntroGraceTicks)
             _p2RushPlayerHit = true;
     }
 
@@ -227,9 +210,6 @@ public sealed partial class MinaTheWitchBoss
         PulseCamera(clashWorld, Vector2.UnitY, 10f + Math.Min(streak, 5) * 1.6f, 20f, 10);
     }
 
-    /// <summary>
-    /// Наносит Мине 4% её максимального HP от контратаки парированием под баффом FLAWLESS ADVANCE.
-    /// </summary>
     internal void ApplyFlawlessAdvanceParryDamage(Player attacker, Vector2 strikeDir)
     {
         if (!NPC.active || IsInvulnerablePhase || _state == BossPhaseState.DeathSupernova)
@@ -385,6 +365,8 @@ public sealed partial class MinaTheWitchBoss
 
         NPC.velocity = Vector2.Zero;
         NPC.dontTakeDamage = true;
+        NPC.damage = 0;
+        SetAnimState(MinaAnimState.Hover, forceRestart: true);
 
         MinaAudio.PlayOneShot(MinaCue.MeditationBurst, NPC.Center);
         PulseCamera(target.Center, Vector2.UnitY, 18f, 16f, 20);
@@ -396,14 +378,15 @@ public sealed partial class MinaTheWitchBoss
             ScreenPostProcessSystem.RequestSoftScreenFlash(Visuals.Palette.AmuletRuby, 0.24f, 1, 14, target.Center);
         }
 
-        LaunchPhase2RushDash(target, reverse180: false);
+        // Не запускаем рывок мгновенно — даём игроку 2.0 штрафные секунды (Phase2RushIntroGraceTicks = 120)!
+        NPC.netUpdate = true;
     }
 
     internal void TriggerFlawlessStagger(Player target)
     {
         FlawlessPhase2RushAchieved = true;
         _p2StaggerActive = true;
-        _p2StaggerTicks = Phase2StaggerDurationTicks; // Ровно 6 секунд!
+        _p2StaggerTicks = Phase2StaggerDurationTicks;
 
         ResetAttackTransientState();
         _p2CancelAtTick = 0;
@@ -504,15 +487,40 @@ public sealed partial class MinaTheWitchBoss
         }
 
         // =====================================================================
-        // ОСНОВНАЯ 15-СЕКУНДНАЯ ФАЗА БЕЗОСТАНОВОЧНЫХ РЫВКОВ
+        // 2.0 ШТРАФНЫЕ СЕКУНДЫ ПЕРЕД НАЧАЛОМ РЫВКОВ (игрок видит компас и готовится!)
         // =====================================================================
         NPC.dontTakeDamage = true;
 
+        if (_stateTimer < Phase2RushIntroGraceTicks)
+        {
+            NPC.damage = 0;
+            Vector2 hoverGoal = target.Center + new Vector2(0f, -310f + MathF.Sin(_stateTimer * 0.08f) * 14f);
+            Vector2 delta = hoverGoal - NPC.Center;
+            if (delta.Length() > 18f)
+                delta = Vector2.Normalize(delta) * 18f;
+            NPC.velocity = Vector2.Lerp(NPC.velocity, delta, 0.14f);
+            NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.22f);
+            NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
+            SetAnimState(MinaAnimState.Hover);
+            return;
+        }
+
+        if (_stateTimer == Phase2RushIntroGraceTicks)
+        {
+            TriggerPhase2ActWave(target.Center, style: 0);
+            LaunchPhase2RushDash(target, reverse180: false);
+            return;
+        }
+
+        // =====================================================================
+        // ОСНОВНАЯ 15-СЕКУНДНАЯ ФАЗА БЕЗОСТАНОВОЧНЫХ РЫВКОВ
+        // =====================================================================
+        int rushTick = Phase2RushElapsed;
         float drive = Phase2DriveProgress;
         if (!Main.dedServ)
             ScreenPostProcessSystem.TriggerEdgeDepth(target.Center, MathHelper.Lerp(0.38f, 0.76f, drive), 1.24f, 0.16f);
 
-        if (_stateTimer == Phase2Act2Tick)
+        if (rushTick == Phase2Act2Tick)
         {
             TriggerPhase2ActWave(target.Center, style: 1);
             MinaAudio.PlayOneShot(MinaCue.MeditationBurst, target.Center);
@@ -522,7 +530,7 @@ public sealed partial class MinaTheWitchBoss
             if (!Main.dedServ)
                 ScreenPostProcessSystem.RequestSoftScreenFlash(Visuals.Palette.AmuletRuby, 0.20f, 1, 12, target.Center);
         }
-        else if (_stateTimer == Phase2Act3Tick)
+        else if (rushTick == Phase2Act3Tick)
         {
             TriggerPhase2ActWave(target.Center, style: 2);
             MinaAudio.PlayOneShot(MinaCue.MeditationBurst, target.Center);
@@ -535,7 +543,7 @@ public sealed partial class MinaTheWitchBoss
                 ScreenPostProcessSystem.RequestSoftScreenFlash(Visuals.Palette.AmuletGold, 0.26f, 1, 16, target.Center);
         }
 
-        if (_stateTimer >= Phase2RushDurationTicks && !PalmPursuing && _charge == 0)
+        if (rushTick >= Phase2RushDurationTicks && !PalmPursuing && _charge == 0)
         {
             if (!_p2RushPlayerHit)
             {
@@ -633,9 +641,9 @@ public sealed partial class MinaTheWitchBoss
                 NPC.rotation = 0f;
                 NPC.damage = Balance.BaseContactDamage;
 
-                if (_stateTimer < Phase2RushDurationTicks - 8)
+                if (rushTick < Phase2RushDurationTicks - 8)
                 {
-                    int maxFeints = _stateTimer >= Phase2Act3Tick ? 4 : 5;
+                    int maxFeints = rushTick >= Phase2Act3Tick ? 4 : 5;
                     _p2FeintsBeforeStrike = Main.rand.Next(2, maxFeints);
                     LaunchPhase2RushDash(target, reverse180: false);
                 }
@@ -687,7 +695,7 @@ public sealed partial class MinaTheWitchBoss
                 float distToPlayer = Vector2.Distance(NPC.Center, target.Center);
                 bool canStrikeNow = _p2CancelIntoStrike
                     && distToPlayer >= 200f
-                    && _stateTimer < Phase2RushDurationTicks - (PalmStarLeadTicks + 14);
+                    && rushTick < Phase2RushDurationTicks - (PalmStarLeadTicks + 14);
 
                 if (canStrikeNow)
                 {
@@ -709,15 +717,15 @@ public sealed partial class MinaTheWitchBoss
                 NPC.velocity = Vector2.Zero;
                 NPC.rotation = 0f;
 
-                if (--_p2FeintsBeforeStrike <= 0 && _stateTimer < Phase2RushDurationTicks - (PalmStarLeadTicks + 14))
+                if (--_p2FeintsBeforeStrike <= 0 && rushTick < Phase2RushDurationTicks - (PalmStarLeadTicks + 14))
                 {
-                    int maxFeints = _stateTimer >= Phase2Act3Tick ? 4 : 5;
+                    int maxFeints = rushTick >= Phase2Act3Tick ? 4 : 5;
                     _p2FeintsBeforeStrike = Main.rand.Next(2, maxFeints);
                     BeginPhase2PalmStrike(target);
                 }
                 else
                 {
-                    float revChance = _stateTimer >= Phase2Act3Tick ? 0.48f : 0.40f;
+                    float revChance = rushTick >= Phase2Act3Tick ? 0.48f : 0.40f;
                     bool snapReverse = Main.rand.NextFloat() < revChance;
                     LaunchPhase2RushDash(target, reverse180: snapReverse);
                 }
@@ -733,6 +741,7 @@ public sealed partial class MinaTheWitchBoss
         ClearPhase2SectorLock();
         Vector2 start = NPC.Center;
         Vector2 dest;
+        int rushTick = Phase2RushElapsed;
 
         if (reverse180)
         {
@@ -763,9 +772,9 @@ public sealed partial class MinaTheWitchBoss
             ? delta.ToRotation()
             : (target.Center - start).SafeNormalize(Vector2.UnitX).ToRotation();
 
-        int minDur = _stateTimer >= Phase2Act3Tick ? 7 : (_stateTimer >= Phase2Act2Tick ? 8 : 9);
+        int minDur = rushTick >= Phase2Act3Tick ? 7 : (rushTick >= Phase2Act2Tick ? 8 : 9);
         int maxDur = minDur + 4;
-        float cancelChance = _stateTimer >= Phase2Act3Tick ? 0.68f : (_stateTimer >= Phase2Act2Tick ? 0.60f : 0.52f);
+        float cancelChance = rushTick >= Phase2Act3Tick ? 0.68f : (rushTick >= Phase2Act2Tick ? 0.60f : 0.52f);
 
         _isFeintDashing = true;
         _feintDashTicks = 0;

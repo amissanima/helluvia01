@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using helluvia01.Content.Mechanics;
 using Microsoft.Xna.Framework;
@@ -13,20 +14,25 @@ namespace helluvia01.Content.Projectiles;
 public abstract class MeleeSwingProjectile : ModProjectile
 {
     protected int BladeType => (int)Projectile.ai[2];
-    protected MeleeWeaponProfile Profile => MeleeWeaponProfile.For(BladeType);
+    protected MeleeWeaponProfile? Profile => MeleeWeaponProfile.For(BladeType);
     private float ItemScale => Projectile.velocity.Length();
     public override string Texture => "Terraria/Images/Item_1";
+
     private int age;
     private int hitstopTimer;
+
     protected float Progress { get; private set; }
     protected float PreviousProgress { get; private set; }
     protected float AimAngle { get; private set; }
     protected float Handedness { get; private set; }
     protected Player Owner => Main.player[Projectile.owner];
     protected int Stroke => (int)Projectile.ai[0];
-    protected bool Casting => Profile.Alternate != null && Stroke == Profile.ComboCount;
-    protected MeleeStroke Move => Casting ? Profile.Alternate : Profile.Primary(Stroke);
-    protected float EdgeLength => (Profile.Length ?? 40f) * Projectile.scale;
+    protected bool Casting => Profile?.Alternate != null && Stroke == Profile.ComboCount;
+    protected MeleeStroke Move => Casting ? Profile!.Alternate! : Profile!.Primary(Stroke);
+    protected float EdgeLength => (Profile?.Length ?? 40f) * Projectile.scale;
+
+    protected float CutProgress =>
+        MathHelper.Clamp((Progress - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
 
     protected Vector2 BladeScale2D
     {
@@ -36,14 +42,14 @@ public abstract class MeleeSwingProjectile : ModProjectile
             if (Move.PerspectiveTilt <= 0f)
                 return new Vector2(s, s);
 
-            // В середине удара клинок разворачивается в горизонтальную плоскость (сжимается по Y и чуть вытягивается по X)
-            float cutT = MathHelper.Clamp((Progress - Move.Start) / (Move.End - Move.Start), 0f, 1f);
-            float plane = MathF.Sin(cutT * MathHelper.Pi);
+            float plane = MathF.Sin(CutProgress * MathHelper.Pi);
             float tilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * plane;
             return new Vector2(s * (1f + tilt * 0.18f), s * (1f - tilt));
         }
     }
-    protected bool Cutting => Profile != null && (Move.ContactDamage ?? true) && Progress > Move.Start && PreviousProgress < Move.End;
+
+    protected bool Cutting =>
+        Profile != null && (Move.ContactDamage ?? true) && Progress > Move.Start && PreviousProgress < Move.End;
 
     protected void TriggerHitstop(int ticks) => hitstopTimer = Math.Max(hitstopTimer, ticks);
 
@@ -86,12 +92,12 @@ public abstract class MeleeSwingProjectile : ModProjectile
         if (hitstopTimer > 0)
         {
             hitstopTimer--;
-            Projectile.timeLeft++; // Не даём прожектайлу исчезнуть до завершения анимации
+            Projectile.timeLeft++;
             player.ChangeDir(Projectile.spriteDirection);
             Handedness = player.direction * player.gravDir;
             player.heldProj = Projectile.whoAmI;
-            player.SetCompositeArmFront(true, Player.CompositeArmStretchAmount.Full, ArmRotation(Projectile.rotation));
-            Projectile.Center = HandAt(Projectile.rotation);
+            player.SetCompositeArmFront(true, ArmStretch, ArmRotation(Projectile.rotation));
+            Projectile.Center = HandAt(Projectile.rotation, Progress);
             if (!Main.dedServ)
                 UpdateEffects();
             return;
@@ -104,6 +110,7 @@ public abstract class MeleeSwingProjectile : ModProjectile
             AimAngle = Projectile.velocity.ToRotation();
             Projectile.spriteDirection = Projectile.velocity.X == 0f ? player.direction : Math.Sign(Projectile.velocity.X);
         }
+
         PreviousProgress = Progress;
         Progress = Math.Min(1f, ++age / (float)duration);
         player.ChangeDir(Projectile.spriteDirection);
@@ -112,10 +119,14 @@ public abstract class MeleeSwingProjectile : ModProjectile
         Projectile.scale = (Profile.Scale ?? 1f) * ItemScale;
         player.heldProj = Projectile.whoAmI;
         player.SetCompositeArmFront(true, ArmStretch, ArmRotation(Projectile.rotation));
-        Projectile.Center = HandAt(Projectile.rotation);
+        Projectile.Center = HandAt(Projectile.rotation, Progress);
 
         if (Move.ActionTime is float trigger && PreviousProgress < trigger && Progress >= trigger)
+        {
             OnAction();
+            Move.OnActionCustom?.Invoke(BuildContext());
+        }
+
         if (!Main.dedServ)
         {
             if (Cutting && PreviousProgress <= Move.Start && Profile.SwingSound is { } sound)
@@ -135,50 +146,171 @@ public abstract class MeleeSwingProjectile : ModProjectile
 
     protected virtual Player.CompositeArmStretchAmount ArmStretch => Player.CompositeArmStretchAmount.Full;
 
-    protected virtual Vector2 HandAt(float angle)
+    protected float ReachExtendAt(float t)
+    {
+        if (Move.ReachExtend == 0f)
+            return 0f;
+
+        float cutT = MathHelper.Clamp((t - Move.Start) / Math.Max(0.001f, Move.End - Move.Start), 0f, 1f);
+        return Move.ReachExtend * MathF.Sin(cutT * MathHelper.Pi) * ItemScale;
+    }
+
+    protected virtual Vector2 HandAt(float angle) => HandAt(angle, Progress);
+
+    protected Vector2 HandAt(float angle, float progressT)
     {
         Player player = Owner;
         Vector2 hand = player.GetFrontHandPosition(ArmStretch, ArmRotation(angle));
         if (player.gravDir < 0f)
             hand.Y = 2f * player.Center.Y - hand.Y;
-        return player.RotatedRelativePoint(hand);
+
+        Vector2 baseHand = player.RotatedRelativePoint(hand);
+        float extend = ReachExtendAt(progressT);
+        return extend != 0f ? baseHand + angle.ToRotationVector2() * extend : baseHand;
+    }
+
+    /// <summary>
+    /// Единый расчёт направления взмаха, пройденной дуги, 2.5D-наклона и затухания трейла.
+    /// </summary>
+    protected bool TryComputeSwingArc(
+        out int swingDir,
+        out float absCurrentSwept,
+        out float dynamicTilt,
+        out float fadeIn,
+        out float fadeOut)
+    {
+        swingDir = 0;
+        absCurrentSwept = 0f;
+        dynamicTilt = 0f;
+        fadeIn = 0f;
+        fadeOut = 0f;
+
+        if (Progress <= Move.Start)
+            return false;
+
+        const int angleSamples = 8;
+        float swept = 0f;
+        float prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, Move.End, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            swept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        swingDir = Math.Sign(swept);
+        if (swingDir == 0)
+            return false;
+
+        float cutProgressT = Math.Min(Progress, Move.End);
+        float currentSwept = 0f;
+        prevAngle = AngleAt(Move.Start);
+        for (int i = 1; i <= angleSamples; i++)
+        {
+            float sampleT = MathHelper.Lerp(Move.Start, cutProgressT, i / (float)angleSamples);
+            float nextAngle = AngleAt(sampleT);
+            currentSwept += MathHelper.WrapAngle(nextAngle - prevAngle);
+            prevAngle = nextAngle;
+        }
+
+        absCurrentSwept = MathF.Abs(currentSwept);
+        fadeIn = MathHelper.SmoothStep(0f, 1f, Math.Clamp((Progress - Move.Start) / 0.12f, 0f, 1f));
+        fadeOut = Progress <= Move.End
+            ? 1f
+            : 1f - MathHelper.SmoothStep(0f, 1f, Math.Clamp((Progress - Move.End) / 0.14f, 0f, 1f));
+
+        if (Move.PerspectiveTilt > 0f)
+            dynamicTilt = MathHelper.Clamp(Move.PerspectiveTilt, 0f, 0.85f) * MathF.Sin(CutProgress * MathHelper.Pi);
+
+        return absCurrentSwept >= 0.06f && (fadeIn * fadeOut) > 0.01f;
+    }
+
+    protected MeleeSwingContext BuildContext()
+    {
+        TryComputeSwingArc(out int swingDir, out float swept, out float dynamicTilt, out float fadeIn, out float fadeOut);
+        Vector2 bladeDir = Projectile.rotation.ToRotationVector2();
+        float awaken = Owner.GetModPlayer<MeleeComboPlayer>().AwakeningCharge;
+
+        return new MeleeSwingContext
+        {
+            Projectile = Projectile,
+            Owner = Owner,
+            Profile = Profile!,
+            Move = Move,
+            BladeType = BladeType,
+            Stroke = Stroke,
+            IsFinisher = !Casting && Stroke >= Profile!.ComboCount - 1,
+            IsCasting = Casting,
+            Cutting = Cutting,
+            Progress = Progress,
+            PreviousProgress = PreviousProgress,
+            CutProgress = CutProgress,
+            AimAngle = AimAngle,
+            CurrentAngle = Projectile.rotation,
+            Handedness = Handedness,
+            EdgeLength = EdgeLength,
+            BladeScale2D = BladeScale2D,
+            PivotWorld = Projectile.Center,
+            TipWorld = Projectile.Center + bladeDir * EdgeLength,
+            BladeDir = bladeDir,
+            SwingDirection = swingDir,
+            CurrentSweptRadians = swept,
+            DynamicTilt = dynamicTilt,
+            TrailFade = fadeIn * fadeOut,
+            AwakeningCharge = awaken
+        };
     }
 
     public override bool? Colliding(Rectangle projHitbox, Rectangle targetHitbox)
     {
-        if (!Cutting)
-            return false;
-        float reach = EdgeLength + 5f;
-        Vector2 nearest = Vector2.Clamp(Projectile.Center, targetHitbox.TopLeft(), targetHitbox.BottomRight());
-        if (Vector2.DistanceSquared(nearest, Projectile.Center) > (reach + 32f) * (reach + 32f))
+        if (!Cutting || Profile == null)
             return false;
 
-        float start = AngleAt(Math.Max(Move.Start, PreviousProgress));
-        float end = AngleAt(Math.Min(Move.End, Progress));
-        // Sweep the angular interval crossed this tick. Even a very fast prefix cannot skip a thin target.
-        int steps = Math.Max(1, (int)MathF.Ceiling(MathF.Abs(end - start) * reach / 7f));
+        float reach = EdgeLength + 5f;
+        float hitWidth = (Profile.HitBox ?? 10f) * ItemScale;
+
+        Vector2 nearest = Vector2.Clamp(Projectile.Center, targetHitbox.TopLeft(), targetHitbox.BottomRight());
+        if (Vector2.DistanceSquared(nearest, Projectile.Center) > (reach + hitWidth + 32f) * (reach + hitWidth + 32f))
+            return false;
+
+        float startT = Math.Max(Move.Start, PreviousProgress);
+        float endT = Math.Min(Move.End, Progress);
+        float startAngle = AngleAt(startT);
+        float endAngle = AngleAt(endT);
+
+        int steps = Math.Max(1, (int)MathF.Ceiling(MathF.Abs(endAngle - startAngle) * reach / 7f));
         for (int i = 0; i <= steps; i++)
         {
-            float angle = MathHelper.Lerp(start, end, i / (float)steps);
-            Vector2 grip = HandAt(angle);
+            float frac = i / (float)steps;
+            float t = MathHelper.Lerp(startT, endT, frac);
+            float angle = AngleAt(t);
+            Vector2 grip = HandAt(angle, t);
             Vector2 tip = grip + angle.ToRotationVector2() * reach;
             float distance = 0f;
             if (Collision.CheckAABBvLineCollision(targetHitbox.TopLeft(), targetHitbox.Size(), grip, tip,
-                10f * ItemScale, ref distance))
+                hitWidth, ref distance))
                 return true;
         }
         return false;
     }
 
-    public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers) =>
+    public override void ModifyHitNPC(NPC target, ref NPC.HitModifiers modifiers)
+    {
         modifiers.HitDirectionOverride = target.Center.X >= Owner.Center.X ? 1 : -1;
+        if (Move.DamageMultiplier != 1f)
+            modifiers.SourceDamage *= Move.DamageMultiplier;
+        if (Move.KnockbackMultiplier != 1f)
+            modifiers.Knockback *= Move.KnockbackMultiplier;
+    }
 
     public override bool PreDraw(ref Color lightColor)
     {
-        if (age == 0)
+        if (age == 0 || Profile == null)
             return false;
         DrawBehindBlade();
-        DrawBlade(lightColor);
+        if (!Profile.SuppressDefaultBladeSprite)
+            DrawBlade(lightColor);
         DrawOverBlade();
         return false;
     }
@@ -188,14 +320,13 @@ public abstract class MeleeSwingProjectile : ModProjectile
         Main.instance.LoadItem(BladeType);
         Texture2D texture = TextureAssets.Item[BladeType].Value;
         bool flip = Handedness < 0f;
-        Vector2 origin = Profile.Grip ?? new Vector2(0, texture.Height);
+        Vector2 origin = Profile!.Grip ?? new Vector2(0, texture.Height);
         if (flip)
             origin.Y = texture.Height - origin.Y;
 
         float baseRot = Projectile.rotation + ((flip ? 1 : -1) * (Profile.TipAngle ?? -MathHelper.PiOver4));
         SpriteEffects fx = flip ? SpriteEffects.FlipVertically : SpriteEffects.None;
 
-        // Лёгкая вибрация от напряжения в верхней точке замаха
         Vector2 jitter = Vector2.Zero;
         float windupCharge = 0f;
         if (Profile.HeavySwing?.WindupGlow == true && Progress < Move.Start)

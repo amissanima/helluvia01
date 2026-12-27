@@ -20,7 +20,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
 {
     private const int Slot = ImmunityCooldownID.Bosses;
     private const int PreLaunchGraceTicks = 5;
-    private const int EarlyDashMercyTicks = 8; // ~133 мс пощады за чуть ранний дэш в обычном состоянии и Чёрной сфере
+    private const int EarlyDashMercyTicks = 8; // ~133 мс пощады за чуть ранний дэш в обычном состоянии, Красной и Чёрной сферах
     private static ulong _nextStrike;
     private readonly Dictionary<int, DashWindow> _windows = new();
 
@@ -32,7 +32,7 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         internal readonly MinaTheWitchBoss Boss = boss;
         internal readonly ulong Sequence = sequence;
         internal readonly byte AllowedSectorMask = allowedSectorMask; // 0 = обычный рывок; >0 = битовая маска допустимых секторов 0..7
-        internal readonly float ToMinaAngle = toMinaAngle;            // Точное направление ОТ игрока В СТОРОНУ Мины
+        internal readonly float ToMinaAngle = toMinaAngle; // Точное направление ОТ игрока В СТОРОНУ Мины
         internal int Remaining = MinaTheWitchBoss.PalmPursuitTicks;
         internal bool Evaded;
         internal bool ResultReceived;
@@ -285,10 +285,12 @@ public sealed class MinaCommittedPalmPlayer : ModPlayer
         if (!Player.dead && _lastDashTick != 0)
         {
             ulong dashAge = Main.GameUpdateCount - _lastDashTick;
-            bool allowNormalOrBlackMercy = allowedSectorMask == 0 && !boss.IsPhase2RushActive && !boss.StarsOpen && !boss.IvorySkyActive;
+            // Исправлен баг 1-й фазы: во время звёзд/созвездий Красной сферы (`boss.StarsOpen`)
+            // сохраняем то же окно пощады `EarlyDashMercyTicks` — рывок Мины всегда честно блокируется!
+            bool allowNormalMercy = allowedSectorMask == 0 && !boss.IsPhase2RushActive && !boss.IvorySkyActive;
             bool preLaunchEvade =
                 (allowedSectorMask != 0 && dashAge <= PreLaunchGraceTicks && SectorMatchesMask(allowedSectorMask, _lastDashSector)) ||
-                (allowNormalOrBlackMercy && dashAge <= EarlyDashMercyTicks) ||
+                (allowNormalMercy && dashAge <= EarlyDashMercyTicks) ||
                 (allowedSectorMask == 0 && Player.HasBuff<FlawlessAdvanceBuff>() && dashAge <= PreLaunchGraceTicks);
 
             if (preLaunchEvade)

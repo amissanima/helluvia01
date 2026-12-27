@@ -13,15 +13,17 @@ using Terraria.UI;
 
 namespace helluvia01.Content.Mechanics;
 
-/// Настройки системы зарядов для любого предмета или способности.
+/// <summary>
+/// Настройки системы зарядов для любого предмета или способности (мечи, луки, арбалеты, IHasItemCharges).
+/// </summary>
 public sealed record ItemChargesProfile(
     int MaxCharges = 3,
-    int RechargeTicks = 15 * 60,        // Время восстановления 1 заряда в тиках (60 тиков = 1 сек)
-    int UseCooldownTicks = 4 * 60,      // Минимальная задержка между последовательными применениями
-    string? PoolKey = null,             // null = индивидуальные заряды для этого предмета; одинаковый ключ = общий пул
-    bool RechargeAllAtOnce = false,     // true = восстанавливает сразу все заряды по истечении таймера
+    int RechargeTicks = 15 * 60,
+    int UseCooldownTicks = 4 * 60,
+    string? PoolKey = null,
+    bool RechargeAllAtOnce = false,
     bool RefillOnEnterWorld = true,
-    string? ReadyLabel = null,          // Текст всплывающего уведомления (null = название предмета)
+    string? ReadyLabel = null,
     Color? ReadyColor = null,
     SoundStyle? ReadySound = null
 )
@@ -95,6 +97,19 @@ public sealed class ItemChargePlayer : ModPlayer
             state.RechargeTimer = 0;
     }
 
+    public void RefillAll(Item item, ItemChargesProfile profile)
+    {
+        var state = GetOrCreateState(item, profile);
+        state.Charges = Math.Max(1, profile.MaxCharges);
+        state.RechargeTimer = 0;
+    }
+
+    public void SetCooldown(Item item, ItemChargesProfile profile, int cooldownTicks)
+    {
+        var state = GetOrCreateState(item, profile);
+        state.CooldownTimer = Math.Max(state.CooldownTimer, Math.Max(0, cooldownTicks));
+    }
+
     public override void OnEnterWorld()
     {
         foreach (var state in _pools.Values)
@@ -147,9 +162,10 @@ public sealed class ItemChargePlayer : ModPlayer
         }
     }
 }
+
 /// <summary>
-/// Опциональный интерфейс для обычных ModItem (не наследующих CustomMeleeWeapon),
-/// чтобы система автоматически рисовала индикатор зарядов и строки в тултипе.
+/// Опциональный интерфейс для любых ModItem, чтобы система автоматически
+/// рисовала индикатор зарядов и строки в тултипе.
 /// </summary>
 public interface IHasItemCharges
 {
@@ -163,8 +179,11 @@ public static class ItemChargeHelper
         if (item.IsAir || item.ModItem == null)
             return null;
 
-        if (item.ModItem is CustomMeleeWeapon melee)
-            return melee.Profile.Charges;
+        if (item.ModItem is CustomMeleeWeapon melee && melee.Profile.Charges is { } meleeCharges)
+            return meleeCharges;
+
+        if (item.ModItem is CustomBowWeapon bow && bow.Profile.Charges is { } bowCharges)
+            return bowCharges;
 
         if (item.ModItem is IHasItemCharges charged)
             return charged.ChargesProfile;
@@ -185,11 +204,11 @@ public sealed class ItemChargeGlobalItem : GlobalItem
         int max = Math.Max(1, profile.MaxCharges);
 
         string status = state.Charges < max
-            ? $"Заряды: {state.Charges}/{max} (восстановление: {(profile.RechargeTicks - state.RechargeTimer) / 60f:0.0}с)"
-            : $"Заряды: {state.Charges}/{max}";
+            ? $"Charges: {state.Charges}/{max} (recharge: {(profile.RechargeTicks - state.RechargeTimer) / 60f:0.0}s)"
+            : $"Charges: {state.Charges}/{max}";
 
         if (state.CooldownTimer > 0)
-            status += $" | КД: {state.CooldownTimer / 60f:0.0}с";
+            status += $" | CD: {state.CooldownTimer / 60f:0.0}s";
 
         tooltips.Add(new TooltipLine(Mod, "ItemChargesInfo", status)
         {
@@ -233,12 +252,16 @@ public sealed class ItemChargeHudSystem : ModSystem
 
         Texture2D pixel = TextureAssets.MagicPixel.Value;
         Color activeColor = profile.ReadyColor ?? new Color(255, 205, 70);
-        Color cooldownColor = new(165, 115, 45);
-        Color emptyColor = new(32, 16, 10, 190);
+        Color cooldownColor = new(
+            (byte)Math.Clamp((int)(activeColor.R * 0.45f), 25, 255),
+            (byte)Math.Clamp((int)(activeColor.G * 0.45f), 25, 255),
+            (byte)Math.Clamp((int)(activeColor.B * 0.45f), 25, 255)
+        );
+        Color emptyColor = new(24, 14, 18, 195);
 
-        const int pipWidth = 12;
+        int pipWidth = max >= 6 ? 9 : 12;
         const int pipHeight = 4;
-        const int gap = 3;
+        int gap = max >= 6 ? 2 : 3;
 
         int totalWidth = max * pipWidth + (max - 1) * gap;
         Vector2 basePos = player.Bottom - Main.screenPosition + new Vector2(-totalWidth * 0.5f, 10f);
@@ -246,7 +269,7 @@ public sealed class ItemChargeHudSystem : ModSystem
         for (int i = 0; i < max; i++)
         {
             Rectangle bgRect = new((int)(basePos.X + i * (pipWidth + gap)), (int)basePos.Y, pipWidth, pipHeight);
-            Main.spriteBatch.Draw(pixel, new Rectangle(bgRect.X - 1, bgRect.Y - 1, bgRect.Width + 2, bgRect.Height + 2), Color.Black * 0.75f);
+            Main.spriteBatch.Draw(pixel, new Rectangle(bgRect.X - 1, bgRect.Y - 1, bgRect.Width + 2, bgRect.Height + 2), Color.Black * 0.78f);
             Main.spriteBatch.Draw(pixel, bgRect, emptyColor);
 
             if (i < state.Charges)
@@ -256,10 +279,9 @@ public sealed class ItemChargeHudSystem : ModSystem
             }
             else if (i == state.Charges)
             {
-                // Шкала заполнения следующего восстанавливающегося заряда
                 int fillW = (int)(pipWidth * state.RechargeProgress);
                 if (fillW > 0)
-                    Main.spriteBatch.Draw(pixel, new Rectangle(bgRect.X, bgRect.Y, fillW, pipHeight), activeColor * 0.48f);
+                    Main.spriteBatch.Draw(pixel, new Rectangle(bgRect.X, bgRect.Y, fillW, pipHeight), activeColor * 0.52f);
             }
         }
     }
