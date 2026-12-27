@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using Terraria;
+using Terraria.DataStructures;
 using Terraria.GameContent;
 using Terraria.GameContent.Bestiary;
 using Terraria.ID;
@@ -114,6 +115,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         || _miniMeditationActive;
 
     private bool IsInvulnerablePhase =>
+        !_readyToDie && (
         (_state == BossPhaseState.Phase2Transition_MeditationHell && !IsPhase2Staggered)
         || IsPhase3VoidInvulnerable
         || _state is BossPhaseState.IntroRitual
@@ -122,7 +124,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         or BossPhaseState.Desperate_SampoCollapse
         or BossPhaseState.Desperate_TrueAxiomApotheosis
         or BossPhaseState.Phase3Desperate_FinalAxiom
-        or BossPhaseState.DeathSupernova;
+        or BossPhaseState.DeathSupernova);
 
     private bool IsInMeditationVisual =>
         _state is BossPhaseState.IntroRitual
@@ -152,7 +154,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return true;
         }
 
-        if (IsPhase3DesperateReady)
+        if (IsPhase3DesperateCameraLocked)
         {
             center = _despArenaCenter;
             clampPlayerOnScreen = false;
@@ -200,7 +202,7 @@ public sealed partial class MinaTheWitchBoss : ModNPC
             return true;
         }
 
-        if (IsPhase3DesperateActive)
+        if (IsPhase3DesperateCameraLocked)
         {
             zoom = Phase3DesperateAct1Zoom;
             rate = 0.14f;
@@ -511,8 +513,15 @@ public sealed partial class MinaTheWitchBoss : ModNPC
                 target.Center + dir * 32f, dir.ToRotation(), target.whoAmI, confirmedDashHit);
     }
 
+    public override void OnSpawn(IEntitySource source)
+    {
+        DespawnAllHostileMobsForEncounter();
+    }
+
     private void InitializeEncounter(Player target)
     {
+        DespawnAllHostileMobsForEncounter();
+
         int maxOrbs = 0;
         for (int i = 0; i < Main.maxPlayers; i++)
         {
@@ -799,6 +808,9 @@ public sealed partial class MinaTheWitchBoss : ModNPC
 
     public override bool CheckDead()
     {
+        if (_readyToDie)
+            return true;
+
         if (_state == BossPhaseState.Phase3_StarlightCollapse && !_readyToDie)
         {
             NPC.life = 1;
@@ -830,9 +842,16 @@ public sealed partial class MinaTheWitchBoss : ModNPC
         return true;
     }
 
+    public override bool? DrawHealthBar(byte hbPosition, ref float scale, ref Vector2 position)
+    {
+        if (IsHiddenInWhiteAbyss || IsMinaHiddenForPhase3Transition || IsMinaHiddenForPhase3Desperate)
+            return false;
+        return null;
+    }
+
     public override bool PreDraw(SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
     {
-        if (IsHiddenInWhiteAbyss || IsMinaHiddenForPhase3Transition || IsPhase3DesperateStarFlightActive)
+        if (IsHiddenInWhiteAbyss || IsMinaHiddenForPhase3Transition || IsMinaHiddenForPhase3Desperate)
             return false;
 
         if (_state == BossPhaseState.DeathSupernova)

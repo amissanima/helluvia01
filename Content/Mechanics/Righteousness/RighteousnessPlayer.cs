@@ -23,6 +23,9 @@ public sealed class RighteousnessPlayer : ModPlayer
     private float _value;
     private int _driftTimer;
     private int _occultActivityTicks;
+    private int _tier1CorruptActivityTicks;
+    private float _tier1CorruptRatePeak;
+    private int _tier1UseImpulseCooldown;
     private int _devourCooldownTicks;
     private float _lastSyncedValue;
 
@@ -85,6 +88,26 @@ public sealed class RighteousnessPlayer : ModPlayer
         _occultActivityTicks = RighteousnessConfig.OccultWeaponActivityWindowTicks;
     }
 
+    /// <summary>
+    /// Фиксирует ношение или активное использование вещи 1-го уровня коррапта (AlignmentPhase.Tainted),
+    /// начисляющей коррапт-поинты вместо блокировки/убийства игрока.
+    /// </summary>
+    public void NotifyTier1CorruptItemActivity(float rateMultiplier = 1f, bool applyUseImpulse = false)
+    {
+        float mult = Math.Clamp(rateMultiplier, 0.25f, 3.0f);
+        _tier1CorruptActivityTicks = Math.Max(_tier1CorruptActivityTicks, RighteousnessConfig.OccultWeaponActivityWindowTicks);
+        _tier1CorruptRatePeak = MathF.Max(_tier1CorruptRatePeak, mult);
+
+        if (applyUseImpulse && _tier1UseImpulseCooldown <= 0)
+        {
+            _tier1UseImpulseCooldown = 90; // Не чаще раза в 1.5 сек при активной стрельбе/ударах
+            bool isAuthority = Main.netMode == NetmodeID.SinglePlayer ||
+                               (Main.netMode == NetmodeID.MultiplayerClient && Player.whoAmI == Main.myPlayer);
+            if (isAuthority)
+                ModifyRighteousness(RighteousnessConfig.Tier1CorruptUseImpulse * mult, sync: true);
+        }
+    }
+
     public void ModifyRighteousness(float delta, bool sync = true)
     {
         if (!float.IsFinite(delta) || MathF.Abs(delta) < 0.0001f)
@@ -134,10 +157,18 @@ public sealed class RighteousnessPlayer : ModPlayer
 
     public bool HasUnlockedAngelicReward(string rewardId) => _unlockedAngelicRewards.Contains(rewardId);
 
-    public bool TryEnforceCorruptionGate(Item item)
+    public bool TryEnforceCorruptionGate(Item item, bool isActiveUse = false)
     {
         if (item.ModItem is not ICorruptionGatedItem gated)
             return true;
+
+        // ВАЖНОЕ ПРАВИЛО: вещи с корраптом 1-го уровня (Tainted) можно свободно носить и использовать!
+        // Вместо пожирания они начисляют игроку коррапт-поинты.
+        if (RighteousnessConfig.IsWearableCorruptionGate(gated.RequiredCorruptionPhase))
+        {
+            NotifyTier1CorruptItemActivity(gated.Tier1CorruptionRateMultiplier, applyUseImpulse: isActiveUse);
+            return true;
+        }
 
         if (MeetsCorruptionRank(gated.RequiredCorruptionPhase))
             return true;
@@ -186,6 +217,9 @@ public sealed class RighteousnessPlayer : ModPlayer
     {
         _driftTimer = 0;
         _occultActivityTicks = 0;
+        _tier1CorruptActivityTicks = 0;
+        _tier1CorruptRatePeak = 0f;
+        _tier1UseImpulseCooldown = 0;
         _devourCooldownTicks = 0;
         LastDriftPerInterval = 0f;
         _lastSyncedValue = _value;
@@ -195,6 +229,16 @@ public sealed class RighteousnessPlayer : ModPlayer
     {
         if (_occultActivityTicks > 0)
             _occultActivityTicks--;
+
+        if (_tier1CorruptActivityTicks > 0)
+        {
+            _tier1CorruptActivityTicks--;
+            if (_tier1CorruptActivityTicks == 0)
+                _tier1CorruptRatePeak = 0f;
+        }
+
+        if (_tier1UseImpulseCooldown > 0)
+            _tier1UseImpulseCooldown--;
 
         if (_devourCooldownTicks > 0)
             _devourCooldownTicks--;
@@ -253,6 +297,38 @@ public sealed class RighteousnessPlayer : ModPlayer
 
         if (_occultActivityTicks > 0)
             total += RighteousnessConfig.ActiveOccultWeaponDelta;
+
+        // Считаем все надетые (броня + аксессуары) и удерживаемые в руке вещи 1-го уровня коррапта (Tainted)
+        float tier1Weight = 0f;
+        int equipSlots = Math.Min(10, Player.armor.Length);
+        for (int i = 0; i < equipSlots; i++)
+        {
+            Item eq = Player.armor[i];
+            if (eq != null && !eq.IsAir && eq.ModItem is ICorruptionGatedItem g
+                && RighteousnessConfig.IsWearableCorruptionGate(g.RequiredCorruptionPhase))
+            {
+                tier1Weight += Math.Clamp(g.Tier1CorruptionRateMultiplier, 0.25f, 3.0f);
+            }
+        }
+
+        if (Player.HeldItem is { IsAir: false, ModItem: ICorruptionGatedItem heldG }
+            && RighteousnessConfig.IsWearableCorruptionGate(heldG.RequiredCorruptionPhase))
+        {
+            tier1Weight += Math.Clamp(heldG.Tier1CorruptionRateMultiplier, 0.25f, 3.0f);
+        }
+        else if (_tier1CorruptActivityTicks > 0)
+        {
+            tier1Weight += MathF.Max(1f, _tier1CorruptRatePeak);
+        }
+
+        if (tier1Weight > 0f)
+        {
+            float tier1Delta = MathF.Max(
+                RighteousnessConfig.MaxTier1CorruptIntervalDelta,
+                RighteousnessConfig.Tier1CorruptItemDelta * tier1Weight
+            );
+            total += tier1Delta;
+        }
 
         return total;
     }

@@ -15,19 +15,18 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaAmuletWardOrbProjectile
 {
-    internal const int RhythmTicks = 900;      // 15.0 с — Акт 1
-    internal const int SqueezeTicks = 66;      // 1.1 с — кинематографичный слом арены -> Акт 2
+    internal const int RhythmTicks = 900; // 15.0 с — Акт 1
+    internal const int SqueezeTicks = 66; // 1.1 с — кинематографичный слом арены -> Акт 2
     internal const int TunnelStart = RhythmTicks + SqueezeTicks; // 966
-    private const int TunnelMaxTicks = 1800;   // 30 с максимум на оба забега (страховка)
+    private const int TunnelMaxTicks = 1800; // 30 с максимум на оба забега (страховка)
     private const int DockWhite = 60000;
 
-    internal const float TunnelHeightPx = 222f;     // -2 тайла сверху и -2 тайла снизу
-    internal const float TunnelFloorRaisePx = 32f;  // Подъём пола на 2 тайла при входе в Акт 2
-    internal const float Lap2NarrowPerSidePx = 16f; // +1 тайл сверху и +1 тайл снизу при схлопывании портала
+    internal const float TunnelHeightPx = 222f;
+    internal const float TunnelFloorRaisePx = 32f;
+    internal const float Lap2NarrowPerSidePx = 16f;
     internal const float SpikeVisualHeight = 36f;
     internal const float SpikeHitDepth = 26f;
 
-    // Акт 1: строгий детерминированный ритм рывков (без рандома!)
     private const int Act1LeadInTicks = 18;
     private const int Act1WindupTicks = 50;
     internal const int Act1RushTicks = 12;
@@ -36,20 +35,13 @@ public sealed partial class MinaAmuletWardOrbProjectile
     private const int Act1FogAlertLeadTicks = 38;
     private const int RhythmCueLeadTicks = 24;
 
-    // Акт 1: сбалансированная плотность лазеров + 4 чистые случайные фразы по 3 лазера!
     private const int ObstacleStartTick = 22;
-    private const int ObstacleIntervalTicks = 64;  // ~1.07 с между лазерами внутри фразы
-    private const int ObstacleTravelTicks = 235;   // ~3.92 с пролёт справа налево
+    private const int ObstacleIntervalTicks = 64;
+    private const int ObstacleTravelTicks = 235;
     private const int ObstacleStopMarginTicks = 110;
     private const int LasersPerPhrase = 3;
-    private const int PhraseBreatherTicks = 18;    // Небольшая передышка между фразами
+    private const int PhraseBreatherTicks = 18;
 
-    // 4 курируемые 3-лазерные фразы (перемешиваются случайно без повторов подряд +
-    // случайное вертикальное зеркалирование верх <-> низ на каждом запуске!):
-    //   Фраза 0 — "Лестница":             открытый низ -> центр -> верхнее окно (или наоборот)
-    //   Фраза 1 — "Змейка-слалом":        открытый верх -> открытый низ -> центр
-    //   Фраза 2 — "Призматический сплит": центр. колонна -> двойные врата -> центр. окно
-    //   Фраза 3 — "Астральный разлом":    наклон '/' -> наклон '\' -> ступенчатая пара
     private static readonly byte[,] Act1Phrases =
     {
         { 3, 2, 0 },
@@ -58,22 +50,11 @@ public sealed partial class MinaAmuletWardOrbProjectile
         { 6, 8, 7 }
     };
 
-    // Акт 2: ускорение рывков вплоть до паузы в 100ms (6 тиков при 60 FPS)!
     internal const int Act2RushTicks = 10;
     private const int Act2HitTick = 5;
     private static readonly int[] Act2PauseSchedule =
     [
-        52, // 867 ms
-        44, // 733 ms
-        36, // 600 ms
-        29, // 483 ms
-        23, // 383 ms
-        18, // 300 ms
-        14, // 233 ms
-        10, // 167 ms
-        8,  // 133 ms
-        7,  // 117 ms
-        6   // 100 ms!!
+        52, 44, 36, 29, 23, 18, 14, 10, 8, 7, 6
     ];
 
     private int subject = -1;
@@ -379,8 +360,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 return;
             }
 
-            // АКТ 1: Оптический фликер (ScreenFlicker.fx), 2 ЧБ-фликера на чёрном фоне
-            // и сильное растяжение углов ближе к концу Акта 1 для глубины в центре!
             if (ArenaTick < RhythmTicks && !Main.dedServ)
             {
                 float act1P = Math.Clamp(ArenaTick / (float)RhythmTicks, 0f, 1f);
@@ -412,7 +391,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                 }
             }
 
-            // Кинематографичный переход Акт 1 -> Акт 2 (66 тиков)
             if (ArenaTick >= RhythmTicks && !_shatterPlayed && !Main.dedServ)
             {
                 _shatterPlayed = true;
@@ -430,7 +408,6 @@ public sealed partial class MinaAmuletWardOrbProjectile
                     new Color(145, 220, 255), Color.White, drag: 0.90f, minLife: 16, maxLife: 34, lengthScale: 1.60f);
             }
 
-            // Момент смыкания потолка и пола с выбросом шипов и чистой белой волной!
             if (ArenaTick >= RhythmTicks + 40 && !_lockSlamPlayed && !Main.dedServ)
             {
                 _lockSlamPlayed = true;
@@ -702,45 +679,45 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
             switch (laserKind)
             {
-                case 0: // Верхнее окно (при flipY — нижнее окно)
+                case 0:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.00f, x, 0.15f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.40f, x, 1.00f, alpha, true, false, idx);
                     break;
 
-                case 1: // Открытый верх (при flipY — открытый низ)
+                case 1:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.28f, x, 1.00f, alpha, true, false, idx);
                     break;
 
-                case 2: // Центральное окно
+                case 2:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.00f, x, 0.37f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.63f, x, 1.00f, alpha, true, false, idx);
                     break;
 
-                case 3: // Открытый низ (при flipY — открытый верх)
+                case 3:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.00f, x, 0.72f, alpha, false, true, idx);
                     break;
 
-                case 4: // Центральная колонна (открыты верх и низ)
+                case 4:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.26f, x, 0.74f, alpha, true, true, idx);
                     break;
 
-                case 5: // Двойные врата (два окна сверху и снизу)
+                case 5:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.00f, x, 0.13f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.37f, x, 0.63f, alpha, true, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x, 0.87f, x, 1.00f, alpha, true, false, idx);
                     break;
 
-                case 6: // Наклонный созвездный разлом '/'
+                case 6:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x - 64f, 0.00f, x - 15f, 0.37f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x + 15f, 0.63f, x + 64f, 1.00f, alpha, true, false, idx);
                     break;
 
-                case 8: // Обратный наклонный разлом '\'
+                case 8:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x + 64f, 0.00f, x + 15f, 0.37f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x - 15f, 0.63f, x - 64f, 1.00f, alpha, true, false, idx);
                     break;
 
-                default: // Ступенчатая пара (разнесена на 156 px для чистого S-пролёта)
+                default:
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x - 78f, 0.00f, x - 78f, 0.52f, alpha, false, true, idx);
                     PushAct1MirroredSegment(output, obstacleIds, ref written, ceilY, h, flipY, x + 78f, 0.48f, x + 78f, 1.00f, alpha, true, false, idx);
                     break;
@@ -1185,9 +1162,12 @@ public sealed partial class MinaAmuletWardOrbProjectile
 
 public sealed partial class MinaTheWitchBoss
 {
+    private const int PostWhiteArenaDelayTicks = 120; // 2.00 с чистая передышка после выхода из коридора шипов!
     private bool _holdingWhiteArena;
+    private int _postWhiteArenaDelayTicks;
 
     internal bool IsHiddenInWhiteAbyss => WhiteWard is { IsMinaHiddenInAbyss: true };
+    internal bool IsInPostWhiteArenaDelay => _postWhiteArenaDelayTicks > 0;
 
     private bool HoldForWhiteArena()
     {
@@ -1196,20 +1176,70 @@ public sealed partial class MinaTheWitchBoss
             if (_holdingWhiteArena)
             {
                 _holdingWhiteArena = false;
+                ResetAttackTransientState();
+                _palmAge = 0;
+                _palmAuraIntensity = 0f;
+                _spriteBlurIntensity = 0f;
+                _amuletPower = 0.14f;
+                _afterimages.Clear();
+                _postWhiteArenaDelayTicks = _state == BossPhaseState.Phase1_HexWaltz ? PostWhiteArenaDelayTicks : 0;
                 NPC.hide = false;
                 NPC.ShowNameOnHover = true;
                 NPC.damage = Balance.BaseContactDamage;
                 NPC.rotation = 0f;
-                _idleSnapCooldown = 36;
+                _idleSnapCooldown = PostWhiteArenaDelayTicks;
                 SetAnimState(MinaAnimState.Hover, forceRestart: true);
                 NPC.netUpdate = true;
             }
+
+            // 2.00 с чистая пауза после выхода из коридора шипов:
+            // сбрасываем все счётчики/ауры/контратаки каждый тик -> алая звезда НЕ зависает и атака НЕ запускается сама!
+            if (_postWhiteArenaDelayTicks > 0)
+            {
+                if (_state != BossPhaseState.Phase1_HexWaltz)
+                {
+                    _postWhiteArenaDelayTicks = 0;
+                    return false;
+                }
+
+                _postWhiteArenaDelayTicks--;
+                _palmAge = 0;
+                _counterTarget = -1;
+                _counterTick = 0;
+                _charge = 0;
+                _palmAuraIntensity = 0f;
+                _spriteBlurIntensity = 0f;
+                _amuletPower = MathHelper.Lerp(_amuletPower, 0.14f, 0.25f);
+                NPC.damage = 0;
+                NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.22f);
+                SetAnimState(MinaAnimState.Hover);
+
+                if ((uint)NPC.target < Main.maxPlayers && Main.player[NPC.target] is { active: true } t)
+                {
+                    Vector2 vantage = t.Center + new Vector2(360f * (NPC.Center.X >= t.Center.X ? 1f : -1f), -190f + MathF.Sin(_stateTimer * 0.06f) * 24f);
+                    Vector2 delta = vantage - NPC.Center;
+                    if (delta.Length() > 14f)
+                        delta = Vector2.Normalize(delta) * 14f;
+                    NPC.velocity = Vector2.Lerp(NPC.velocity, delta, 0.12f);
+                    NPC.spriteDirection = t.Center.X >= NPC.Center.X ? 1 : -1;
+                }
+                else
+                {
+                    NPC.velocity *= 0.88f;
+                }
+
+                if (_postWhiteArenaDelayTicks == 0)
+                    NPC.damage = Balance.BaseContactDamage;
+                return true;
+            }
+
             return false;
         }
 
         if (!_holdingWhiteArena)
         {
             _holdingWhiteArena = true;
+            _postWhiteArenaDelayTicks = 0;
             ResetAttackTransientState();
             ClearTransientAttackProjectiles(includeWards: false);
             NPC.netUpdate = true;

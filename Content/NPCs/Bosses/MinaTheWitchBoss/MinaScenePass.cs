@@ -755,6 +755,19 @@ public sealed partial class MinaScenePass : ModSystem, ICinematicScenePass
         if (Main.dedServ)
             return;
 
+        // Нижний слой интерфейса (индекс 0 — СТРОГО ПОСЛЕ Fisheye / Duotone / Invert, но ПОД HUD Terraria!):
+        // держит Гаргантюа в цвете во время BLACK+RED/INVERT/WHITE+BLACK и стоячие порталы идеально ровными при втягивании в трубочку!
+        layers.Insert(0, new LegacyGameInterfaceLayer(
+            "helluvia01: MinaDesperatePostFxColorAndPortal",
+            delegate
+            {
+                if (TryGetPhase3DesperateBoss(out var boss))
+                    boss.DrawPhase3DesperatePostFxOverlayLayer(Main.spriteBatch);
+                return true;
+            },
+            InterfaceScaleType.None
+        ));
+
         // Самый верхний слой — ПОВЕРХ всего HUD, сердечек, хотбара, боссбара и курсора!
         layers.Add(new LegacyGameInterfaceLayer(
             "helluvia01: MinaDesperateOverHud",

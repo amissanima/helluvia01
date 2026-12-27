@@ -14,17 +14,17 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    // === НОВАЯ АТАКА: СКОРОСТНОЙ ЛАЗЕРНЫЙ КОРИДОР (сразу после 3D-паутины, 14.0 с!) ===
-    private const int Phase2CorridorDurationTicks = 840;       // 14.0 с падения сквозь сотни лазеров
-    private const int Phase2CorridorStopSpawnTicks = 776;      // 12.93 с — последний слой лазеров
+    // === СКОРОСТНОЙ ЛАЗЕРНЫЙ КОРИДОР (сразу после 3D-паутины, ровно 14.29 с = 10 тактов @ 168 BPM: 2:51.43 -> 3:05.71!) ===
+    private const int Phase2CorridorDurationTicks = 857;       // 14.286 с падения сквозь сотни лазеров
+    private const int Phase2CorridorStopSpawnTicks = 792;      // 13.20 с — последний слой лазеров
     private const int Phase2CorridorSpawnIntervalTicks = 2;    // Каждые 2 тика = 30 слоёв/сек (60 лазеров/сек!)
     private const int Phase2CorridorMinSteadyHoldTicks = 40;   // Минимум 0.67 с (> 0.6 с!) на одном угле!
 
     private const float CorridorSpawnZ = 4.85f;
-    private const float CorridorLockZ = 1.92f;                 // До z=1.92 слои не дают убежать на крыльях; затем честно фиксируются!
+    private const float CorridorLockZ = 1.92f;
     private const float CorridorDespawnZ = 0.22f;
-    private const float CorridorBaseSpeedZ = 0.094f;           // Очень быстрый полёт по Z (~41 тик до плоскости игрока!)
-    private const float CorridorHalfGapPx = 152f;              // Расширенный коридор = 304 px (больше места для точных дэшей!)
+    private const float CorridorBaseSpeedZ = 0.094f;
+    private const float CorridorHalfGapPx = 152f;
     private const float CorridorBeamHitHalfWidthPx = 14f;
     private const float CorridorActiveZMin = 0.90f;
     private const float CorridorActiveZMax = 1.10f;
@@ -55,7 +55,6 @@ public sealed partial class MinaTheWitchBoss
     private Vector2 _p2CorridorCenter;
     private float _p2CorridorAngle;
     private float _p2CorridorAngleVel;
-    // Режим хореографии углов: 0 = SteadyHold (>= 0.67 с!), 1 = SmoothTurn, 2 = BreathGap перед скачком/90°
     private byte _p2CorridorTurnMode;
     private int _p2CorridorModeTicksLeft;
     private float _p2CorridorPendingAngle;
@@ -165,9 +164,9 @@ public sealed partial class MinaTheWitchBoss
         _p2CorridorAttackActive = true;
         _p2CorridorTimer = 0;
         _p2CorridorCenter = target.Center;
-        _p2CorridorAngle = MathHelper.PiOver2; // Старт — ровный вертикальный прямоугольный коридор (как на схеме!)
+        _p2CorridorAngle = MathHelper.PiOver2;
         _p2CorridorAngleVel = 0f;
-        _p2CorridorTurnMode = 0; // SteadyHold: первые 0.90 с строго под одним углом!
+        _p2CorridorTurnMode = 0;
         _p2CorridorModeTicksLeft = 54;
         _p2CorridorPendingAngle = MathHelper.PiOver2;
         _p2CorridorLeadHighlightLeft = 4;
@@ -175,12 +174,10 @@ public sealed partial class MinaTheWitchBoss
         _p2CorridorLastManeuver = -1;
         _p2CorridorCueCooldown = 0;
 
-        // Мина в этой атаке бьёт ИСКЛЮЧИТЕЛЬНО баллистической звездой (первый запуск через ~0.45 с!)
         _p2AggressiveHoverCooldown = 28;
         NPC.damage = Balance.BaseContactDamage;
         SetAnimState(MinaAnimState.Hover, forceRestart: true);
 
-        // Предзаполняем 6 дальних слоёв в глубине, чтобы коридор мгновенно устремился на игрока с 1-го кадра!
         if (Main.netMode != NetmodeID.MultiplayerClient)
         {
             for (int k = 0; k < 6; k++)
@@ -228,28 +225,18 @@ public sealed partial class MinaTheWitchBoss
     private void StepPhase2CorridorChoreography(Player target)
     {
         _p2CorridorTimer++;
-
-        // Новые слои всегда зарождаются строго по текущей позиции игрока — на быстрых крыльях/падении от них не убежать!
         _p2CorridorCenter = target.Center;
 
-        // Обновляем стейт-машину углов (СТРОГО >= 0.67 с удержания на каждом новом угле!)
         if (_p2CorridorModeTicksLeft > 0)
             _p2CorridorModeTicksLeft--;
 
         if (_p2CorridorTurnMode == 1)
-        {
-            // Плавный поворот коридора (не более ~50–70° за 42–52 тика, НИКАКИХ 360° за секунду!)
             _p2CorridorAngle = MathHelper.WrapAngle(_p2CorridorAngle + _p2CorridorAngleVel);
-        }
 
         if (_p2CorridorModeTicksLeft <= 0 && _p2CorridorTimer < Phase2CorridorStopSpawnTicks)
         {
             if (_p2CorridorTurnMode == 0)
             {
-                // Завершили SteadyHold (>= 0.67 с) -> выбираем следующий манёвр угла:
-                //   0 = Мгновенный разворот на 90°!
-                //   1 = Резкий диагональный угол (±35°..55°)!
-                //   2 = Плавный поворот коридора (~48°..68° за ~0.75 с) -> затем обязательный SteadyHold >= 0.70 с!
                 int maneuver = Main.rand.Next(3);
                 if (maneuver == _p2CorridorLastManeuver)
                     maneuver = (maneuver + 1) % 3;
@@ -259,7 +246,6 @@ public sealed partial class MinaTheWitchBoss
 
                 if (maneuver == 0)
                 {
-                    // 90° ФЛИП: короткое 8-тиковое дыхание -> резкий поворот на 90° + бело-золотой ведущий слой!
                     _p2CorridorTurnMode = 2;
                     _p2CorridorModeTicksLeft = 8;
                     _p2CorridorAngleVel = 0f;
@@ -273,7 +259,6 @@ public sealed partial class MinaTheWitchBoss
                 }
                 else if (maneuver == 1)
                 {
-                    // ДИАГОНАЛЬНЫЙ СНАП (±36°..54°): 5-тиковое дыхание -> диагональный туннель!
                     _p2CorridorTurnMode = 2;
                     _p2CorridorModeTicksLeft = 5;
                     _p2CorridorAngleVel = 0f;
@@ -284,7 +269,6 @@ public sealed partial class MinaTheWitchBoss
                 }
                 else
                 {
-                    // ПЛАВНЫЙ ПОВОРОТ: аккуратное закручивание (~50°..68° за 42..50 тиков), затем >= 0.72 с SteadyHold!
                     int turnTicks = Main.rand.Next(42, 50);
                     float totalTurn = sign * Main.rand.NextFloat(0.86f, 1.18f);
                     _p2CorridorTurnMode = 1;
@@ -296,18 +280,16 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2CorridorTurnMode == 2)
             {
-                // Выход из короткой паузы перед 90° / диагональю -> жёсткий SteadyHold (46–58 тиков = 0.77–0.97 с)!
                 _p2CorridorAngle = _p2CorridorPendingAngle;
                 _p2CorridorAngleVel = 0f;
                 _p2CorridorTurnMode = 0;
                 _p2CorridorModeTicksLeft = _p2CorridorLeadColorKind == 2
-                    ? Main.rand.Next(48, 58)  // 0.80–0.97 с после 90°-переворота!
-                    : Main.rand.Next(42, 54); // 0.70–0.90 с после диагонали!
+                    ? Main.rand.Next(48, 58)
+                    : Main.rand.Next(42, 54);
                 _p2CorridorLeadHighlightLeft = 4;
             }
             else
             {
-                // Выход из плавного поворота -> обязательный SteadyHold (44–56 тиков = 0.73–0.93 с, строго > 0.6 с!)
                 _p2CorridorAngleVel = 0f;
                 _p2CorridorTurnMode = 0;
                 _p2CorridorModeTicksLeft = Main.rand.Next(Phase2CorridorMinSteadyHoldTicks + 4, 56);
@@ -316,7 +298,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // Высокочастотный спавн слоёв (каждые 2 тика — кроме короткого BreathGap в Mode 2!)
         if (Main.netMode != NetmodeID.MultiplayerClient &&
             _p2CorridorTurnMode != 2 &&
             _p2CorridorTimer <= Phase2CorridorStopSpawnTicks &&
@@ -333,7 +314,6 @@ public sealed partial class MinaTheWitchBoss
 
             AddCorridorLaserLayer(_p2CorridorCenter, _p2CorridorAngle, CorridorHalfGapPx, CorridorSpawnZ, speedZ, colKind);
 
-            // Раз в 8 тиков синхронизируем, не забивая канал
             if (_p2CorridorTimer % 8 == 0)
                 NPC.netUpdate = true;
         }
@@ -342,7 +322,7 @@ public sealed partial class MinaTheWitchBoss
         {
             _p2CorridorAttackActive = false;
             _p2CorridorTimer = 0;
-            _p2NextSpecialIndex = 1; // После Лазерного коридора переходим к окну дуэли -> Звездопад + Торнадо!
+            _p2NextSpecialIndex = 1;
             _p2FallCooldownTicks = Phase2BetweenSpecialsTicks;
             NPC.damage = Balance.BaseContactDamage;
             _p2AggressiveHoverCooldown = 30;
@@ -368,11 +348,6 @@ public sealed partial class MinaTheWitchBoss
             float prevZ = layer.DepthZ;
             layer.DepthZ -= layer.SpeedZPerTick;
 
-            // НЕВОЗМОЖНО УБЕЖАТЬ НА КРЫЛЬЯХ / ПАДЕНИИ / ВЗЛЁТЕ:
-            // Пока слой летит в глубине (z > 1.92), он на 100% держит продольную ось `dir` на игроке и
-            // подтягивает поперечную ось `perp` (быстрее, если игрок пытается улететь за стену).
-            // В последние ~9 тиков (z <= 1.92 -> 1.0) позиция слоя ЧЕСТНО фиксируется в мире:
-            // спокойный игрок остаётся ровно в центре (0 урона), а быстрый полёт/дэш в стену гарантированно натыкается на лазер!
             if (layer.DepthZ > CorridorLockZ && trackAnchor != null)
             {
                 Vector2 dir = layer.AngleRad.ToRotationVector2();
@@ -431,8 +406,6 @@ public sealed partial class MinaTheWitchBoss
         float prevPerp = Vector2.Dot(prevCenter - layer.CenterWorld, perp);
         float curPerp = Vector2.Dot(curCenter - layer.CenterWorld, perp);
 
-        // Чистая безопасная зона внутри коридора: ±128 px (256 px между белыми стенами!).
-        // Сквозь белые лазеры НЕЛЬЗЯ давать дэш — они служат наказанием за неточный дэш и попытку убежать!
         float safeLimit = layer.HalfGapPx - CorridorBeamHitHalfWidthPx - 10f;
         bool outsideOrTouching = MathF.Abs(curPerp) >= safeLimit;
         bool sweptAcrossWall =
@@ -453,7 +426,6 @@ public sealed partial class MinaTheWitchBoss
         bool isDashing = player.GetModPlayer<VectorOfPerditionPlayer>().IsDashing || player.dashDelay < 0;
         if (isDashing)
         {
-            // Жёсткое наказание за неточный дэш в белый лазер: гасим рывок + резкий стеклянный удар!
             player.velocity *= 0.45f;
             if (!Main.dedServ)
             {

@@ -16,30 +16,31 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 public sealed partial class MinaTheWitchBoss
 {
     // === КОНСТАНТЫ АТАКИ 3 — АКТ 1 (2 ФАНТОМА + НАСТОЯЩАЯ МИНА) ===
-    private const int Phase3MirageCloneCount = 2;                   // Ровно 2 фантома (+ настоящая Мина = 3 на экране!)
-    private const int Phase3MirageAct1ParryTarget = 2;              // 2 парирования настоящей Мины -> переход в Акт 2 (Напёрстки)!
-    private const float Phase3MirageMinaBaseChance = 0.20f;         // Шанс что настоящая Мина атакует первой = 20%
-    private const float Phase3MirageMinaChancePerPhantom = 0.05f;   // +5% за КАЖДЫЙ выпад любого фантома!
-    private const float Phase3MiragePhantomBaseChance = 0.56f;      // Собственный высокий шанс атаки каждого фантома
-    private const float Phase3MiragePhantomChanceStep = 0.20f;      // Рост шанса фантома при пропуске цикла (атакуют часто и могут одновременно!)
+    private const int Phase3MirageCloneCount = 2;              // Ровно 2 фантома (+ настоящая Мина = 3 на экране!)
+    private const int Phase3MirageAct1ParryTarget = 2;         // 2 парирования настоящей Мины -> переход в Акт 2 (Напёрстки)!
+    private const int Phase3MirageAct1FakeBaitPunishLimit = 2; // Наказывать игрока, если он ДВАЖДЫ повёлся на фейк-фантома!
+    private const float Phase3MirageMinaBaseChance = 0.20f;    // Шанс что настоящая Мина атакует первой = 20%
+    private const float Phase3MirageMinaChancePerPhantom = 0.05f; // +5% за КАЖДЫЙ выпад любого фантома!
+    private const float Phase3MiragePhantomBaseChance = 0.56f; // Собственный высокий шанс атаки каждого фантома
+    private const float Phase3MiragePhantomChanceStep = 0.20f; // Рост шанса фантома при пропуске цикла
 
     // === КОНСТАНТЫ АТАКИ 3 — АКТ 2 (НАПЁРСТКИ / SHELL GAME ДО 4 ПОБЕД + ОБМАННЫЙ 4-Й РАУНД!) ===
-    private const int Phase3ShellSlotCount = 3;                     // 3 слота сверху: 0 = Лево, 1 = Центр, 2 = Право
-    private const int Phase3ShellWinsTarget = 4;                    // 3 честных раунда + 4-й обманный раунд-засада!
-    private const int Phase3ShellIntroTicks = 100;                  // ~1.67 с показ настоящей Мины в центре сверху + фраза над головой
-    private const int Phase3ShellNextRoundIntroTicks = 66;          // ~1.10 с показ настоящей Мины в начале раундов 2–4
-    private const int Phase3ShellRetryIntroTicks = 56;              // ~0.93 с повторный показ при перезапуске раунда после промаха
-    private const int Phase3ShellSwapSlowTicks = 22;                // База Раунда 1 (1.0×): старт разгона = 22 тика (~0.37 с)
-    private const int Phase3ShellSwapMidTicks = 17;                 // База Раунда 1 (1.0×): середина = 17 тиков (~0.28 с)
-    private const int Phase3ShellSwapFastTicks = 13;                // База Раунда 1 (1.0×): финал = 13 тиков (~0.22 с)
-    private const float Phase3ShellArcHeightPx = 112f;              // Высота встречных дуг (чтобы спрайты не сливались в кашу!)
-    private const int Phase3ShellFirstAttackDelayTicks = 42;        // 0.70 с пауза после последнего свапа перед 1-м ударом (слева)
-    private const int Phase3ShellBetweenAttacksTicks = 120;         // Ровно 2.00 с (120 тиков) задержка между ударами слева-направо!
-    private const int Phase3ShellAmbushTelegraphTicks = 33;         // Ровно 550.0 мс (33 тика при 60 FPS) красный крест-засада в 4-м раунде!
-    private const int Phase3ShellReturnTicks = 10;                  // 10 тиков возврата Мины/клона в свой верхний слот после выпада
-    private const int Phase3ShellRoundWinHoldTicks = 28;            // ~0.47 с клэш-пауза после победы в раунде перед ускорением!
-    private const int Phase3ShellPunishResetTicks = 40;             // ~0.67 с BLACK+RED наказание -> рестарт текущего раунда Акта 2!
-    private const int Phase3MirageStunTicks = 240;                  // Ровно 4.00 с (240 тиков) стан после 4-го раунда!
+    private const int Phase3ShellSlotCount = 3;                // 3 слота сверху: 0 = Лево, 1 = Центр, 2 = Право
+    private const int Phase3ShellWinsTarget = 4;               // 3 честных раунда + 4-й обманный раунд-засада!
+    private const int Phase3ShellIntroTicks = 100;             // ~1.67 с показ настоящей Мины в центре сверху + фраза над головой
+    private const int Phase3ShellNextRoundIntroTicks = 66;     // ~1.10 с показ настоящей Мины в начале раундов 2–4
+    private const int Phase3ShellRetryIntroTicks = 56;         // ~0.93 с повторный показ при перезапуске раунда после промаха
+    private const int Phase3ShellSwapSlowTicks = 22;           // База Раунда 1 (1.0×): старт разгона = 22 тика (~0.37 с)
+    private const int Phase3ShellSwapMidTicks = 17;            // База Раунда 1 (1.0×): середина = 17 тиков (~0.28 с)
+    private const int Phase3ShellSwapFastTicks = 13;           // База Раунда 1 (1.0×): финал = 13 тиков (~0.22 с)
+    private const float Phase3ShellArcHeightPx = 112f;         // Высота встречных дуг
+    private const int Phase3ShellFirstAttackDelayTicks = 42;   // 0.70 с пауза после последнего свапа перед 1-м ударом (слева)
+    private const int Phase3ShellBetweenAttacksTicks = 120;    // Ровно 2.00 с (120 тиков) задержка между ударами слева-направо!
+    private const int Phase3ShellAmbushTelegraphTicks = 33;    // Ровно 550.0 мс (33 тика при 60 FPS) красный крест-засада в 4-м раунде!
+    private const int Phase3ShellReturnTicks = 10;             // 10 тиков возврата Мины/клона в свой верхний слот после выпада
+    private const int Phase3ShellRoundWinHoldTicks = 28;       // ~0.47 с клэш-пауза после победы в раунде перед ускорением!
+    private const int Phase3ShellPunishResetTicks = 40;        // ~0.67 с BLACK+RED наказание -> рестарт текущего раунда Акта 2!
+    private const int Phase3MirageStunTicks = 240;             // Ровно 4.00 с (240 тиков) стан после 4-го раунда!
 
     private readonly record struct ShellRoundProfile(
         float SpeedMult,
@@ -52,14 +53,10 @@ public sealed partial class MinaTheWitchBoss
 
     private static readonly ShellRoundProfile[] ShellRoundProfiles =
     [
-        // Раунд 1: базовая скорость (1.0×), 9 свапов
-        new(1.00f,  9, 3, false, "Let's see if your eyes are quick enough.", "Watch closely this time."),
-        // Раунд 2: +50% скорость (1.5×), +50% шафлов (14 свапов)
+        new(1.00f, 9, 3, false, "Let's see if your eyes are quick enough.", "Watch closely this time."),
         new(1.50f, 14, 2, false, "Too easy? Let's pick up the pace!", "Watch closely this time."),
-        // Раунд 3: снижена на 30% от +100% -> +70% скорость (1.7×), +100% шафлов (18 свапов)
         new(1.70f, 18, 2, false, "Still following? Let's see how long you last!", "Don't lose sight of me."),
-        // Раунд 4 (обманный!): +150% скорость (2.5×), длительность как у 3-го раунда (28 свапов), на 60–80% внезапный 550 мс красный крест!
-        new(2.50f, 28, 1, true,  "Enough games. Try tracking THIS!", "Blink and you'll miss it.")
+        new(2.50f, 28, 1, true, "Enough games. Try tracking THIS!", "Blink and you'll miss it.")
     ];
 
     private ShellRoundProfile CurrentShellRoundProfile =>
@@ -77,8 +74,8 @@ public sealed partial class MinaTheWitchBoss
         Act2_ShellReturn = 7,
         Act2_ShellPunishReset = 8,
         Act2_ShellRoundWin = 9,
-        Act2_ShellAmbushTelegraph = 10, // 4-й обманный раунд: внезапный красный крест за 550 мс на 60–80% шафла!
-        Act2_ShellAmbushLunge = 11      // Молниеносный рывок из-под шафла в 4-м раунде!
+        Act2_ShellAmbushTelegraph = 10,
+        Act2_ShellAmbushLunge = 11
     }
 
     private enum MirageUnitAction : byte
@@ -125,10 +122,12 @@ public sealed partial class MinaTheWitchBoss
     private MirageActStage _p3MirageActStage;
     private int _p3MirageStageTick;
 
-    // Акт 1: счётчик парирований (2 -> Акт 2) + шанс атаки Мины (20% + 5% за каждый выпад фантома)
+    // Акт 1: счётчик парирований (2 -> Акт 2) + шанс атаки Мины + наказание на 2-й фейк!
     private int _p3MirageParryCount;
     private int _p3MiragePhantomLungesSinceMina;
     private int _p3MirageMinaCheckTimer;
+    private int _p3MirageAct1FakeBaits;
+    private int _p3MirageAct1FakeBaitCooldown;
     private bool _p3MirageCurrentLungeParried;
     private MirageUnitAction _p3MirageMinaAction;
     private int _p3MirageMinaTick;
@@ -137,7 +136,6 @@ public sealed partial class MinaTheWitchBoss
     // Акт 2 (Напёрстки / Shell Game)
     private Vector2 _p3ShellPlayerAnchor;
     private readonly Vector2[] _p3ShellSlotPos = new Vector2[Phase3ShellSlotCount];
-    // _p3ShellSlotUnit[slot] = какой юнит стоит в слоте: 0 = клон 0, 1 = клон 1, 2 = настоящая Мина!
     private readonly int[] _p3ShellSlotUnit = new int[Phase3ShellSlotCount];
     private int _p3ShellSwapsDone;
     private int _p3ShellSwapA;
@@ -148,7 +146,7 @@ public sealed partial class MinaTheWitchBoss
     private int _p3ShellSwapPauseLeft;
     private float _p3ShellArcDir;
 
-    private int _p3ShellAttackSlot;          // 0 (Лево) -> 1 (Центр) -> 2 (Право)
+    private int _p3ShellAttackSlot;
     private int _p3ShellWaitTicksLeft;
     private int _p3ShellWaitGraceTicks;
     private int _p3ShellWinsCount;
@@ -156,8 +154,8 @@ public sealed partial class MinaTheWitchBoss
     private float _p3ShellRevealAlpha;
     private string _p3ShellOverheadPhrase = string.Empty;
     private Vector2 _p3ShellReturnStart;
-    private int _p3ShellAmbushSwapTarget;     // На каком свапе (60–80% от 28) в 4-м раунде вспыхнет красный крест!
-    private Vector2 _p3ShellAmbushOrigin;    // Позиция Мины в момент обрыва шафла на 550 мс засаду
+    private int _p3ShellAmbushSwapTarget;
+    private Vector2 _p3ShellAmbushOrigin;
     private int _p3ShellAmbushCloneSlotA;
     private int _p3ShellAmbushCloneSlotB;
 
@@ -196,6 +194,8 @@ public sealed partial class MinaTheWitchBoss
         _p3MirageParryCount = 0;
         _p3MiragePhantomLungesSinceMina = 0;
         _p3MirageMinaCheckTimer = 0;
+        _p3MirageAct1FakeBaits = 0;
+        _p3MirageAct1FakeBaitCooldown = 0;
         _p3MirageCurrentLungeParried = false;
         _p3MirageMinaAction = MirageUnitAction.HoverDrift;
         _p3MirageMinaTick = 0;
@@ -217,7 +217,6 @@ public sealed partial class MinaTheWitchBoss
         _p3ShellRevealAlpha = 0f;
         _p3ShellOverheadPhrase = string.Empty;
         _p3ShellAmbushSwapTarget = -1;
-        _p3ShellOverheadPhrase = string.Empty;
 
         for (int i = 0; i < Phase3MirageCloneCount; i++)
             _p3MirageClones[i] = default;
@@ -278,7 +277,6 @@ public sealed partial class MinaTheWitchBoss
         float rx = Math.Max(180f, (maxX - minX) * 0.38f);
         float ry = Math.Max(120f, (maxY - minY) * 0.36f);
 
-        // Расставляем 3 Мины треугольником по экрану (2 фантома + 1 настоящая)
         int minaSlot = Main.rand.Next(3);
         float baseAngle = Main.rand.NextFloat(MathHelper.TwoPi);
         int cloneCursor = 0;
@@ -305,12 +303,12 @@ public sealed partial class MinaTheWitchBoss
                     Rotation = 0f,
                     SpriteDir = target.Center.X >= pos.X ? 1 : -1,
                     FrameIndex = Main.rand.Next(0, 4),
-                    BaseAlpha = Main.rand.NextFloat(0.62f, 0.72f), // Полупрозрачные фантомы в Акте 1!
+                    BaseAlpha = Main.rand.NextFloat(0.62f, 0.72f),
                     BlurIntensity = 0f,
                     Action = MirageUnitAction.HoverDrift,
                     ActionTick = 0,
                     ActionDuration = Main.rand.Next(6, 16),
-                    AttackCooldown = Main.rand.Next(18, 44), // Быстрый первый заход фантомов!
+                    AttackCooldown = Main.rand.Next(18, 44),
                     AttackChance = Phase3MiragePhantomBaseChance,
                     LungeDir = (target.Center - pos).SafeNormalize(Vector2.UnitX),
                     Seed = Main.rand.NextFloat(100f)
@@ -321,7 +319,7 @@ public sealed partial class MinaTheWitchBoss
         _p3MirageMinaAction = MirageUnitAction.HoverDrift;
         _p3MirageMinaTick = 0;
         _p3MirageMinaDuration = Main.rand.Next(8, 18);
-        _p3MiragePhantomLungesSinceMina = 0; // Первый ролл настоящей Мины = ровно 20%!
+        _p3MiragePhantomLungesSinceMina = 0;
         _p3MirageMinaCheckTimer = Main.rand.Next(24, 42);
 
         if (!Main.dedServ)
@@ -360,15 +358,16 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // АКТ 1: 2 ФАНТОМА (ЧАСТЫЕ / ОДНОВРЕМЕННЫЕ АТАКИ) + МИНА (20% + 5% ЗА ФАНТОМА)
+    // АКТ 1: 2 ФАНТОМА + НАСТОЯЩАЯ МИНА (НАКАЗАНИЕ ЗА 2 ФЕЙК-БАЙТА!)
     // =========================================================================
     private void TickPhase3MirageAct1(Player target)
     {
-        // 1. Каждый из 2 фантомов работает абсолютно независимо и может атаковать одновременно с другим фантомом или Миной!
+        if (_p3MirageAct1FakeBaitCooldown > 0)
+            _p3MirageAct1FakeBaitCooldown--;
+
         for (int i = 0; i < Phase3MirageCloneCount; i++)
             TickPhase3MirageAct1Clone(i, target);
 
-        // 2. Настоящая Мина тоже постоянно делает рывки и независимо проверяет свой шанс атаки (20% + 5% за каждый выпад фантома)!
         TickPhase3MirageAct1RealMina(target);
     }
 
@@ -416,7 +415,6 @@ public sealed partial class MinaTheWitchBoss
         c.SpriteDir = delta.X >= 0f ? 1 : -1;
         c.FrameIndex = 5;
 
-        // За КАЖДОЙ Миной (и за фантомами тоже!) остаются созвездия!
         AddPhase3DashConstellation(c.DashStart, c.DashEnd, isLunge: false);
         TriggerPhase3GlyphDashPulse(isAttackingLunge: false);
 
@@ -438,7 +436,7 @@ public sealed partial class MinaTheWitchBoss
     {
         c.Action = MirageUnitAction.CrossTelegraph;
         c.ActionTick = 0;
-        c.ActionDuration = Phase3VoidCrossTelegraphTicks; // 19 тиков (~317 мс)
+        c.ActionDuration = Phase3VoidCrossTelegraphTicks;
         c.AttackChance = Phase3MiragePhantomBaseChance;
 
         Vector2 toP = (target.Center - c.Center).SafeNormalize(Vector2.UnitX);
@@ -501,7 +499,6 @@ public sealed partial class MinaTheWitchBoss
         c.LastLungeEnd = end;
         c.LungeFlash01 = 1.0f;
 
-        // Каждый выпад фантома добавляет +5% к шансу атаки настоящей Мины!
         _p3MiragePhantomLungesSinceMina = Math.Min(20, _p3MiragePhantomLungesSinceMina + 1);
 
         TriggerPhase3GlyphDashPulse(isAttackingLunge: false);
@@ -542,7 +539,6 @@ public sealed partial class MinaTheWitchBoss
 
                 if (c.ActionTick >= c.ActionDuration)
                 {
-                    // Каждый фантом независимо роллит собственный шанс на атаку (атакуют часто, могут одновременно!)
                     if (c.AttackCooldown <= 0 && Main.rand.NextFloat() < c.AttackChance)
                     {
                         StartPhase3MirageCloneCross(ref c, target);
@@ -576,7 +572,6 @@ public sealed partial class MinaTheWitchBoss
                 if (c.ActionTick >= c.ActionDuration)
                 {
                     c.Rotation = 0f;
-                    // Сразу после рывка фантом тоже может пойти в атаку, если его личный КД готов!
                     if (c.AttackCooldown <= 0 && Main.rand.NextFloat() < c.AttackChance)
                     {
                         StartPhase3MirageCloneCross(ref c, target);
@@ -619,7 +614,6 @@ public sealed partial class MinaTheWitchBoss
 
             case MirageUnitAction.LungeStrike:
             {
-                // Клон прошивает игрока насквозь, НЕ нанося урона!
                 float u = Math.Clamp(c.ActionTick / (float)Math.Max(1, c.ActionDuration), 0f, 1f);
                 Vector2 prev = c.Center;
                 c.Center = ClampMinaToPhase3Screen(Vector2.Lerp(c.DashStart, c.DashEnd, MathF.Pow(u, 0.78f)));
@@ -654,7 +648,7 @@ public sealed partial class MinaTheWitchBoss
                     c.Action = MirageUnitAction.HoverDrift;
                     c.ActionTick = 0;
                     c.ActionDuration = Main.rand.Next(5, 14);
-                    c.AttackCooldown = Main.rand.Next(26, 68); // 0.43..1.13 с до следующей попытки фантома!
+                    c.AttackCooldown = Main.rand.Next(26, 68);
                     c.Rotation = 0f;
                 }
                 break;
@@ -685,10 +679,10 @@ public sealed partial class MinaTheWitchBoss
     {
         _p3MirageMinaAction = MirageUnitAction.CrossTelegraph;
         _p3MirageMinaTick = 0;
-        _p3MirageMinaDuration = Phase3VoidCrossTelegraphTicks; // 19 тиков (~317 мс)
+        _p3MirageMinaDuration = Phase3VoidCrossTelegraphTicks;
         _p3MirageCurrentLungeParried = false;
         _p3VoidLungeHitDealt = false;
-        _p3MiragePhantomLungesSinceMina = 0; // Сбрасываем накопленный бонус обратно к базе 20%!
+        _p3MiragePhantomLungesSinceMina = 0;
 
         Vector2 toP = (target.Center - NPC.Center).SafeNormalize(Vector2.UnitX);
         Vector2 perp = new(-toP.Y, toP.X);
@@ -960,10 +954,6 @@ public sealed partial class MinaTheWitchBoss
         }
     }
 
-    /// <summary>
-    /// Шанс атаки настоящей Мины в Акте 1:
-    /// База 20% (может атаковать первой!) + 5% за КАЖДЫЙ выпад фантома!
-    /// </summary>
     private bool TryRollMirageAct1MinaAttack(Player target)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient || _p3MirageMinaCheckTimer > 0)
@@ -1014,6 +1004,94 @@ public sealed partial class MinaTheWitchBoss
             NPC.netUpdate = true;
     }
 
+    /// <summary>
+    /// Наказание в Акте 1 Атаки 3, когда игрок ДВАЖДЫ повёлся на фейк-атаку фантома!
+    /// Настоящая Мина мгновенно наказывает пронзающим ударом с BLACK+RED вспышкой и ThroughPierceEruption.
+    /// </summary>
+    private void TriggerPhase3MirageAct1FakePunish(Player player)
+    {
+        Vector2 start = ClampMinaToPhase3Screen(NPC.Center);
+        Vector2 dir = (player.Center - start).SafeNormalize(Vector2.UnitX);
+        float dist = Vector2.Distance(start, player.Center);
+        Vector2 end = ClipRayToPhase3Screen(start, dir, Math.Clamp(dist + 240f, 300f, 1320f));
+
+        // Настоящая Мина срывается на наказывающий сквозной прокол!
+        _p3MirageMinaAction = MirageUnitAction.LungeSlide;
+        _p3MirageMinaTick = 0;
+        _p3MirageMinaDuration = 10;
+        _p3MirageCurrentLungeParried = true;
+        _p3VoidLungeHitDealt = true;
+        _p3VoidDashStart = start;
+        _p3VoidDashEnd = end;
+        _p3VoidLastLungeStart = start;
+        _p3VoidLastLungeEnd = end;
+        _p3VoidLungeFlash = 1.0f;
+        _p3VoidLungeDir = dir;
+        _p3VoidDashAngle = dir.ToRotation();
+
+        NPC.Center = end;
+        NPC.velocity = dir * 18f;
+        NPC.spriteDirection = dir.X >= 0f ? 1 : -1;
+        SetAnimFrameDirect(MinaAnimState.PalmStrike, 2);
+
+        TriggerPhase3GlyphDashPulse(isAttackingLunge: true);
+        AddPhase3DashConstellation(start, end, isLunge: true);
+
+        if (!player.creativeGodMode && !player.dead)
+        {
+            int damage = Math.Max(42, (int)(Balance.BasePalmStrikeDamage * 0.65f));
+            int hitDir = dir.X >= 0f ? 1 : -1;
+            bool prevImmune = player.immune;
+            int prevImmuneTime = player.immuneTime;
+            double dealt;
+            try
+            {
+                player.immune = false;
+                player.immuneTime = 0;
+                dealt = player.Hurt(PlayerDeathReason.ByNPC(NPC.whoAmI), damage, hitDir, dodgeable: false);
+            }
+            finally
+            {
+                if (prevImmune && !player.dead)
+                {
+                    player.immune = true;
+                    player.immuneTime = Math.Max(prevImmuneTime, player.immuneTime);
+                }
+            }
+
+            if (dealt > 0 && !Main.dedServ)
+            {
+                player.GetModPlayer<FlawlessAdvancePlayer>().BreakOnPalmHit();
+                TriggerThroughPierceEruption(player, dir, confirmedDashHit: true);
+            }
+        }
+
+        if (!Main.dedServ)
+        {
+            ScreenPostProcessSystem.TriggerDuotoneFlicker(
+                bgColor: Color.Black,
+                fgColor: new Color(244, 16, 46),
+                durationTicks: 18,
+                pulsePeriod: 3,
+                threshold: 0.14f,
+                contrast: 22f
+            );
+            ScreenPostProcessSystem.TriggerImpactFrame(player.Center, ticks: 3, withDesaturate: false);
+            ScreenPostProcessSystem.MinaImpact(true);
+            ScreenPostProcessSystem.TriggerPixelSort(player.Center, 0.96f, _p3VoidDashAngle, 0.12f, 0.26f, 0.20f);
+            AddPhase3VoidRing(player.Center, 220f, kind: 2, maxAge: 22);
+            SoundEngine.PlaySound(SoundID.Shatter with { Volume = 1.12f, Pitch = -0.14f }, player.Center);
+            MinaAudio.PlayOneShot(MinaCue.SuddenStrikeLaunch, start);
+            PulseCamera(player.Center, dir, 24f, 20f, 18);
+            EffectDrawing.SpawnParallaxNeedleWave(player.Center, 46, 12f, 48f,
+                new Color(255, 20, 52), Color.White, lengthScale: 1.55f);
+            CombatText.NewText(player.Hitbox, new Color(255, 28, 64), "BAITED! (2/2)", dramatic: true);
+        }
+
+        BroadcastLine("Twice? You're chasing shadows!", Visuals.Palette.AmuletRuby);
+        NPC.netUpdate = true;
+    }
+
     // =========================================================================
     // АКТ 2: ИГРА В НАПЁРСТКИ (3 НЕРАЗЛИЧИМЫЕ МИНЫ -> ШАФЛ -> АТАКИ СЛЕВА-НАПРАВО!)
     // =========================================================================
@@ -1025,10 +1103,10 @@ public sealed partial class MinaTheWitchBoss
         float topY = MathHelper.Lerp(minY, maxY, 0.24f);
         float playerY = MathHelper.Lerp(minY, maxY, 0.78f);
 
-        _p3ShellSlotPos[0] = new Vector2(centerX - halfSpanX, topY); // Лево
-        _p3ShellSlotPos[1] = new Vector2(centerX, topY);             // Центр (старт настоящей Мины!)
-        _p3ShellSlotPos[2] = new Vector2(centerX + halfSpanX, topY); // Право
-        _p3ShellPlayerAnchor = new Vector2(centerX, playerY);        // Игрок по центру в нижней части экрана!
+        _p3ShellSlotPos[0] = new Vector2(centerX - halfSpanX, topY);
+        _p3ShellSlotPos[1] = new Vector2(centerX, topY);
+        _p3ShellSlotPos[2] = new Vector2(centerX + halfSpanX, topY);
+        _p3ShellPlayerAnchor = new Vector2(centerX, playerY);
     }
 
     private void BeginPhase3MirageAct2ShellRound(Player target, bool isRetry)
@@ -1049,12 +1127,10 @@ public sealed partial class MinaTheWitchBoss
         _p3ShellWaitGraceTicks = 0;
         _p3VoidLungeFlash = 0f;
 
-        // Начальная расстановка: Клон 0 — СЛЕВА (0), Настоящая Мина (2) — В ЦЕНТРЕ (1), Клон 1 — СПРАВА (2)!
         _p3ShellSlotUnit[0] = 0;
-        _p3ShellSlotUnit[1] = Phase3MirageCloneCount; // 2 = реальная Мина
+        _p3ShellSlotUnit[1] = Phase3MirageCloneCount;
         _p3ShellSlotUnit[2] = 1;
 
-        // Ставим настоящую Мину в Центр сверху
         NPC.Center = _p3ShellSlotPos[1];
         NPC.oldPosition = NPC.position;
         NPC.velocity = Vector2.Zero;
@@ -1062,7 +1138,6 @@ public sealed partial class MinaTheWitchBoss
         NPC.spriteDirection = 1;
         SetAnimState(MinaAnimState.Hover, forceRestart: true);
 
-        // Ставим 2 клонов по бокам (в Акте 2 они становятся 100% НЕРАЗЛИЧИМЫМИ от Мины!)
         for (int i = 0; i < Phase3MirageCloneCount; i++)
         {
             int slot = i == 0 ? 0 : 2;
@@ -1073,7 +1148,7 @@ public sealed partial class MinaTheWitchBoss
                 Rotation = 0f,
                 SpriteDir = slot == 0 ? 1 : -1,
                 FrameIndex = 0,
-                BaseAlpha = 1.0f, // 100% полная непрозрачность — неотличимы от оригинала!
+                BaseAlpha = 1.0f,
                 BlurIntensity = 0f,
                 Action = MirageUnitAction.HoverDrift,
                 LungeDir = Vector2.UnitY,
@@ -1082,7 +1157,6 @@ public sealed partial class MinaTheWitchBoss
             };
         }
 
-        // Телепортируем игрока в центр нижней части экрана!
         if (target.active && !target.dead)
         {
             target.Center = _p3ShellPlayerAnchor;
@@ -1097,7 +1171,6 @@ public sealed partial class MinaTheWitchBoss
 
         if (profile.IsAmbushFakeout)
         {
-            // На 60–80% шафла 4-го раунда (свапы 17..22 из 28) внезапно зажигается красный крест за 550 мс до рывка!
             int minSwap = Math.Max(1, (int)MathF.Ceiling(profile.TotalSwaps * 0.60f));
             int maxSwap = Math.Max(minSwap, (int)MathF.Floor(profile.TotalSwaps * 0.80f));
             _p3ShellAmbushSwapTarget = Main.rand.Next(minSwap, maxSwap + 1);
@@ -1167,7 +1240,6 @@ public sealed partial class MinaTheWitchBoss
 
     private void StartNextShellSwap()
     {
-        // Выбираем пару слотов (не повторяя ту же пару дважды подряд; в 75% случаев двигаем слот с реальной Миной!)
         int realSlot = FindShellSlotOfUnit(Phase3MirageCloneCount);
         int a = 0, b = 1;
         for (int attempt = 0; attempt < 8; attempt++)
@@ -1231,7 +1303,6 @@ public sealed partial class MinaTheWitchBoss
                     ? Phase3ShellRetryIntroTicks
                     : (_p3ShellWinsCount == 0 ? Phase3ShellIntroTicks : Phase3ShellNextRoundIntroTicks);
                 float u = Math.Clamp(_p3MirageStageTick / (float)Math.Max(1, introDur), 0f, 1f);
-                // Плавно гасим золотой маркер настоящей Мины в конце интро — дальше все 3 неотличимы!
                 _p3ShellRevealAlpha = u < 0.72f ? 1.0f : Math.Clamp(1f - (u - 0.72f) / 0.28f, 0f, 1f);
                 HoverIdleAllShellUnitsExcept(-1, target);
 
@@ -1260,12 +1331,10 @@ public sealed partial class MinaTheWitchBoss
                         ShellRoundProfile profile = CurrentShellRoundProfile;
                         if (profile.IsAmbushFakeout && _p3ShellAmbushSwapTarget > 0 && _p3ShellSwapsDone >= _p3ShellAmbushSwapTarget)
                         {
-                            // ОБМАННЫЙ 4-Й РАУНД: на 60–80% безумного шафла внезапно вспыхивает красный крест за 550 мс до рывка!
                             StartShellRound4AmbushTelegraph(target);
                         }
                         else if (_p3ShellSwapsDone >= profile.TotalSwaps)
                         {
-                            // Шафл завершён -> переходим к поочерёдным атакам СЛЕВА-НАПРАВО (0 -> 1 -> 2)!
                             _p3MirageActStage = MirageActStage.Act2_ShellWaitAttack;
                             _p3MirageStageTick = 0;
                             _p3ShellAttackSlot = 0;
@@ -1291,7 +1360,6 @@ public sealed partial class MinaTheWitchBoss
                 Vector2 pA0 = _p3ShellSlotPos[_p3ShellSwapA];
                 Vector2 pB0 = _p3ShellSlotPos[_p3ShellSwapB];
 
-                // Встречные эллиптические дуги (одна чуть выше, другая чуть ниже) -> глаза честно могут отследить Мину!
                 float arcOffset = MathF.Sin(ease * MathHelper.Pi) * Phase3ShellArcHeightPx * _p3ShellArcDir;
                 float prevArcOffset = MathF.Sin(prevEase * MathHelper.Pi) * Phase3ShellArcHeightPx * _p3ShellArcDir;
 
@@ -1307,7 +1375,6 @@ public sealed partial class MinaTheWitchBoss
                 SetShellUnitTransform(unitA, posA, velA, MathHelper.Clamp(velA.X * 0.010f, -0.28f, 0.28f), velA.X >= 0f ? 1 : -1, dashFrame, 0.55f);
                 SetShellUnitTransform(unitB, posB, velB, MathHelper.Clamp(velB.X * 0.010f, -0.28f, 0.28f), velB.X >= 0f ? 1 : -1, dashFrame, 0.55f);
 
-                // Третий юнит спокойно парит на своём месте
                 for (int s = 0; s < Phase3ShellSlotCount; s++)
                 {
                     if (s == _p3ShellSwapA || s == _p3ShellSwapB) continue;
@@ -1319,7 +1386,6 @@ public sealed partial class MinaTheWitchBoss
 
                 if (_p3ShellSwapTick >= _p3ShellSwapDuration)
                 {
-                    // Меняем местами владельцев слотов и фиксируем их!
                     _p3ShellSlotUnit[_p3ShellSwapA] = unitB;
                     _p3ShellSlotUnit[_p3ShellSwapB] = unitA;
                     SetShellUnitTransform(unitB, _p3ShellSlotPos[_p3ShellSwapA], Vector2.Zero, 0f, 1, 0, 0f);
@@ -1351,7 +1417,6 @@ public sealed partial class MinaTheWitchBoss
                 Vector2 aim = (_p3ShellPlayerAnchor - slotPos).SafeNormalize(Vector2.UnitY);
                 _p3VoidLungeDir = aim;
 
-                // Небольшой замах назад перед броском сверху вниз!
                 Vector2 windupPos = slotPos - aim * (MathF.Sin(u * MathHelper.PiOver2) * 28f);
                 int frame = u < 0.60f ? 8 : 9;
                 SetShellUnitTransform(attUnit, windupPos, Vector2.Zero, 0f, aim.X >= 0f ? 1 : -1, frame, 0.30f);
@@ -1388,14 +1453,12 @@ public sealed partial class MinaTheWitchBoss
 
                 if (_p3MirageStageTick >= Phase3VoidLungeTicks)
                 {
-                    // Если это была НАСТОЯЩАЯ Мина и игрок НЕ нажал дэш -> пропуск удара! BLACK+RED + рестарт раунда!
                     if (attUnit == Phase3MirageCloneCount)
                     {
                         TriggerShellPunishReset(target, "You let the real one slip right through!");
                         return;
                     }
 
-                    // Если это был клон и игрок спокойно НЕ дёргался -> безвредно возвращаем клона в слот и идём к следующей Мине через 2.0 с!
                     _p3ShellReturnStart = next;
                     _p3MirageActStage = MirageActStage.Act2_ShellReturn;
                     _p3MirageStageTick = 0;
@@ -1421,12 +1484,10 @@ public sealed partial class MinaTheWitchBoss
                     _p3ShellAttackSlot++;
                     if (_p3ShellAttackSlot >= Phase3ShellSlotCount)
                     {
-                        // Страховка на случай редкой рассинхронизации — перезапуск раунда
                         BeginPhase3MirageAct2ShellRound(target, isRetry: true);
                     }
                     else
                     {
-                        // Очередь следующей Мины слева-направо с задержкой ровно 2.0 секунды (120 тиков)!
                         _p3MirageActStage = MirageActStage.Act2_ShellWaitAttack;
                         _p3MirageStageTick = 0;
                         _p3ShellWaitTicksLeft = Phase3ShellBetweenAttacksTicks;
@@ -1459,7 +1520,6 @@ public sealed partial class MinaTheWitchBoss
                 NPC.velocity = NPC.Center - prev;
                 SetAnimFrameDirect(MinaAnimState.PalmStrike, u < 0.7f ? 2 : 3);
 
-                // После BLACK+RED текущий раунд напёрстков начинается заново!
                 if (_p3MirageStageTick >= Phase3ShellPunishResetTicks)
                     BeginPhase3MirageAct2ShellRound(target, isRetry: true);
                 break;
@@ -1467,7 +1527,6 @@ public sealed partial class MinaTheWitchBoss
 
             case MirageActStage.Act2_ShellRoundWin:
             {
-                // Короткая эффектная клэш-пауза после успешного парирования перед следующим (более быстрым!) раундом
                 HoverIdleAllShellUnitsExcept(Phase3MirageCloneCount, target);
                 NPC.velocity *= 0.82f;
                 NPC.Center = ClampMinaToPhase3Screen(NPC.Center + NPC.velocity);
@@ -1481,17 +1540,13 @@ public sealed partial class MinaTheWitchBoss
 
             case MirageActStage.Act2_ShellAmbushTelegraph:
             {
-                // 4-Й ОБМАННЫЙ РАУНД: 550 мс (33 тика) красный крест прямо посреди безумного шафла!
-                // Пока у настоящей Мины разгорается алый крест, 2 клона продолжают лихорадочно перескакивать между остальными 2 слотами!
                 float u = Math.Clamp(_p3MirageStageTick / (float)Phase3ShellAmbushTelegraphTicks, 0f, 1f);
                 Vector2 aim = (_p3ShellPlayerAnchor - _p3ShellAmbushOrigin).SafeNormalize(Vector2.UnitY);
                 _p3VoidLungeDir = aim;
 
-                // Настоящая Мина напряжённо подаётся чуть назад-вверх, фокусируя алый крест на игроке
                 Vector2 windupPos = _p3ShellAmbushOrigin - aim * (MathF.Sin(u * MathHelper.PiOver2) * 34f);
                 SetShellUnitTransform(Phase3MirageCloneCount, windupPos, Vector2.Zero, 0f, aim.X >= 0f ? 1 : -1, u < 0.65f ? 8 : 9, 0.35f);
 
-                // 2 клона продолжают бешено меняться местами между двумя другими слотами (отвлекают глаз до самого рывка!)
                 float cycle = (_p3MirageStageTick / 6.0f);
                 int cycleIdx = (int)MathF.Floor(cycle);
                 float ct = cycle - cycleIdx;
@@ -1506,7 +1561,6 @@ public sealed partial class MinaTheWitchBoss
                 SetShellUnitTransform(0, c0Pos, sB - sA, 0f, sB.X >= sA.X ? 1 : -1, cFrame, 0.62f);
                 SetShellUnitTransform(1, c1Pos, sA - sB, 0f, sA.X >= sB.X ? 1 : -1, cFrame, 0.62f);
 
-                // Резкий 2-тиковый BW перед самым рывком (на последних 2 тиках 550 мс окна!)
                 if (!Main.dedServ && _p3MirageStageTick >= Phase3ShellAmbushTelegraphTicks - 1)
                 {
                     ScreenPostProcessSystem.RequestSustainedDuotone(
@@ -1538,7 +1592,6 @@ public sealed partial class MinaTheWitchBoss
 
                 if (_p3MirageStageTick >= Phase3VoidLungeTicks)
                 {
-                    // Не успел нажать дэш на 550 мс красный крест -> пропуск засады! BLACK+RED + рестарт 4-го раунда!
                     TriggerShellPunishReset(target, "Gotcha! You thought I'd keep playing fair?");
                     return;
                 }
@@ -1620,7 +1673,6 @@ public sealed partial class MinaTheWitchBoss
         Vector2 slotPos = _p3ShellSlotPos[_p3ShellAttackSlot];
         _p3VoidLungeDir = (_p3ShellPlayerAnchor - slotPos).SafeNormalize(Vector2.UnitY);
 
-        // ОДИНАКОВАЯ АЛАЯ ЗВЕЗДА И ОДИНАКОВЫЙ ЗВУК У ВСЕХ 3 МИН!
         if (!Main.dedServ)
         {
             ScreenPostProcessSystem.RequestFocusWarp(slotPos, 0.70f, powerScale: 0.16f, maxRadius: 0.44f);
@@ -1662,7 +1714,6 @@ public sealed partial class MinaTheWitchBoss
         _p3VoidLungeDir = dir;
         _p3VoidDashAngle = dir.ToRotation();
 
-        // Одинаковый алый визуал выпада и созвездие у всех 3!
         TriggerPhase3GlyphDashPulse(isAttackingLunge: true);
         AddPhase3DashConstellation(start, end, isLunge: true);
         AddPhase3VoidRing(start, 155f, kind: 2, maxAge: 18);
@@ -1674,7 +1725,6 @@ public sealed partial class MinaTheWitchBoss
         _p3MirageActStage = MirageActStage.Act2_ShellPunishReset;
         _p3MirageStageTick = 0;
 
-        // Наказание всегда наносит НАСТОЯЩАЯ Мина из своего текущего слота!
         int realSlot = FindShellSlotOfUnit(Phase3MirageCloneCount);
         Vector2 start = ClampMinaToPhase3Screen(_p3ShellSlotPos[realSlot]);
         NPC.Center = start;
@@ -1763,7 +1813,6 @@ public sealed partial class MinaTheWitchBoss
             return;
         }
 
-        // Раунд 1 или Раунд 2 выигран -> клэш-отскок и сразу переход к более быстрому раунду (+50% / +100%)!
         _p3MirageActStage = MirageActStage.Act2_ShellRoundWin;
         _p3MirageStageTick = 0;
 
@@ -1818,7 +1867,7 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // ОБРАБОТКА ДЭША В АКТЕ 1 И АКТЕ 2 (УНИВЕРСАЛЬНЫЙ DASH INPUT!)
+    // ОБРАБОТКА ДЭША В АКТЕ 1 (С НАКАЗАНИЕМ ЗА 2 ФЕЙКА!) И АКТЕ 2
     // =========================================================================
     private void HandlePhase3MirageAct1Dash(Player player)
     {
@@ -1827,7 +1876,45 @@ public sealed partial class MinaTheWitchBoss
             || (_p3MirageMinaAction == MirageUnitAction.LungeSlide && _p3MirageMinaTick <= 2);
 
         if (realMinaAttackWindow)
+        {
             RegisterPhase3MirageAct1Parry(player);
+            return;
+        }
+
+        // Проверяем: повёлся ли игрок на фейк-атаку любого из 2 фантомов?
+        bool phantomFakeWindow = false;
+        for (int i = 0; i < Phase3MirageCloneCount; i++)
+        {
+            ref readonly Phase3MirageClone c = ref _p3MirageClones[i];
+            if (c.Action is MirageUnitAction.CrossTelegraph or MirageUnitAction.LungeStrike
+                || (c.Action == MirageUnitAction.LungeSlide && c.ActionTick <= 3))
+            {
+                phantomFakeWindow = true;
+                break;
+            }
+        }
+
+        if (!phantomFakeWindow || _p3MirageAct1FakeBaitCooldown > 0)
+            return;
+
+        _p3MirageAct1FakeBaitCooldown = 18;
+        _p3MirageAct1FakeBaits++;
+
+        if (_p3MirageAct1FakeBaits < Phase3MirageAct1FakeBaitPunishLimit)
+        {
+            // 1-й раз повёлся на фейк -> чёткое предупреждение (2-й раз будет наказание!)
+            if (!Main.dedServ)
+            {
+                SoundEngine.PlaySound(SoundID.Item16 with { Volume = 0.88f, Pitch = -0.25f }, player.Center);
+                AddPhase3VoidRing(player.Center, 108f, kind: 4, maxAge: 14);
+                CombatText.NewText(player.Hitbox, new Color(112, 228, 255), $"FAKE! ({_p3MirageAct1FakeBaits}/{Phase3MirageAct1FakeBaitPunishLimit})", dramatic: true);
+            }
+            return;
+        }
+
+        // 2-й раз повёлся на фейк -> жёсткое наказание от настоящей Мины!
+        _p3MirageAct1FakeBaits = 0;
+        TriggerPhase3MirageAct1FakePunish(player);
     }
 
     internal void OnPhase3MirageShellDashInput(Player player)
@@ -1839,35 +1926,29 @@ public sealed partial class MinaTheWitchBoss
             return;
         _p3VoidDashHandledUpdate = Main.GameUpdateCount;
 
-        // Во время интро, шафла и ресета нажатия безопасно игнорируем
         if (_p3MirageActStage is MirageActStage.Act2_ShellIntro or MirageActStage.Act2_ShellShuffle or MirageActStage.Act2_ShellPunishReset or MirageActStage.Act2_ShellRoundWin)
             return;
 
-        // В обманном 4-м раунде: реакция на внезапный 550 мс красный крест (или сам рывок засады) -> ПОБЕДА И 4с СТАН!
         if (_p3MirageActStage is MirageActStage.Act2_ShellAmbushTelegraph or MirageActStage.Act2_ShellAmbushLunge)
         {
             RegisterShellRoundWin(player);
             return;
         }
 
-        // В окне атаки текущей Мины (раунды 1–3, телеграф или сам выпад):
         if (_p3MirageActStage is MirageActStage.Act2_ShellTelegraph or MirageActStage.Act2_ShellLunge)
         {
             int attUnit = GetShellUnitAtSlot(_p3ShellAttackSlot);
             if (attUnit == Phase3MirageCloneCount)
             {
-                // УСЛЕДИЛ ЗА НАСТОЯЩЕЙ МИНОЙ И НАЖАЛ DASH INPUT ИМЕННО В ЕЁ АТАКУ -> +1 ПОБЕДА (ИЗ 4)!
                 RegisterShellRoundWin(player);
             }
             else
             {
-                // НАЖАЛ DASH INPUT В АТАКУ КЛОНА -> НАСТОЯЩАЯ МИНА БЬЁТ И РАУНД НАЧИНАЕТСЯ ЗАНОВО!
                 TriggerShellPunishReset(player, "Wrong one! Your eyes lost me.");
             }
             return;
         }
 
-        // Фальстарт между атаками (после короткого грейса) -> тоже наказывается и перезапускает раунд!
         if (_p3MirageActStage == MirageActStage.Act2_ShellWaitAttack && _p3ShellWaitGraceTicks <= 0)
             TriggerShellPunishReset(player, "Too early! Wait for my strike.");
     }
@@ -1881,7 +1962,6 @@ public sealed partial class MinaTheWitchBoss
 
         if (_p3MirageActStage == MirageActStage.Act1_Phantoms)
         {
-            // 1. Оба фантома (могут атаковать одновременно — бело-лазурные кресты и росчерки!)
             for (int i = 0; i < Phase3MirageCloneCount && count < dest.Length; i++)
             {
                 ref readonly Phase3MirageClone c = ref _p3MirageClones[i];
@@ -1905,7 +1985,6 @@ public sealed partial class MinaTheWitchBoss
                 );
             }
 
-            // 2. Настоящая Мина (алый крест и алый росчерк!)
             bool minaActive = _p3MirageMinaAction == MirageUnitAction.CrossTelegraph;
             if ((minaActive || _p3VoidLungeFlash > 0.02f) && count < dest.Length)
             {
@@ -1926,7 +2005,6 @@ public sealed partial class MinaTheWitchBoss
             return count;
         }
 
-        // Акт 2 (Напёрстки): одинаковая АЛАЯ звезда у всех 3 (и 550 мс красный крест-засада на настоящей Мине в 4-м раунде!)
         bool isAmbushCross = _p3MirageActStage == MirageActStage.Act2_ShellAmbushTelegraph;
         bool shellCross = _p3MirageActStage == MirageActStage.Act2_ShellTelegraph || isAmbushCross;
         if ((shellCross || _p3VoidLungeFlash > 0.02f) && count < dest.Length)
@@ -1964,7 +2042,7 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // ОТРИСОВКА 2 КОПИЙ МИНЫ (В АКТЕ 1 ПОЛУПРОЗРАЧНЫЕ, В АКТЕ 2 — 100% НЕОТЛИЧИМЫ!)
+    // ОТРИСОВКА 2 КОПИЙ МИНЫ
     // =========================================================================
     private void DrawPhase3MirageClones(
         SpriteBatch spriteBatch,

@@ -10,6 +10,7 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 using helluvia01.Content.Particles;
+using helluvia01.Content.Mechanics.StarVessel;
 
 namespace helluvia01.Content.Mechanics.Accessories;
 
@@ -175,6 +176,8 @@ public sealed class VectorOfPerditionPlayer : ModPlayer
 
     public override void PreUpdateMovement()
     {
+        if (StarVesselPlayer.IsActiveFor(Player))
+             return;
         TickTransientVisuals();
 
         var profile = GetActiveProfile();

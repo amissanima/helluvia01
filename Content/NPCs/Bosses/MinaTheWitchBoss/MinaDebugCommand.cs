@@ -10,13 +10,13 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 /// <summary>
 /// Чат-команда быстрого тестирования:
-/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
+/// /minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p3d3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]
 /// </summary>
 public sealed class MinaDebugCommand : ModCommand
 {
     public override CommandType Type => CommandType.World;
     public override string Command => "minaphase";
-    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
+    public override string Usage => "/minaphase <intro|p1|rush|flawless|stagger|p2|fall|constell|corridor|starfall|wash|tornado|starrain|zambush|cross|rbreak|p3trans|p3act2|p3|p3a1|p3a2|p3a3|p3a3act2|p3a3r4|p3d1|p3d2|p3d2wormhole|p3d3|p25|desp|apotheosis|death|dash|feint|single|strike|pierce|ruby|stars|gather|black|cone|spin|white|prism|verdict|clear> [orbs]";
     public override string Description => "Spawns (if needed) and tests MinaTheWitchBoss phases, Phase 2 Abyssal Freefall & 3D Rotating Constellations, dash patterns, Flawless Stagger/Buff, or Ruby/Black/White ward mechanics.";
 
     public override void Action(CommandCaller caller, string input, string[] args)
@@ -230,6 +230,14 @@ public sealed class MinaDebugCommand : ModCommand
             boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3Desperate_FinalAxiom, caller.Player, overrideOrbs);
             boss.BeginPhase3DesperateAtStage2(caller.Player, startAtWormhole: true);
             caller.Reply("Mina -> Phase 3 DESPERATE Act 3 Part 1 (3.0s 3D Black Eyes Wormhole -> Black Glitch Portal)!", Color.White);
+            return;
+        }
+
+        if (key is "p3d3" or "p3act3" or "p3duel" or "p3final")
+        {
+            boss.DebugForcePhase(MinaTheWitchBoss.BossPhaseState.Phase3Desperate_FinalAxiom, caller.Player, overrideOrbs);
+            boss.BeginPhase3DesperateAtAct3(caller.Player);
+            caller.Reply("Mina -> Phase 3 DESPERATE Act 3 ('GET READY' -> Star Duel -> 3D Ballistic Collision -> White/Black Victory)!", Color.Gold);
             return;
         }
 

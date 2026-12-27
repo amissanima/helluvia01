@@ -235,6 +235,14 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
                 )
             }
         ),
+        VfxLayers = new IMeleeSwingLayer[]
+        {
+            new TipStarFlareLayer(
+                SizePx: Grace.ComboTipStarSizePx,
+                StartProgress: Grace.ComboTipStarStartProgress,
+                HaloColor: Grace.ComboTipStarColor
+            )
+        },
 
         Texture = AssetPath,
         ItemSize = new Point(256, 256),
@@ -313,8 +321,6 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
         ComboWindowTicks = 32
     };
 
-    private int _lmbStrokeTracker;
-    private int _lastAttackTime;
 
     public override void SetStaticDefaults()
     {
@@ -346,12 +352,20 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
         return base.CanUseItem(player);
     }
 
-    public override bool Shoot(Player player, EntitySource_ItemUse_WithAmmo source, Vector2 position,
-        Vector2 velocity, int type, int damage, float knockback)
+   public override bool Shoot(
+    Player player,
+    EntitySource_ItemUse_WithAmmo source,
+    Vector2 position,
+    Vector2 velocity,
+    int type,
+    int damage,
+    float knockback)
     {
+        var comboPlayer = player.GetModPlayer<MeleeComboPlayer>();
+
         if (player.altFunctionUse == 2)
         {
-            _lmbStrokeTracker = 0;
+            comboPlayer.ResetCombo();
             if (player.whoAmI == Main.myPlayer)
             {
                 Vector2 aim = velocity.SafeNormalize(Vector2.UnitX * player.direction);
@@ -369,18 +383,9 @@ public sealed class VajraDuelistBlade : CustomMeleeWeapon
             return false;
         }
 
-        if ((int)Main.GameUpdateCount - _lastAttackTime > (Profile.UseTicks ?? 17) + (Profile.ComboWindowTicks ?? 32))
-            _lmbStrokeTracker = 0;
-
-        int stroke = _lmbStrokeTracker;
-        _lmbStrokeTracker = (_lmbStrokeTracker + 1) % 4;
-        _lastAttackTime = (int)Main.GameUpdateCount;
-
+        int stroke = comboPlayer.NextStroke;
         Vector2 aimDir = velocity.SafeNormalize(Vector2.UnitX * player.direction);
         player.GetModPlayer<DuelistGracePlayer>().NotifyLmbStroke(stroke, aimDir, Profile.UseTicks ?? 17, Grace);
-
-        if (stroke == 3 && Profile.IdleStance is { PostComboFlourishTicks: > 0 } stance)
-            player.GetModPlayer<MeleeIdleStancePlayer>().TriggerFlourish((Profile.UseTicks ?? 17) + stance.PostComboFlourishTicks);
 
         return base.Shoot(player, source, position, velocity, type, damage, knockback);
     }

@@ -173,26 +173,26 @@ public sealed class MinaPhase3StarPlayer : ModPlayer
 public enum Phase3Act2WaveKind : byte
 {
     // === ОЗНАКОМИТЕЛЬНЫЕ ВОЛНЫ (ПЕРВЫЕ ~6 СЕКУНД АКТА 2) ===
-    Intro_SingleHorizontalWall = 0,   // 1 простая горизонтальная стена (вверх или вниз)
-    Intro_SingleSideWall = 1,         // 1 простая боковая стена (влево или вправо)
-    Intro_PairOpposingWalls = 2,      // 2 простые стены подряд (горизонталь -> бок)
-    Intro_PairWallThenTriangle = 3,   // Простая стена -> одиночный угловой треугольник
-    Intro_PairWallThenRing45 = 4,     // Простая стена -> одиночное кольцо с широким карманом
-    Intro_PairTwoTriangles = 5,       // 2 одиночных отражённых треугольника с комфортным зазором
+    Intro_SingleHorizontalWall = 0, // 1 простая горизонтальная стена (вверх или вниз)
+    Intro_SingleSideWall = 1,       // 1 простая боковая стена (влево или вправо)
+    Intro_PairOpposingWalls = 2,    // 2 простые стены подряд (горизонталь -> бок)
+    Intro_PairWallThenTriangle = 3, // Простая стена -> одиночный угловой треугольник
+    Intro_PairWallThenRing45 = 4,   // Простая стена -> одиночное кольцо с широким карманом
+    Intro_PairTwoTriangles = 5,     // 2 одиночных отражённых треугольника с комфортным зазором
 
     // === ОСНОВНЫЕ ТЯЖЁЛЫЕ КОМБИНАЦИИ (ПОСЛЕ 6 СЕК ОЗНАКОМЛЕНИЯ) ===
-    ClassicSpiral360 = 10,            // 8 колец с шагом 45° (чуть просторнее: zOffset = k * 0.94f)
-    TriangleCascade4 = 11,            // 4 отражённых треугольника подряд (старт TL)
-    TriangleFlurry5 = 12,             // 5 быстрых отражённых треугольников
-    DoubleMovingPocket = 13,          // Движущийся карман X -> Y
-    GridThenWall = 14,                // Сетка 3x3 -> Горизонтальный заслон
-    DoubleGridCascade = 15,           // 2 смещённые сетки 3x3 подряд
-    DoubleTriCutoutCircles = 16,      // 2 встречных круга с 3 треугольными вырезами (смещены на 60°)
-    CornerWallThenTriangle = 17,      // Г-стена -> Отражённый треугольник
-    TriangleRing45Sandwich = 18,      // Треугольник -> 45°-Кольцо -> Обратный треугольник
-    TwinSidesSlotMoving = 19,         // Двойные боковые -> Щель -> Движущийся карман
-    TriCutoutThenGrid = 20,           // Круг с 3 вырезами -> 45°-Кольцо -> Сетка 3x3
-    MovingPocketTriangleCombo = 21    // Движущийся карман -> 2 отражённых треугольника
+    ClassicSpiral360 = 10,          // 8 колец с шагом 45° (чуть просторнее: zOffset = k * 0.94f)
+    TriangleCascade4 = 11,          // 4 отражённых треугольника подряд (старт TL)
+    TriangleFlurry5 = 12,           // 5 быстрых отражённых треугольников
+    DoubleMovingPocket = 13,        // Движущийся карман X -> Y
+    GridThenWall = 14,              // Сетка 3x3 -> Горизонтальный заслон
+    DoubleGridCascade = 15,         // 2 смещённые сетки 3x3 подряд
+    DoubleTriCutoutCircles = 16,    // 2 встречных круга с 3 треугольными вырезами (смещены на 60°)
+    CornerWallThenTriangle = 17,    // Г-стена -> Отражённый треугольник
+    TriangleRing45Sandwich = 18,    // Треугольник -> 45°-Кольцо -> Обратный треугольник
+    TwinSidesSlotMoving = 19,       // Двойные боковые -> Щель -> Движущийся карман
+    TriCutoutThenGrid = 20,         // Круг с 3 вырезами -> 45°-Кольцо -> Сетка 3x3
+    MovingPocketTriangleCombo = 21  // Движущийся карман -> 2 отражённых треугольника
 }
 
 /// <summary>
@@ -263,7 +263,7 @@ public sealed record Phase3Act2Profile(
             SpeedMultiplier: 1.02f
         ),
 
-        // ПРОФИЛЬ 3 (НОВЫЙ) — «Осколки Призмы» (3-вырезные круги, связки карманов с треугольниками и спираль)
+        // ПРОФИЛЬ 3 — «Осколки Призмы» (3-вырезные круги, связки карманов с треугольниками и спираль)
         new Phase3Act2Profile(
             Name: "Shattered Prism",
             IntroWaves: [Phase3Act2WaveKind.Intro_SingleSideWall, Phase3Act2WaveKind.Intro_PairTwoTriangles],
@@ -281,7 +281,7 @@ public sealed record Phase3Act2Profile(
             SpeedMultiplier: 1.02f
         ),
 
-        // ПРОФИЛЬ 4 (НОВЫЙ) — «Вихрь Бездны» (Г-манёвры, 3-вырезные комбо, скользящие пролёты и быстрый финиш)
+        // ПРОФИЛЬ 4 — «Вихрь Бездны» (Г-манёвры, 3-вырезные комбо, скользящие пролёты и быстрый финиш)
         new Phase3Act2Profile(
             Name: "Abyssal Vortex",
             IntroWaves: [Phase3Act2WaveKind.Intro_SingleHorizontalWall, Phase3Act2WaveKind.Intro_PairWallThenRing45],
@@ -303,20 +303,21 @@ public sealed record Phase3Act2Profile(
 
 public sealed partial class MinaTheWitchBoss
 {
-    // === КОНСТАНТЫ PHASE 3 TRANSITION (45.0 СЕКУНД В СУММЕ: Акт 2 удлинён ещё на +10 с!) ===
+    // === КОНСТАНТЫ PHASE 3 TRANSITION (48.0 с с учётом 3.0 с знакомства с зелёной звёздочкой!) ===
     internal const float Phase3ArenaHalfWidthPx = 530f;
     internal const float Phase3ArenaHalfHeightPx = 295f;
 
-    private const int Phase3TransTotalTicks = 2700;          // 45.0 с ровно (+10 с к Акту 2!)
-    private const int Phase3WhiteoutTicks = 90;              // 1.5 с — полностью белый экран
-    private const float Phase3Act1TargetDist = 360f;         // ~6.0 с с зажатым SPACEBAR (360 / 1.00), ~10.7 с без него!
-    private const int Phase3Act1HardCapTicks = 720;          // макс 12.0 с на Акт 1
-    private const int Phase3Act1HintDurationTicks = 165;     // ~2.75 с надпись "SPACEBAR MOVE FASTER" в Акте 1
-    private const int Phase3Act2HintDurationTicks = 180;     // 3.0 с надпись "SPACEBAR MOVE FASTER" в Акте 2!
-    private const int Phase3WebSurgeDurationTicks = 120;     // 2.0 с — сильное ускорение паутины с ease-in (БЕЗ телепортации!)
-    private const int Phase3FlickerTicks = 24;               // 0.40 с — 4 резких переключения RED+BLACK <-> BLACK+RED!
-    private const int Phase3Act2CalmLeadTicks = 90;          // 1.5 с — чистый вход в туманность перед 6с ознакомлением
-    private const int Phase3Act2BallisticDelayTicks = 355;   // После ~6.0 с ознакомительной фазы -> баллистика ведьмы каждые 2.0 с!
+    private const int Phase3TransTotalTicks = 2880;       // 48.0 с ровно (+3.0 с на 3-секундное знакомство с зелёной звёздочкой!)
+    private const int Phase3WhiteoutTicks = 90;           // 1.5 с — полностью белый экран
+    private const int Phase3Act1WebLeadTicks = 180;       // Ровно 3.00 с (180 тиков): игрок осознаёт, что он зелёная звёздочка, до старта паутины!
+    private const float Phase3Act1TargetDist = 360f;      // ~6.0 с с зажатым SPACEBAR (360 / 1.00), ~10.7 с без него!
+    private const int Phase3Act1HardCapTicks = 900;       // макс 15.0 с на Акт 1 (3.0 с ознакомление + 12.0 с паутина)
+    private const int Phase3Act1HintDurationTicks = 240;  // 4.0 с подписи "WASD" сверху и "SPACEBAR to fall faster" снизу (все 3с + 1с на подлёте!)
+    private const int Phase3Act2HintDurationTicks = 180;  // 3.0 с надпись "SPACEBAR MOVE FASTER" в Акте 2!
+    private const int Phase3WebSurgeDurationTicks = 120;  // 2.0 с — сильное ускорение паутины с ease-in (БЕЗ телепортации!)
+    private const int Phase3FlickerTicks = 24;            // 0.40 с — 4 резких переключения RED+BLACK <-> BLACK+RED!
+    private const int Phase3Act2CalmLeadTicks = 90;       // 1.5 с — чистый вход в туманность перед 6с ознакомлением
+    private const int Phase3Act2BallisticDelayTicks = 355;// После ~6.0 с ознакомительной фазы -> баллистика ведьмы каждые 2.0 с!
     private const int Phase3Act2BallisticIntervalTicks = 120;// 2.0 с между баллистическими рывками ведьмы!
 
     private const float Phase3WebSpawnZ = 6.20f;
@@ -360,14 +361,14 @@ public sealed partial class MinaTheWitchBoss
         public float SpeedZ;
         public float Rotation;
         public float RotVel;
-        public float AuxA;       // Spiral: twistTotal; Ring45: gapHalfAngle; MovingPocket: current pocketOffset
-        public float AuxB;       // MovingPocket: pocketHalfWidth
-        public float MoveAmp;    // MovingPocket: oscillation amplitude
-        public float MoveFreq;   // MovingPocket: oscillation speed
-        public float MovePhase;  // MovingPocket: oscillation phase
-        public int AuxInt;       // Spiral: arms (2..3); Grid: openIdxA | (openIdxB << 8); MovingPocket: 0=Horiz/1=Vert
+        public float AuxA;
+        public float AuxB;
+        public float MoveAmp;
+        public float MoveFreq;
+        public float MovePhase;
+        public int AuxInt;
         public float Seed;
-        public byte Kind;        // 0=HorizWall, 1=SideWall, 2=Spiral, 3=Ring45Pocket, 4=Grid3x3, 5=MovingPocketWall
+        public byte Kind;
         public byte PaletteId;
         public float PlaneFlash;
         public float RedHighlight01;
@@ -385,7 +386,7 @@ public sealed partial class MinaTheWitchBoss
         public float TiltRad;
         public float TiltVel;
         public float Seed;
-        public byte Kind;        // 0..6=Planets/Saturn/Giants/Pulsar, 7=FlankConstellation, 8=FlankGlyph
+        public byte Kind;
     }
 
     // === ПОЛЯ PHASE 3 TRANSITION ===
@@ -404,6 +405,10 @@ public sealed partial class MinaTheWitchBoss
     private int _p3WebEdgeCount;
     private readonly short[] _p3PrevOuterRing = new short[12];
     private int _p3PrevOuterRingCount;
+    private readonly short[] _p3PrevPocketRing = new short[8];
+    private int _p3PrevPocketRingCount;
+    private float _p3SpiralAngle;
+    private float _p3SpiralDir = 1f;
     private float _p3WebRollAngle;
     private float _p3WebRollDir = 1f;
     private float _p3WebRollVel;
@@ -461,13 +466,17 @@ public sealed partial class MinaTheWitchBoss
         _p3WebEdgeCount = 0;
         _p3PrevOuterRingCount = 0;
         Array.Fill(_p3PrevOuterRing, (short)-1);
+        _p3PrevPocketRingCount = 0;
+        Array.Fill(_p3PrevPocketRing, (short)-1);
+        _p3SpiralAngle = 0f;
+        _p3SpiralDir = 1f;
         _p3WebRollAngle = 0f;
         _p3WebRollDir = 1f;
         _p3WebRollVel = 0f;
         _p3WebSurgeTicksLeft = 0;
-        _p3WebSurgeCooldown = 76;
+        _p3WebSurgeCooldown = Phase3Act1WebLeadTicks + 76;
         _p3WebSliceCounter = 0;
-        _p3NextWebSliceTick = 0;
+        _p3NextWebSliceTick = Phase3Act1WebLeadTicks;
         _p3FleeingMinaZ = 3.6f;
         _p3FleeingMinaTrailCount = 0;
         _p3ObstacleCount = 0;
@@ -519,7 +528,7 @@ public sealed partial class MinaTheWitchBoss
         BeginPhase3Transition(target);
         if (startAtAct2)
         {
-            _p3TotalTimer = 460;
+            _p3TotalTimer = 640;
             EnterPhase3Act2(target);
         }
         NPC.netUpdate = true;
@@ -565,19 +574,24 @@ public sealed partial class MinaTheWitchBoss
         _p3WebEdgeCount = 0;
         _p3PrevOuterRingCount = 0;
         Array.Fill(_p3PrevOuterRing, (short)-1);
+        _p3PrevPocketRingCount = 0;
+        Array.Fill(_p3PrevPocketRing, (short)-1);
+        _p3SpiralAngle = 0f;
+        _p3SpiralDir = 1f;
         _p3WebRollAngle = 0f;
-        _p3WebRollDir = Main.rand.NextBool() ? 1f : -1f;
-        _p3WebRollVel = _p3WebRollDir * 0.0052f;
+        _p3SpiralDir = Main.rand.NextBool() ? 1f : -1f;
+        _p3SpiralAngle = Main.rand.NextFloat(MathHelper.TwoPi);
+        _p3WebRollDir = _p3SpiralDir;
+        _p3WebRollVel = 0f;
         _p3WebSurgeTicksLeft = 0;
-        _p3WebSurgeCooldown = 76;
+        _p3WebSurgeCooldown = Phase3Act1WebLeadTicks + 76;
         _p3WebSliceCounter = 0;
         _p3FleeingMinaZ = 3.60f;
         _p3FleeingMinaTrailCount = 0;
 
-        SpawnPhase3InkWebSlice(zOverride: 3.15f);
-        SpawnPhase3InkWebSlice(zOverride: 4.55f);
-        SpawnPhase3InkWebSlice(zOverride: 5.95f);
-        _p3NextWebSliceTick = 24;
+        // Первые 3.00 секунды (180 тиков) НЕ спавним паутину — даём игроку понять, что он зелёная звёздочка,
+        // прочитать WASD / SPACEBAR to fall faster и попробовать управление на чистом белом фоне!
+        _p3NextWebSliceTick = Phase3Act1WebLeadTicks;
 
         if (!Main.dedServ)
         {
@@ -609,7 +623,7 @@ public sealed partial class MinaTheWitchBoss
         _p3ScenicBodyCount = 0;
         _p3ScenicCounter = 0;
         _p3WaveCounter = 0;
-        // Честно выбираем один из 5 декларативных профилей Акта 2 (никогда не повторяя предыдущий подряд!)
+
         int profileCount = Phase3Act2Profile.All.Length;
         int chosenProfile = Main.rand.Next(profileCount);
         if (chosenProfile == _p3LastAct2PatternId)
@@ -627,7 +641,6 @@ public sealed partial class MinaTheWitchBoss
         _p2AmbushWhiteFlash = 0f;
         _p2AmbushSpawnFlash = 0f;
 
-        // Заселяем 10 разноразмерных планет, созвездий и глифов глубоко вдали (z = 4.0..12.8)!
         for (int k = 0; k < 10; k++)
             SpawnPhase3ScenicFlyby(zOverride: MathHelper.Lerp(4.0f, 12.8f, k / 9f));
 
@@ -666,7 +679,7 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // MAIN TICK: PHASE 3 TRANSITION (30 SECONDS TOTAL)
+    // MAIN TICK: PHASE 3 TRANSITION
     // =========================================================================
     private void RunPhase3CosmicDescent(Player target)
     {
@@ -728,14 +741,20 @@ public sealed partial class MinaTheWitchBoss
     }
 
     // =========================================================================
-    // ACT 1: TANGLED PERIPHERAL & CENTER-CUTTING BLACK WEB + TRUE 3D MINA ESCAPE
+    // ACT 1: 3.0s GREEN STAR INTRO -> TANGLED BLACK WEB v2 + TRUE 3D MINA ESCAPE
     // =========================================================================
     private void TickPhase3Act1(Player target)
     {
+        bool inWebLeadIn = _p3StageTimer < Phase3Act1WebLeadTicks;
         bool holdingSpace = target.controlJump;
         float zBoostMul = holdingSpace ? 1.92f : 1.00f;
-        float distGain = holdingSpace ? 1.00f : 0.54f; // 6.0 с с зажатым SPACEBAR!
-        _p3Act1Dist = Math.Min(Phase3Act1TargetDist, _p3Act1Dist + distGain);
+
+        // В первые 3 секунды дистанция не тикает (чистое время на осознание зелёной звёздочки и тест WASD/SPACEBAR!)
+        if (!inWebLeadIn)
+        {
+            float distGain = holdingSpace ? 1.00f : 0.54f; // 6.0 с с зажатым SPACEBAR!
+            _p3Act1Dist = Math.Min(Phase3Act1TargetDist, _p3Act1Dist + distGain);
+        }
         float distProg = Math.Clamp(_p3Act1Dist / Phase3Act1TargetDist, 0f, 1f);
 
         _p3ZSpeed01 = MathHelper.Lerp(_p3ZSpeed01, zBoostMul, 0.16f);
@@ -743,36 +762,38 @@ public sealed partial class MinaTheWitchBoss
 
         // === БЕЗ ТЕЛЕПОРТАЦИИ: 2.0-секундное сильное ускорение паутины с плавным EASE-IN! ===
         float surge01 = 0f;
-        if (_p3WebSurgeTicksLeft > 0)
+        if (!inWebLeadIn)
         {
-            int elapsed = Phase3WebSurgeDurationTicks - _p3WebSurgeTicksLeft;
-            float u = Math.Clamp(elapsed / (float)Phase3WebSurgeDurationTicks, 0f, 1f);
-            // 0..72% (1.44 с) — выраженный EASE-IN (t^2.2); 72..100% (0.56 с) — мягкое торможение!
-            surge01 = u < 0.72f
-                ? MathF.Pow(u / 0.72f, 2.2f)
-                : 0.5f * (1f + MathF.Cos(MathHelper.Pi * (u - 0.72f) / 0.28f));
-            _p3WebSurgeTicksLeft--;
-        }
-        else if (--_p3WebSurgeCooldown <= 0)
-        {
-            _p3WebSurgeTicksLeft = Phase3WebSurgeDurationTicks; // Ровно 2.0 секунды!
-            _p3WebSurgeCooldown = Main.rand.Next(100, 145);
-            if (!Main.dedServ)
+            if (_p3WebSurgeTicksLeft > 0)
             {
-                SoundEngine.PlaySound(SoundID.Item15 with
+                int elapsed = Phase3WebSurgeDurationTicks - _p3WebSurgeTicksLeft;
+                float u = Math.Clamp(elapsed / (float)Phase3WebSurgeDurationTicks, 0f, 1f);
+                surge01 = u < 0.72f
+                    ? MathF.Pow(u / 0.72f, 2.2f)
+                    : 0.5f * (1f + MathF.Cos(MathHelper.Pi * (u - 0.72f) / 0.28f));
+                _p3WebSurgeTicksLeft--;
+            }
+            else if (--_p3WebSurgeCooldown <= 0)
+            {
+                _p3WebSurgeTicksLeft = Phase3WebSurgeDurationTicks;
+                _p3WebSurgeCooldown = Main.rand.Next(100, 145);
+                if (!Main.dedServ)
                 {
-                    Volume = 0.76f, Pitch = 0.18f, PitchVariance = 0f,
-                    MaxInstances = 1, SoundLimitBehavior = SoundLimitBehavior.ReplaceOldest
-                }, target.Center);
+                    SoundEngine.PlaySound(SoundID.Item15 with
+                    {
+                        Volume = 0.76f, Pitch = 0.18f, PitchVariance = 0f,
+                        MaxInstances = 1, SoundLimitBehavior = SoundLimitBehavior.ReplaceOldest
+                    }, target.Center);
+                }
             }
         }
 
-        float baseRoll = MathHelper.Lerp(0.0044f, 0.0064f, distProg);
-        float desiredRollVel = _p3WebRollDir * (baseRoll + 0.0215f * surge01);
-        _p3WebRollVel = MathHelper.Lerp(_p3WebRollVel, desiredRollVel, 0.18f);
-        _p3WebRollAngle = MathHelper.WrapAngle(_p3WebRollAngle + _p3WebRollVel);
+        // В спиральной червоточине сам безопасный коридор плавно закручивается по спирали от среза к срезу —
+        // не сбиваем игрока лишним дёрганием плоскости!
+        _p3WebRollVel = 0f;
+        _p3WebRollAngle = 0f;
 
-        // === НАСТОЯЩИЙ 3D-ПОЛЁТ УБЕГАЮЩЕЙ МИНЫ (ныряет вглубь Z = 1.55..4.55 и виляет по всей 3D-арене!) ===
+        // === НАСТОЯЩИЙ 3D-ПОЛЁТ УБЕГАЮЩЕЙ МИНЫ ===
         float mT = _p3StageTimer * 0.056f;
         float baseZ = MathHelper.Lerp(3.35f, 1.38f, MathF.Pow(distProg, 0.92f));
         float zDiveWave = MathF.Sin(mT * 1.45f) * 1.08f + MathF.Cos(mT * 0.68f) * 0.42f;
@@ -786,28 +807,33 @@ public sealed partial class MinaTheWitchBoss
         );
         NPC.Center = _p3FleeingMinaWorld;
 
-        // Записываем 3D-координаты (X, Y, Z) шлейфа Мины — каждая точка уходит в глубину со своим Z!
         int newTCount = Math.Min(Phase3FleeingTrailCap, _p3FleeingMinaTrailCount + 1);
         for (int k = newTCount - 1; k > 0; k--)
             _p3FleeingMinaTrail[k] = _p3FleeingMinaTrail[k - 1];
         _p3FleeingMinaTrail[0] = new Vector3(_p3FleeingMinaWorld.X, _p3FleeingMinaWorld.Y, _p3FleeingMinaZ);
         _p3FleeingMinaTrailCount = newTCount;
 
-        if (_p3StageTimer >= _p3NextWebSliceTick)
+        // Ровно на 3.00 секунде (тик 180) запускаем более быструю и плотную 3D-СПИРАЛЬ чёрной паутины из глубины!
+        if (_p3StageTimer == Phase3Act1WebLeadTicks)
+        {
+            SpawnPhase3InkWebSlice(zOverride: 4.90f);
+            SpawnPhase3InkWebSlice(zOverride: 5.55f);
+            SpawnPhase3InkWebSlice(zOverride: 6.20f);
+            _p3NextWebSliceTick = _p3StageTimer + (holdingSpace ? 14 : 23);
+        }
+        else if (!inWebLeadIn && _p3StageTimer >= _p3NextWebSliceTick)
         {
             SpawnPhase3InkWebSlice();
-            int baseGap = holdingSpace ? 25 : 38;
+            int baseGap = holdingSpace ? 14 : 23;
             _p3NextWebSliceTick = _p3StageTimer + baseGap;
         }
 
-        // При ускорении паутины плавно интегрируем закрут каждой вершины — математически 0 телепортации!
-        float zMoveMul = _p3ZSpeed01 * (1f + 0.24f * surge01);
+        float zMoveMul = _p3ZSpeed01 * (1f + 0.22f * surge01);
         Player? localPlayer = !Main.dedServ && Main.LocalPlayer is { active: true, dead: false } lp ? lp : null;
         for (int i = 0; i < _p3WebNodeCount; i++)
         {
             float dz = _p3WebNodes[i].SpeedZ * zMoveMul;
             _p3WebNodes[i].DepthZ -= dz;
-            _p3WebNodes[i].TwistAngle += dz * 0.22f * _p3WebRollDir;
         }
 
         for (int i = _p3WebEdgeCount - 1; i >= 0; i--)
@@ -843,11 +869,7 @@ public sealed partial class MinaTheWitchBoss
 
     private Vector2 GetPhase3WebNodeWorld(in Phase3WebNode node)
     {
-        Vector2 drift = new(
-            MathF.Sin(_p3StageTimer * 0.026f + node.Seed * 0.1f) * 34f,
-            MathF.Cos(_p3StageTimer * 0.022f + node.Seed * 0.1f) * 24f
-        );
-        return node.AnchorWorld + drift + node.LocalXY.RotatedBy(_p3WebRollAngle + node.TwistAngle);
+        return node.AnchorWorld + node.LocalXY;
     }
 
     private short AddPhase3WebNode(Vector2 anchor, Vector2 localXY, float z, float speedZ)
@@ -879,120 +901,120 @@ public sealed partial class MinaTheWitchBoss
     }
 
     /// <summary>
-    /// Полностью рандомная запутанная чёрная паутина v2 (БЕЗ искусственного гарантированного кармана):
-    /// густая переплетённая сеть по краям экрана + случайные внутренние узлы и хорды по всей арене —
-    /// в каждом слое естественным образом образуются разные просветы, и игрок сам ищет путь!
+    /// Генерирует один срез ДЛИННОЙ 3D-СПИРАЛИ чёрной паутины:
+    /// - Безопасный круглый проход (`pocketRadius = 150 px`) плавно скользит по длинной эллиптической спирали
+    ///   (`230 × 140 px`) внутри арены — игрок просто движется по спирали, чтобы пройти сквозь весь Акт 1!
+    /// - Вся остальная площадь за пределами прохода заплетена плотными спицами, кольцами и спиральными
+    ///   продольными нитями между соседними срезами — ни одна нить не перегораживает спиральный туннель!
     /// </summary>
     private void SpawnPhase3InkWebSlice(float zOverride = -1f)
     {
-        if (_p3WebNodeCount > MaxPhase3WebNodes - 34 || _p3WebEdgeCount > MaxPhase3WebEdges - 72)
+        if (_p3WebNodeCount > MaxPhase3WebNodes - 26 || _p3WebEdgeCount > MaxPhase3WebEdges - 68)
             return;
 
         float z0 = zOverride > 0f ? zOverride : Phase3WebSpawnZ;
-        float speedZ = 0.044f;
-        float baseRot = Main.rand.NextFloat(MathHelper.TwoPi) - _p3WebRollAngle;
+        // Ускоренная (+27%) и более плотная/сложная 3D-спираль чёрной паутины!
+        float speedZ = 0.056f;
 
-        // 1. ВНЕШНИЙ ГУСТОЙ ПЕРИФЕРИЙНЫЙ ВЕНЕЦ (12 узлов ближе к краям экрана: r = 610..980 px!)
+        // Более энергичный шаг спирали (~28.6° на срез) и шире виток -> нужно уверенно вести звёздочку по спирали!
+        _p3SpiralAngle = MathHelper.WrapAngle(_p3SpiralAngle + _p3SpiralDir * 0.50f);
+        float spiralRadiusScale = 0.78f + 0.22f * MathF.Sin(_p3WebSliceCounter * 0.28f);
+        Vector2 pocketCenter = new(
+            MathF.Cos(_p3SpiralAngle) * (258f * spiralRadiusScale),
+            MathF.Sin(_p3SpiralAngle) * (156f * spiralRadiusScale)
+        );
+
+        const float pocketRadius = 124f;
+        const int pocketNodes = 8;
         const int outerCount = 12;
+
+        // 1. Внутреннее 8-угольное кольцо, чётко очерчивающее безопасный спиральный проход!
+        Span<short> pocketRing = stackalloc short[pocketNodes];
+        Span<Vector2> pocketPts = stackalloc Vector2[pocketNodes];
+        float pocketSpin = _p3SpiralAngle;
+        for (int i = 0; i < pocketNodes; i++)
+        {
+            float a = pocketSpin + i * (MathHelper.TwoPi / pocketNodes);
+            Vector2 pt = pocketCenter + a.ToRotationVector2() * pocketRadius;
+            pocketPts[i] = pt;
+            pocketRing[i] = AddPhase3WebNode(_p3ArenaCenter, pt, z0, speedZ);
+        }
+
+        for (int i = 0; i < pocketNodes; i++)
+            AddPhase3WebEdge(pocketRing[i], pocketRing[(i + 1) % pocketNodes]);
+
+        // 2. Внешнее кольцо стенки паутины (12 узлов, радиус 720..920 px — далеко за пределами прохода)
         Span<short> outerRing = stackalloc short[outerCount];
         Span<Vector2> outerPts = stackalloc Vector2[outerCount];
         for (int i = 0; i < outerCount; i++)
         {
-            float a = baseRot + i * (MathHelper.TwoPi / outerCount) + Main.rand.NextFloat(-0.14f, 0.14f);
-            float rad = (i & 1) == 0 ? Main.rand.NextFloat(780f, 980f) : Main.rand.NextFloat(610f, 760f);
+            float a = pocketSpin + i * (MathHelper.TwoPi / outerCount);
+            float rad = (i & 1) == 0 ? 890f : 740f;
             Vector2 pt = a.ToRotationVector2() * rad;
             outerPts[i] = pt;
-            outerRing[i] = AddPhase3WebNode(_p3ArenaCenter, pt, z0 + Main.rand.NextFloat(-0.30f, 0.26f), speedZ);
+            outerRing[i] = AddPhase3WebNode(_p3ArenaCenter, pt, z0 + ((i & 1) == 0 ? -0.06f : 0.06f), speedZ);
         }
 
         for (int i = 0; i < outerCount; i++)
-        {
             AddPhase3WebEdge(outerRing[i], outerRing[(i + 1) % outerCount]);
-            if (Main.rand.NextFloat() < 0.44f)
-                AddPhase3WebEdge(outerRing[i], outerRing[(i + 2) % outerCount]);
-            if (Main.rand.NextFloat() < 0.22f)
-                AddPhase3WebEdge(outerRing[i], outerRing[(i + 3) % outerCount]);
-        }
 
-        // 2. СРЕДНИЙ РАНДОМНЫЙ ПОЯС (8 узлов — чуть чище и легче читается, но всё ещё живая паутина к краям!)
-        const int midCount = 8;
-        Span<short> midRing = stackalloc short[midCount];
-        Span<Vector2> midPts = stackalloc Vector2[midCount];
-        for (int i = 0; i < midCount; i++)
+        // 3. Спицы и перекрёстные нити паутины, идущие СТРОГО НАРУЖУ от обода прохода к внешнему кольцу!
+        //    (Ни одна нить не пересекает сам круг прохода `pocketRadius`!)
+        for (int i = 0; i < pocketNodes; i++)
         {
-            float a = baseRot + Main.rand.NextFloat(0.05f, 0.35f) + i * (MathHelper.TwoPi / midCount) + Main.rand.NextFloat(-0.22f, 0.22f);
-            float rad = Main.rand.NextFloat(320f, 540f);
-            Vector2 pt = a.ToRotationVector2() * rad;
-            midPts[i] = pt;
-            midRing[i] = AddPhase3WebNode(_p3ArenaCenter, pt, z0 + Main.rand.NextFloat(-0.18f, 0.20f), speedZ);
-        }
-
-        for (int i = 0; i < midCount; i++)
-        {
-            int oIdxA = (i * outerCount) / midCount;
-            int oIdxB = (oIdxA + 1) % outerCount;
-            if (Main.rand.NextFloat() < 0.66f)
-                AddPhase3WebEdge(midRing[i], outerRing[oIdxA]);
-            if (Main.rand.NextFloat() < 0.42f)
-                AddPhase3WebEdge(midRing[i], outerRing[oIdxB]);
-
-            if (Main.rand.NextFloat() < 0.56f)
-                AddPhase3WebEdge(midRing[i], midRing[(i + 1) % midCount]);
-            if (Main.rand.NextFloat() < 0.20f)
-                AddPhase3WebEdge(midRing[i], midRing[(i + 2) % midCount]);
-        }
-
-        // 3. СЛУЧАЙНЫЕ ВНУТРЕННИЕ УЗЛЫ И ХОРДЫ (4 узла — чуть свободнее, но полностью рандомно без искусственного кармана!)
-        const int coreCount = 4;
-        Span<short> coreNodes = stackalloc short[coreCount];
-        Span<Vector2> corePts = stackalloc Vector2[coreCount];
-        for (int i = 0; i < coreCount; i++)
-        {
-            float a = Main.rand.NextFloat(MathHelper.TwoPi);
-            float rad = (i == 0) ? Main.rand.NextFloat(24f, 125f) : Main.rand.NextFloat(95f, 290f);
-            Vector2 pt = a.ToRotationVector2() * rad;
-            corePts[i] = pt;
-            coreNodes[i] = AddPhase3WebNode(_p3ArenaCenter, pt, z0 + Main.rand.NextFloat(-0.10f, 0.14f), speedZ);
-        }
-
-        for (int i = 0; i < coreCount; i++)
-        {
-            if (Main.rand.NextFloat() < 0.62f)
-                AddPhase3WebEdge(coreNodes[i], coreNodes[(i + 1) % coreCount]);
-            if (Main.rand.NextFloat() < 0.24f)
-                AddPhase3WebEdge(coreNodes[i], coreNodes[(i + 2) % coreCount]);
-
-            int bestMid = -1;
-            float bestD = float.MaxValue;
-            for (int m = 0; m < midCount; m++)
+            Vector2 dirOut = (pocketPts[i] - pocketCenter).SafeNormalize(Vector2.UnitX);
+            // Находим ближайший внешний узел в том же внешнем секторе
+            int bestO = 0;
+            float bestDot = -2f;
+            for (int o = 0; o < outerCount; o++)
             {
-                float d = Vector2.DistanceSquared(corePts[i], midPts[m]);
-                if (d < bestD)
+                Vector2 toOuter = (outerPts[o] - pocketPts[i]).SafeNormalize(dirOut);
+                float d = Vector2.Dot(dirOut, toOuter);
+                if (d > bestDot)
                 {
-                    bestD = d;
-                    bestMid = m;
+                    bestDot = d;
+                    bestO = o;
                 }
             }
-            if (bestMid >= 0 && Main.rand.NextFloat() < 0.66f)
-                AddPhase3WebEdge(coreNodes[i], midRing[bestMid]);
+            AddPhase3WebEdge(pocketRing[i], outerRing[bestO]);
+            // Вторая косая нить для богатой паутинной фактуры снаружи прохода
+            int nextO = (bestO + 1) % outerCount;
+            if (Vector2.Dot(dirOut, (outerPts[nextO] - pocketPts[i]).SafeNormalize(dirOut)) > 0.35f)
+                AddPhase3WebEdge(pocketRing[i], outerRing[nextO]);
         }
 
-        // Продольные чёрные струны, сшивающие внешние 12 узлов в глубокий туннель!
-        if (_p3PrevOuterRingCount > 0)
+        // 4. Продольные 3D-рельсы спирали между предыдущим и текущим срезом (`isLongitudinal = true`):
+        //    соединяют обод прохода с предыдущим ободом прохода -> образуется длинная наглядная 3D-труба-спираль!
+        if (_p3PrevPocketRingCount == pocketNodes)
         {
-            int twistStep = _p3WebRollDir >= 0f ? 1 : (outerCount - 1);
-            for (int i = 0; i < outerCount; i++)
+            for (int i = 0; i < pocketNodes; i++)
             {
-                short prev = _p3PrevOuterRing[i % _p3PrevOuterRingCount];
-                short cur = outerRing[(i + twistStep) % outerCount];
-                if (prev >= 0 && cur >= 0)
-                    AddPhase3WebEdge(prev, cur, isLongitudinal: true);
+                short prevP = _p3PrevPocketRing[i];
+                short curP = pocketRing[i];
+                if (prevP >= 0 && curP >= 0)
+                    AddPhase3WebEdge(prevP, curP, isLongitudinal: true);
             }
         }
+
+        if (_p3PrevOuterRingCount == outerCount)
+        {
+            for (int i = 0; i < outerCount; i++)
+            {
+                short prevO = _p3PrevOuterRing[i];
+                short curO = outerRing[i];
+                if (prevO >= 0 && curO >= 0)
+                    AddPhase3WebEdge(prevO, curO, isLongitudinal: true);
+            }
+        }
+
+        _p3PrevPocketRingCount = pocketNodes;
+        for (int i = 0; i < pocketNodes; i++)
+            _p3PrevPocketRing[i] = pocketRing[i];
 
         _p3PrevOuterRingCount = outerCount;
         for (int i = 0; i < outerCount; i++)
             _p3PrevOuterRing[i] = outerRing[i];
+
         _p3WebSliceCounter++;
     }
 
@@ -1038,13 +1060,13 @@ public sealed partial class MinaTheWitchBoss
             short old = _p3PrevOuterRing[i];
             _p3PrevOuterRing[i] = (old >= 0 && old < remap.Length) ? remap[old] : (short)-1;
         }
+        for (int i = 0; i < _p3PrevPocketRingCount; i++)
+        {
+            short old = _p3PrevPocketRing[i];
+            _p3PrevPocketRing[i] = (old >= 0 && old < remap.Length) ? remap[old] : (short)-1;
+        }
     }
 
-    /// <summary>
-    /// ТОЧНАЯ 3D-проверка столкновения с ребром чёрной паутины:
-    /// отсекает отрезок (wA, zA) -> (wB, zB) строго на интервале z ∈ [0.92, 1.08],
-    /// полностью устраняя фантомные попадания от дальних концов наклонных линий!
-    /// </summary>
     private void CheckPhase3InkEdgeHit(Player player, in Phase3WebNode nA, in Phase3WebNode nB)
     {
         if (_p3LocalHitCooldown > 0 || player.creativeGodMode) return;
@@ -1089,7 +1111,6 @@ public sealed partial class MinaTheWitchBoss
         _p3ZSpeed01 = MathHelper.Lerp(0.35f, 1.38f, ramp) * MathHelper.Lerp(1.0f, 1.24f, accel);
         _p3ZOffset += 0.048f * _p3ZSpeed01;
 
-        // 1. Высокоскоростной спавн декоративной космической массовки ПО БОКАМ (планеты, Сатурн, гиганты, пульсары — 0 урона!)
         if (_p3StageTimer >= _p3NextScenicTick)
         {
             SpawnPhase3ScenicFlyby();
@@ -1099,7 +1120,6 @@ public sealed partial class MinaTheWitchBoss
         for (int i = _p3ScenicBodyCount - 1; i >= 0; i--)
         {
             ref Phase3ScenicBody b = ref _p3ScenicBodies[i];
-            // Глубоко вдали тела плывут чуть спокойнее, а ближе к экрану (z < 5) выходят на полный гиперскоростной пролёт!
             float approachMul = MathHelper.Lerp(1.12f, 0.78f, Math.Clamp((b.DepthZ - 2.2f) / 8.5f, 0f, 1f));
             b.DepthZ -= b.SpeedZ * approachMul;
             b.TiltRad += b.TiltVel;
@@ -1107,14 +1127,12 @@ public sealed partial class MinaTheWitchBoss
                 _p3ScenicBodies[i] = _p3ScenicBodies[--_p3ScenicBodyCount];
         }
 
-        // 2. Спавн боевых волн и сложных комбинаций СОЗВЕЗДИЙ-ПРЕПЯТСТВИЙ!
         if (_p3StageTimer >= _p3NextWaveTick && _p3TotalTimer < Phase3TransTotalTicks - 75)
         {
-            int waveGap = SpawnPhase3ApproachingWave(accel);
+            int waveGap = (int)MathF.Round(SpawnPhase3ApproachingWave(accel) * 1.15f);
             _p3NextWaveTick = _p3StageTimer + waveGap;
         }
 
-        // 3. Баллистические рывки ведьмы Мины каждые 2.0 с (начинаются спустя 3.0 с полёта Акта 2!)
         if (_p2AmbushStage != 0)
         {
             TickPhase2BallisticCrossDash(target);
@@ -1129,7 +1147,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // 4. Обновление боевых созвездий + проверка честных геометрических столкновений!
         Player? localPlayer = !Main.dedServ && Main.LocalPlayer is { active: true, dead: false } lp ? lp : null;
         for (int i = _p3ObstacleCount - 1; i >= 0; i--)
         {
@@ -1138,7 +1155,6 @@ public sealed partial class MinaTheWitchBoss
             obs.DepthZ -= obs.SpeedZ;
             obs.Rotation = MathHelper.WrapAngle(obs.Rotation + obs.RotVel);
 
-            // Для стены с движущимся карманом (Kind 5) плавно двигаем карман по синусу!
             if (obs.Kind == 5 && obs.MoveAmp > 0.5f)
             {
                 obs.MovePhase += obs.MoveFreq;
@@ -1174,7 +1190,6 @@ public sealed partial class MinaTheWitchBoss
                 _p3Obstacles[i] = _p3Obstacles[--_p3ObstacleCount];
         }
 
-        // 5. Подсветка красного окна пролёта для 1–3 ближайших фигур (дальние 4+ остаются чисто белыми, чтобы не сливались!)
         float zLayer1 = float.MaxValue;
         for (int i = 0; i < _p3ObstacleCount; i++)
         {
@@ -1207,30 +1222,26 @@ public sealed partial class MinaTheWitchBoss
             ref Phase3ConstellObstacle obs = ref _p3Obstacles[i];
             float z = obs.DepthZ;
             if (z < 0.88f)
-                continue; // Уже пролетает мимо камеры — сохраняем красный цвет, пока плавно исчезает!
+                continue;
 
             float targetRed;
             if (z <= zLayer1 + 0.22f)
             {
-                // 1-я ближайшая фигура (или синхронная пара стен на одном Z): полная яркая красная подсветка!
                 float distGate = MathHelper.SmoothStep(0f, 1f, Math.Clamp((5.10f - z) / 0.85f, 0f, 1f));
                 targetRed = 1.0f * distGate;
             }
             else if (z <= zLayer2 + 0.22f)
             {
-                // 2-я фигура следом: уверенная красная подсветка окна
                 float distGate = MathHelper.SmoothStep(0f, 1f, Math.Clamp((4.75f - z) / 1.05f, 0f, 1f));
                 targetRed = 0.78f * distGate;
             }
             else if (z <= zLayer3 + 0.22f)
             {
-                // 3-я фигура следом: мягкий ранний красный предпросмотр окна (плавно разгорается при подлёте!)
                 float distGate = MathHelper.SmoothStep(0f, 1f, Math.Clamp((4.45f - z) / 1.15f, 0f, 1f));
                 targetRed = 0.44f * distGate;
             }
             else
             {
-                // 4-я и далее фигуры в глубине: 100% чистые белые созвездия (НЕ сливаются в красную кашу!)
                 targetRed = 0f;
             }
 
@@ -1251,18 +1262,16 @@ public sealed partial class MinaTheWitchBoss
         if (_p3ScenicBodyCount >= MaxPhase3ScenicBodies)
             return;
 
-        // 12-шаговый цикл: 9 разнообразных планет/Сатурн/гигантов/пульсаров + 2 обычных созвездия + 1 глиф!
         int slot = _p3ScenicCounter % 12;
         _p3ScenicCounter++;
         byte kind = slot switch
         {
-            3 => 7,  // Боковое созвездие
-            7 => 8,  // Боковой глиф
-            11 => 7, // Боковое созвездие
+            3 => 7,
+            7 => 8,
+            11 => 7,
             _ => (byte)((_p3ScenicCounter * 3 + slot) % 7)
         };
 
-        // ГЛУБОКИЙ ДАЛЬНИЙ СПАВН (z = 10.5..13.5) + ШИРОКИЙ ФЛАНГОВЫЙ РАЗНОС + ШАФЛ РАЗМЕРОВ ПЛАНЕТ!
         float side = ((_p3ScenicCounter & 1) == 0) ? -1f : 1f;
         bool isPlanet = kind <= 6;
         float offX = side * (isPlanet ? Main.rand.NextFloat(940f, 1740f) : Main.rand.NextFloat(820f, 1520f));
@@ -1270,7 +1279,6 @@ public sealed partial class MinaTheWitchBoss
         if (isPlanet && MathF.Abs(offY) < 160f)
             offY = (offY >= 0f ? 1f : -1f) * Main.rand.NextFloat(180f, 560f);
 
-        // Шафл размеров: ~30% мелкие луны/карлики, ~45% средние миры, ~25% гигантские исполины!
         float sizeRoll = Main.rand.NextFloat();
         float planetSizeMul = sizeRoll < 0.30f
             ? Main.rand.NextFloat(0.54f, 0.76f)
@@ -1278,10 +1286,10 @@ public sealed partial class MinaTheWitchBoss
 
         float baseRadius = kind switch
         {
-            2 or 3 => Main.rand.NextFloat(180f, 245f), // Сатурн и кольцевой гигант
-            6 => Main.rand.NextFloat(115f, 160f),      // Релятивистский пульсар
-            7 => Main.rand.NextFloat(175f, 260f),      // Размах бокового созвездия
-            8 => Main.rand.NextFloat(42f, 64f),        // Масштаб бокового глифа
+            2 or 3 => Main.rand.NextFloat(180f, 245f),
+            6 => Main.rand.NextFloat(115f, 160f),
+            7 => Main.rand.NextFloat(175f, 260f),
+            8 => Main.rand.NextFloat(42f, 64f),
             _ => Main.rand.NextFloat(145f, 220f)
         };
         float radius = isPlanet ? (baseRadius * planetSizeMul) : baseRadius;
@@ -1323,7 +1331,8 @@ public sealed partial class MinaTheWitchBoss
         float zOffset = 0f)
     {
         if (_p3ObstacleCount >= MaxPhase3Obstacles) return;
-        float z0 = Phase3BlockSpawnZ + zOffset;
+        // Слегка отодвигаем препятствия друг от друга (+20% к межслойному zOffset), давая больше времени на маневр!
+        float z0 = Phase3BlockSpawnZ + zOffset * 1.20f;
         _p3Obstacles[_p3ObstacleCount++] = new Phase3ConstellObstacle
         {
             CenterWorld = _p3ArenaCenter + offsetFromArena,
@@ -1350,12 +1359,6 @@ public sealed partial class MinaTheWitchBoss
         };
     }
 
-    /// <summary>
-    /// Выполняет активный декларативный профиль `Phase3Act2Profile`:
-    /// - Первые ~6 секунд (`step < profile.IntroWaves.Length`): ознакомительная фаза
-    ///   (сначала 1 простая одиночная стена, затем 2 простые фигуры друг за другом с комфортным зазором);
-    /// - Далее: основная тяжёлая последовательность фигур и комбинаций профиля.
-    /// </summary>
     private int SpawnPhase3ApproachingWave(float accel01)
     {
         Phase3Act2Profile profile = Phase3Act2Profile.All[Math.Clamp(_p3Act2PatternId, 0, Phase3Act2Profile.All.Length - 1)];
@@ -1368,27 +1371,24 @@ public sealed partial class MinaTheWitchBoss
             : profile.MainWaves[(step - profile.IntroWaves.Length) % profile.MainWaves.Length];
 
         float spd = MathHelper.Lerp(0.045f, 0.056f, accel01) * profile.SpeedMultiplier;
-        float introSpd = 0.041f; // Спокойная читаемая скорость на первые 6 с ознакомления!
+        float introSpd = 0.041f;
         byte pA = (byte)(_p3WaveCounter % 3);
         byte pB = (byte)((pA + 1) % 3);
 
         switch (waveKind)
         {
-            // =================================================================
-            // ОЗНАКОМИТЕЛЬНАЯ ФАЗА (~6.0 СЕКУНД): 1 простая стена -> 2 простые фигуры!
-            // =================================================================
             case Phase3Act2WaveKind.Intro_SingleHorizontalWall:
             {
                 float topOrBot = Main.rand.NextBool() ? -1f : 1f;
                 AddPhase3ConstellObstacle(new Vector2(0f, topOrBot * 155f), 540f, 155f, kind: 0, pA, introSpd);
-                return 118; // ~1.97 с — спокойно понять принцип «белое = стена, красное = окно»!
+                return 118;
             }
 
             case Phase3Act2WaveKind.Intro_SingleSideWall:
             {
                 float leftOrRight = Main.rand.NextBool() ? -1f : 1f;
                 AddPhase3ConstellObstacle(new Vector2(leftOrRight * 265f, 0f), 275f, 300f, kind: 1, pA, introSpd);
-                return 118; // ~1.97 с
+                return 118;
             }
 
             case Phase3Act2WaveKind.Intro_PairOpposingWalls:
@@ -1397,14 +1397,14 @@ public sealed partial class MinaTheWitchBoss
                 float leftOrRight = Main.rand.NextBool() ? -1f : 1f;
                 AddPhase3ConstellObstacle(new Vector2(0f, topOrBot * 155f), 540f, 155f, kind: 0, pA, introSpd);
                 AddPhase3ConstellObstacle(new Vector2(leftOrRight * 265f, 0f), 275f, 300f, kind: 1, pB, introSpd, zOffset: 1.85f);
-                return 236; // ~3.93 с (в сумме с 1-й стеной ровно ~6.0 с ознакомления!)
+                return 236;
             }
 
             case Phase3Act2WaveKind.Intro_PairWallThenTriangle:
             {
                 float leftOrRight = Main.rand.NextBool() ? -1f : 1f;
                 AddPhase3ConstellObstacle(new Vector2(leftOrRight * 265f, 0f), 275f, 300f, kind: 1, pA, introSpd);
-                int openCorner = leftOrRight > 0f ? 0 : 1; // Верхний свободный угол (TL или TR)
+                int openCorner = leftOrRight > 0f ? 0 : 1;
                 AddPhase3ConstellObstacle(Vector2.Zero, Phase3ArenaHalfWidthPx, Phase3ArenaHalfHeightPx,
                     kind: 6, pB, introSpd, auxInt: openCorner, zOffset: 1.95f);
                 return 236;
@@ -1423,16 +1423,13 @@ public sealed partial class MinaTheWitchBoss
             case Phase3Act2WaveKind.Intro_PairTwoTriangles:
             {
                 AddPhase3ConstellObstacle(Vector2.Zero, Phase3ArenaHalfWidthPx, Phase3ArenaHalfHeightPx,
-                    kind: 6, pA, introSpd, auxInt: 0); // Свободный угол TL
+                    kind: 6, pA, introSpd, auxInt: 0);
                 AddPhase3ConstellObstacle(Vector2.Zero, Phase3ArenaHalfWidthPx, Phase3ArenaHalfHeightPx,
-                    kind: 6, pB, introSpd, auxInt: 3, zOffset: 2.05f); // Свободный угол BR
+                    kind: 6, pB, introSpd, auxInt: 3, zOffset: 2.05f);
                 return 236;
             }
 
-            // =================================================================
-            // ОСНОВНЫЕ ТЯЖЁЛЫЕ КОМБИНАЦИИ
-            // =================================================================
-            case Phase3Act2WaveKind.ClassicSpiral360: // Классическая 360°-спираль (сегменты слегка разнесены: 0.94f!)
+            case Phase3Act2WaveKind.ClassicSpiral360:
             {
                 float dir = ((_p3WaveCounter & 1) == 0) ? 1f : -1f;
                 float startAng = Main.rand.NextFloat(MathHelper.TwoPi);
@@ -1448,7 +1445,7 @@ public sealed partial class MinaTheWitchBoss
                 return 192;
             }
 
-            case Phase3Act2WaveKind.TriangleCascade4: // Каскад из 4 отражённых треугольников (старт TL!)
+            case Phase3Act2WaveKind.TriangleCascade4:
             {
                 int[] seq = Main.rand.Next(3) switch
                 {
@@ -1464,7 +1461,7 @@ public sealed partial class MinaTheWitchBoss
                 return 134;
             }
 
-            case Phase3Act2WaveKind.TriangleFlurry5: // Быстрый 5-треугольный зеркальный шквал
+            case Phase3Act2WaveKind.TriangleFlurry5:
             {
                 int[] seq = Main.rand.NextBool() ? [0, 3, 2, 1, 0] : [0, 1, 2, 3, 0];
                 float fastSpd = MathHelper.Lerp(0.048f, 0.058f, accel01) * profile.SpeedMultiplier;
@@ -1476,7 +1473,7 @@ public sealed partial class MinaTheWitchBoss
                 return 146;
             }
 
-            case Phase3Act2WaveKind.DoubleMovingPocket: // Движущийся карман по X -> по Y
+            case Phase3Act2WaveKind.DoubleMovingPocket:
             {
                 float phA = Main.rand.NextFloat(MathHelper.TwoPi);
                 float phB = Main.rand.NextFloat(MathHelper.TwoPi);
@@ -1489,7 +1486,7 @@ public sealed partial class MinaTheWitchBoss
                 return 96;
             }
 
-            case Phase3Act2WaveKind.GridThenWall: // Сетка 3x3 -> Горизонтальный заслон
+            case Phase3Act2WaveKind.GridThenWall:
             {
                 int row = Main.rand.Next(3);
                 int colA = Main.rand.Next(2);
@@ -1501,7 +1498,7 @@ public sealed partial class MinaTheWitchBoss
                 return 88;
             }
 
-            case Phase3Act2WaveKind.DoubleGridCascade: // 2 смещённые сетки 3x3 подряд
+            case Phase3Act2WaveKind.DoubleGridCascade:
             {
                 int c1 = Main.rand.Next(9);
                 int r1 = c1 / 3;
@@ -1514,7 +1511,7 @@ public sealed partial class MinaTheWitchBoss
                 return 104;
             }
 
-            case Phase3Act2WaveKind.DoubleTriCutoutCircles: // 2 встречных круга с 3 треугольными вырезами (смещены на 60°!)
+            case Phase3Act2WaveKind.DoubleTriCutoutCircles:
             {
                 float dir = Main.rand.NextBool() ? 1f : -1f;
                 float startRot = Main.rand.NextFloat(MathHelper.TwoPi);
@@ -1525,7 +1522,7 @@ public sealed partial class MinaTheWitchBoss
                 return 112;
             }
 
-            case Phase3Act2WaveKind.CornerWallThenTriangle: // Г-стена -> Отражённый треугольник
+            case Phase3Act2WaveKind.CornerWallThenTriangle:
             {
                 float topOrBot = Main.rand.NextBool() ? -1f : 1f;
                 float leftOrRight = Main.rand.NextBool() ? -1f : 1f;
@@ -1537,7 +1534,7 @@ public sealed partial class MinaTheWitchBoss
                 return 118;
             }
 
-            case Phase3Act2WaveKind.TriangleRing45Sandwich: // Треугольник -> 45°-Кольцо -> Обратный треугольник
+            case Phase3Act2WaveKind.TriangleRing45Sandwich:
             {
                 int cA = Main.rand.Next(2);
                 int cB = cA == 0 ? 3 : 2;
@@ -1551,7 +1548,7 @@ public sealed partial class MinaTheWitchBoss
                 return 126;
             }
 
-            case Phase3Act2WaveKind.TriCutoutThenGrid: // НОВОЕ КОМБО: Круг с 3 вырезами -> 45°-Кольцо -> Сетка 3x3!
+            case Phase3Act2WaveKind.TriCutoutThenGrid:
             {
                 float rot0 = Main.rand.NextFloat(MathHelper.TwoPi);
                 AddPhase3ConstellObstacle(Vector2.Zero, 495f, 105f, kind: 2, pA, spd,
@@ -1564,14 +1561,14 @@ public sealed partial class MinaTheWitchBoss
                 return 134;
             }
 
-            case Phase3Act2WaveKind.MovingPocketTriangleCombo: // НОВОЕ КОМБО: Движущийся карман -> 2 отражённых треугольника!
+            case Phase3Act2WaveKind.MovingPocketTriangleCombo:
             {
                 float ph = Main.rand.NextFloat(MathHelper.TwoPi);
                 AddPhase3ConstellObstacle(Vector2.Zero, 540f, 295f, kind: 5, pA, spd,
                     auxA: MathF.Sin(ph) * 265f, auxB: 100f, auxInt: 0,
                     moveAmp: 265f, moveFreq: 0.046f, movePhase: ph);
                 int cA = Main.rand.Next(4);
-                int cB = cA ^ 3; // Противоположный по диагонали угол!
+                int cB = cA ^ 3;
                 AddPhase3ConstellObstacle(Vector2.Zero, Phase3ArenaHalfWidthPx, Phase3ArenaHalfHeightPx,
                     kind: 6, pB, spd, auxInt: cA, zOffset: 1.45f);
                 AddPhase3ConstellObstacle(Vector2.Zero, Phase3ArenaHalfWidthPx, Phase3ArenaHalfHeightPx,
@@ -1579,7 +1576,7 @@ public sealed partial class MinaTheWitchBoss
                 return 132;
             }
 
-            default: // TwinSidesSlotMoving: Двойные боковые -> Щель -> Движущийся карман
+            default:
             {
                 AddPhase3ConstellObstacle(new Vector2(-365f, 0f), 185f, 300f, kind: 1, pA, spd);
                 AddPhase3ConstellObstacle(new Vector2(365f, 0f), 185f, 300f, kind: 1, pA, spd);
@@ -1610,15 +1607,15 @@ public sealed partial class MinaTheWitchBoss
 
         switch (obs.Kind)
         {
-            case 0: // HorizontalWall
-            case 1: // SideWall
+            case 0:
+            case 1:
             {
                 float hx = Math.Max(10f, obs.HalfSizeX - 10f) + pad;
                 float hy = Math.Max(10f, obs.HalfSizeY - 10f) + pad;
                 return MathF.Abs(rel.X) <= hx && MathF.Abs(rel.Y) <= hy;
             }
 
-            case 2: // TriCutoutCircle (круговое созвездие с 3 треугольными вырезами для пролёта!)
+            case 2:
             {
                 float outerR = obs.HalfSizeX;
                 if (rel.Length() > outerR - 6f + pad)
@@ -1628,7 +1625,6 @@ public sealed partial class MinaTheWitchBoss
                 float safeHalfAng = Math.Max(0.24f, obs.AuxA) + 0.035f;
                 float safeOutR = outerR + 38f;
 
-                // Проверяем попадание в любой из 3 безопасных треугольных вырезов (120° друг от друга!)
                 for (int m = 0; m < 3; m++)
                 {
                     float cutCenter = obs.Rotation + m * (MathHelper.TwoPi / 3f);
@@ -1636,12 +1632,12 @@ public sealed partial class MinaTheWitchBoss
                     Vector2 pLeft = (cutCenter - safeHalfAng).ToRotationVector2() * safeOutR;
                     Vector2 pRight = (cutCenter + safeHalfAng).ToRotationVector2() * safeOutR;
                     if (PointInTriangle(rel, pIn, pLeft, pRight))
-                        return false; // Внутри треугольного окна пролёта — безопасно!
+                        return false;
                 }
                 return true;
             }
 
-            case 3: // Ring45Pocket / Classic 360° Spiral ring
+            case 3:
             {
                 float dist = rel.Length();
                 if (dist > obs.HalfSizeX - 6f + pad)
@@ -1654,7 +1650,7 @@ public sealed partial class MinaTheWitchBoss
                 return diff >= Math.Max(0.18f, obs.AuxA - 0.045f);
             }
 
-            case 4: // GridConstell 3x3
+            case 4:
             {
                 if (MathF.Abs(rel.X) > obs.HalfSizeX || MathF.Abs(rel.Y) > obs.HalfSizeY)
                     return false;
@@ -1674,7 +1670,7 @@ public sealed partial class MinaTheWitchBoss
                     && MathF.Abs(rel.Y - cy) <= (cellH * 0.46f - 6f + pad);
             }
 
-            case 5: // MovingPocketWall
+            case 5:
             {
                 if (MathF.Abs(rel.X) > obs.HalfSizeX || MathF.Abs(rel.Y) > obs.HalfSizeY)
                     return false;
@@ -1685,7 +1681,7 @@ public sealed partial class MinaTheWitchBoss
                     return MathF.Abs(rel.Y - obs.AuxA) >= Math.Max(22f, obs.AuxB - pad);
             }
 
-            case 6: // CornerTriangle (0=TL safe, 1=TR safe, 2=BL safe, 3=BR safe — отражённый угловой треугольник!)
+            case 6:
             {
                 int cornerId = obs.AuxInt & 3;
                 float sx = (cornerId == 1 || cornerId == 3) ? -1f : 1f;
@@ -1694,7 +1690,6 @@ public sealed partial class MinaTheWitchBoss
                 Vector2 v1 = new(obs.HalfSizeX * 1.05f * sx, -obs.HalfSizeY * 1.25f * sy);
                 Vector2 v2 = new(-obs.HalfSizeX * 1.25f * sx, obs.HalfSizeY * 1.05f * sy);
 
-                // Слегка щадящий отступ 6px у гипотенузы, чтобы чистый пролёт вдоль кромки не цеплял!
                 if (!PointInTriangle(rel, v0, v1, v2))
                     return false;
                 return DistancePointToSegment(rel, v1, v2) >= 6f;
@@ -1760,7 +1755,6 @@ public sealed partial class MinaTheWitchBoss
             : new Vector2(player.direction >= 0 ? 1f : -1f, 0f);
         starPlayer.TriggerStarDashBurst(dashDir);
 
-        // В Акте 2: строгое парирование баллистической звезды ведьмы на белой вспышке (>= 0.85)!
         if (_p3Stage == 4 && _p2LocalParryCooldown <= 0 && !_p2Dash1Parried &&
             ((_p2AmbushStage == 2 && _p2AmbushWhiteFlash >= 0.85f) ||
              (_p2AmbushStage == 3 && _p2AmbushTick <= Phase2AmbushDashTicks)))
@@ -1855,10 +1849,10 @@ public sealed partial class MinaTheWitchBoss
             BoostingSpace: sp?.HoldingSpaceBoost ?? false,
             BoostHintAlpha: (_p3Stage == 2 && _p3StageTimer < Phase3Act1HintDurationTicks)
                 ? MathHelper.SmoothStep(0f, 1f, Math.Clamp(_p3StageTimer / 14f, 0f, 1f))
-                    * MathHelper.SmoothStep(0f, 1f, Math.Clamp((Phase3Act1HintDurationTicks - _p3StageTimer) / 30f, 0f, 1f))
+                  * MathHelper.SmoothStep(0f, 1f, Math.Clamp((Phase3Act1HintDurationTicks - _p3StageTimer) / 32f, 0f, 1f))
                 : (_p3Stage == 4 && _p3StageTimer < Phase3Act2HintDurationTicks)
                     ? MathHelper.SmoothStep(0f, 1f, Math.Clamp(_p3StageTimer / 16f, 0f, 1f))
-                        * MathHelper.SmoothStep(0f, 1f, Math.Clamp((Phase3Act2HintDurationTicks - _p3StageTimer) / 32f, 0f, 1f))
+                      * MathHelper.SmoothStep(0f, 1f, Math.Clamp((Phase3Act2HintDurationTicks - _p3StageTimer) / 32f, 0f, 1f))
                     : 0f,
             ArenaCenterWorld: _p3ArenaCenter,
             PlayerWorld: lp?.Center ?? _p3ArenaCenter,

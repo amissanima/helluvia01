@@ -16,17 +16,18 @@ namespace helluvia01.Content.NPCs.Bosses.MinaTheWitchBoss;
 
 public sealed partial class MinaTheWitchBoss
 {
-    // === АТАКА 1 (30.5 с): Падение в бездну + Z-лазеры (0..15 с) -> 3D-паутина (15..30.5 с) ===
+    // === АТАКА 1 (28.57 с = 20 тактов @ 168 BPM -> ровно в дроп 2:51.43 Скоростного Лазерного Коридора!):
+    //     Падение в бездну + Z-лазеры (0..14.0 с) -> 3D-паутина (14.0..28.57 с) ===
     private const int Phase2FallRampInTicks = 44;
-    private const int Phase2LaserStopSpawnTicks = 816;       // 13.6 с
-    private const int Phase2ConstellStartTicks = 900;        // 15.0 с — Акт 1 паутины: дыхание витражной розы (треугольники / квадраты)
-    private const int Phase2ConstellClockActTick = 1200;     // 20.0 с — Акт 2 паутины: щелчки астрономических часов (гексаграммы / астролябия)
-    private const int Phase2ConstellSurgeTick = 1470;        // 24.5 с — Акт 3 паутины: BLACK+RED -> инверсия RED+BLACK (разворот Мины!) -> BLACK+WHITE
-    private const int Phase2ConstellInvertTick = 1645;       // 27.4 с — резкая ИНВЕРСИЯ (красное <-> чёрное)!
-    private const int Phase2ConstellStopSpawnTicks = 1735;   // 28.9 с
-    private const int Phase2ConstellBwExitTick = 1810;       // 30.16 с — выход через BLACK+WHITE
-    private const int Phase2ConstellColorRestoreTick = 1826; // 30.43 с — возврат к обычному цветокору
-    private const int Phase2FallAttackDurationTicks = 1830;  // 30.5 с
+    private const int Phase2LaserStopSpawnTicks = 768;       // 12.80 с
+    private const int Phase2ConstellStartTicks = 840;        // 14.00 с — Акт 1 паутины: дыхание витражной розы (треугольники / квадраты)
+    private const int Phase2ConstellClockActTick = 1122;     // 18.70 с — Акт 2 паутины: щелчки астрономических часов (гексаграммы / астролябия)
+    private const int Phase2ConstellSurgeTick = 1378;        // 22.97 с — Акт 3 паутины: BLACK+RED -> инверсия RED+BLACK (разворот Мины!) -> BLACK+WHITE
+    private const int Phase2ConstellInvertTick = 1542;       // 25.70 с — резкая ИНВЕРСИЯ (красное <-> чёрное)!
+    private const int Phase2ConstellStopSpawnTicks = 1626;   // 27.10 с
+    private const int Phase2ConstellBwExitTick = 1694;       // 28.23 с — выход через BLACK+WHITE
+    private const int Phase2ConstellColorRestoreTick = 1710; // 28.50 с — возврат к обычному цветокору
+    private const int Phase2FallAttackDurationTicks = 1714;  // 28.57 с (ровно 20 тактов -> 2:22.86 + 28.57 = 2:51.43!)
 
     // === АТАКА 2 (25.25 с): 5с наклон влево -> 5с «стиральная машинка» с переходом в круг -> 7с восходящий белый вихрь (Мина агрессивна) -> 1с пауза -> 6с хаотичный звёздный ливень сверху! ===
     private const int Phase2StarfallFlipTick = 300;          // 5.0 с — вспышка-щелчок -> старт «стиральной машинки»!
@@ -36,8 +37,8 @@ public sealed partial class MinaTheWitchBoss
     private const int Phase2StarfallRainEndTick = 1440;      // 24.0 с — конец спавна ливня (6.0 с интенсивного уклонения!)
     private const int Phase2StarfallTotalTicks = 1515;       // 25.25 с — догорание последних звёзд
 
-    private const int Phase2InitialSpecialDelayTicks = 480;  // 8.0 с — старт 2-й фазы ВСЕГДА с 8с беспрерывной чистой баллистики!
-    private const int Phase2BetweenSpecialsTicks = 390;      // 6.5 с агрессивного блинк-боя между атаками
+    private const int Phase2InitialSpecialDelayTicks = 514;  // 8.57 с (6 тактов @ 168 BPM: 2:14.29 -> ровно в дроп лазеров 2:22.86!)
+    private const int Phase2BetweenSpecialsTicks = 514;      // 8.57 с (6 тактов @ 168 BPM: 3:05.71 -> ровно в цикл 3:14.29 == 2:14.29!)
 
     private const float DepthLaserCenterSpawnZ = 3.80f;
     private const float DepthLaserSideSpawnZ = 2.65f;
@@ -108,7 +109,6 @@ public sealed partial class MinaTheWitchBoss
         public Vector2 Velocity;
         public float DepthZ;
         public float SpeedZ;
-        // Параметры 3D цилиндрической орбиты торнадо (вид ИЗНУТРИ сбоку!):
         public float OrbitRadiusX;
         public float OrbitDepthAmp;
         public float OrbitBaseZ;
@@ -169,11 +169,9 @@ public sealed partial class MinaTheWitchBoss
         _p2AbyssZRecoilVel = Math.Max(_p2AbyssZRecoilVel, impulse);
     }
 
-    // 2D-смещение 8 слоёв фона и 4 слоёв глифов (падают в сторону звёзд и прокручиваются влево в торнадо!)
     private Vector2 _p2BgDriftOffset;
     private Vector2 _p2BgDriftVel;
 
-    // Огромная атмосферная чёрная дыра Гаргантюа в дальнем правом верхнем углу с честным параллаксом!
     private Vector2 _p2BlackHoleAnchorWorld;
     private float _p2BlackHoleScale = 0.78f;
     private float _p2BlackHoleTilt = -0.44f;
@@ -187,6 +185,9 @@ public sealed partial class MinaTheWitchBoss
     private float _p2WebBreathScale = 1.0f;
     private int _p2WebClockFreezeTicks;
     private float _p2WebSnapAngleRemaining;
+    private float _p2WebSnapTotalAngle;
+    private int _p2WebSnapElapsed;
+    private int _p2WebSnapDuration;
     private float _p2WebSnapGlint;
     private int _p2NextWebClockSnapTick;
 
@@ -246,9 +247,6 @@ public sealed partial class MinaTheWitchBoss
     internal bool IsPhase2StarfallFinaleRainActive =>
         IsPhase2StarfallActive && _p2StarfallTimer >= Phase2StarfallTornadoEndTick;
 
-    // Мина НЕ атакует во время: 3D-паутины (форма звезды), начального звездопада/стиральной машинки (0..10 с),
-    // и финального затишья + хаотичного ливня (17..25.25 с)!
-    // На восходящем Торнадо (10..17 с) Мина — ГЛАВНАЯ ОПАСНОСТЬ (гипер-агрессия)!
     internal bool IsPhase2ChannelingAttack =>
         IsPhase2ConstellationsActive || IsPhase2StarfallOnlyActive || IsPhase2StarfallFinaleRainActive;
 
@@ -303,6 +301,9 @@ public sealed partial class MinaTheWitchBoss
         _p2WebBreathScale = 1.0f;
         _p2WebClockFreezeTicks = 0;
         _p2WebSnapAngleRemaining = 0f;
+        _p2WebSnapTotalAngle = 0f;
+        _p2WebSnapElapsed = 0;
+        _p2WebSnapDuration = 0;
         _p2WebSnapGlint = 0f;
         _p2NextWebClockSnapTick = Phase2ConstellClockActTick;
         _p2WeaveTetherCount = 0;
@@ -547,11 +548,13 @@ public sealed partial class MinaTheWitchBoss
         _p2WebBreathScale = 1.0f;
         _p2WebClockFreezeTicks = 0;
         _p2WebSnapAngleRemaining = 0f;
+        _p2WebSnapTotalAngle = 0f;
+        _p2WebSnapElapsed = 0;
+        _p2WebSnapDuration = 0;
         _p2WebSnapGlint = 0f;
         _p2NextWebClockSnapTick = Phase2ConstellClockActTick;
         _p2WeaveTetherCount = 0;
         _p2BlackHoleCenterBlend = 0f;
-        // Возвращаем Гаргантюа строго в её изначальное положение в правом верхнем углу перед паутиной!
         _p2BlackHoleAnchorWorld = target.Center;
         _p2BgDriftOffset = Vector2.Zero;
         _p2BgDriftVel = Vector2.Zero;
@@ -588,12 +591,10 @@ public sealed partial class MinaTheWitchBoss
         _p2StarfallTimer = 0;
         _p2StarfallSnapFreezeTicks = 0;
         _p2TornadoCenter = target.Center;
-        // На фазе падающих звёзд (0..10 с) Мина НЕ атакует — спокойно парит в медитации!
         _p2AggressiveHoverCooldown = 12;
         NPC.damage = 0;
         SetAnimState(MinaAnimState.Meditation, forceRestart: true);
 
-        // Сразу заполняем все 5 слоёв глубины звёздами справа сверху, чтобы сцена ожила с 1-го кадра!
         for (int k = 0; k < 24; k++)
             SpawnTiltedShootingStar(target, tiltLeft: true, prefillSpread: true);
 
@@ -608,15 +609,11 @@ public sealed partial class MinaTheWitchBoss
         NPC.netUpdate = true;
     }
 
-    /// <summary>
-    /// Вспышка-щелчок на 5-й секунде: 4 тика короткого зависания, яркий оптический щелчок
-    /// и резкий синхронный перелом курса ВСЕХ звёзд направо-вниз!
-    /// </summary>
     private void TriggerPhase2StarfallFlipSnap(Player target)
     {
         _p2StarfallSnapFreezeTicks = 4;
 
-        _p2TiltAngleCurrent = 0.22f; // Старт «стиральной машинки» — отсюда экран продолжает безостановочно крутиться!
+        _p2TiltAngleCurrent = 0.22f;
 
         for (int i = 0; i < _p2ShootingStarCount; i++)
         {
@@ -641,7 +638,6 @@ public sealed partial class MinaTheWitchBoss
             SoundEngine.PlaySound(SoundID.Item122 with { Volume = 0.92f, Pitch = 0.42f }, target.Center);
             PulseCamera(target.Center, new Vector2(1f, 0.35f), 18f, 20f, 18);
 
-            // Резкая вспышка-щелчок!
             ScreenPostProcessSystem.RequestSoftScreenFlash(Color.White, 0.46f, 1, 13, target.Center);
             ScreenPostProcessSystem.TriggerDuotoneFlicker(Color.Black, Color.White, durationTicks: 4, pulsePeriod: 4, threshold: 0.16f);
             ScreenPostProcessSystem.TriggerFisheye(target.Center, -0.38f, 1.04f, 0.18f);
@@ -672,7 +668,6 @@ public sealed partial class MinaTheWitchBoss
     {
         _p2WebSurgeActive = true;
         _p2SpaceRollDir = -_p2SpaceRollDir;
-        // Держим Гаргантюа строго в её изначальном правом верхнем углу (не перекрывает центр паутины!)
         _p2BlackHoleCenterBlend = 0f;
         _p2BlackHoleAnchorWorld = target.Center;
         _p2BgDriftOffset = Vector2.Zero;
@@ -735,8 +730,6 @@ public sealed partial class MinaTheWitchBoss
         {
             if (_p2FallAttackTimer >= Phase2ConstellStartTicks)
             {
-                // Во время 3D-паутины мягко держим якорь Гаргантюа на игроке и сдержанный размер,
-                // чтобы она всегда оставалась на своём изначальном месте в правом верхнем углу и не залезала в центр!
                 _p2BlackHoleAnchorWorld = Vector2.Lerp(_p2BlackHoleAnchorWorld, target.Center, 0.08f);
                 _p2BgDriftOffset = Vector2.Lerp(_p2BgDriftOffset, Vector2.Zero, 0.12f);
                 targetBhScale = _p2WebSurgeActive ? 0.86f : 0.90f;
@@ -764,7 +757,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2FallAttackTimer >= Phase2ConstellSurgeTick)
             {
-                // АКТ 3 (9.5..15.5 с): Дуотон-кульминация + штопор (без качки tilt/rotZoom — идеально ровное падение!)
                 float sProg = (_p2FallAttackTimer - Phase2ConstellSurgeTick) / (float)Math.Max(1, Phase2ConstellStopSpawnTicks - Phase2ConstellSurgeTick);
                 targetFallSpeed = MathHelper.Lerp(1.34f, 1.46f, Math.Clamp(sProg, 0f, 1f));
                 targetRollVel = _p2SpaceRollDir * MathHelper.Lerp(0.0054f, 0.0062f, Math.Clamp(sProg, 0f, 1f));
@@ -772,7 +764,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2FallAttackTimer >= Phase2ConstellClockActTick)
             {
-                // АКТ 2 (5.0..9.5 с): Щелчки астрономических часов (медленный дрейф между резкими 38° доворотами!)
                 float kProg = (_p2FallAttackTimer - Phase2ConstellClockActTick) / (float)Math.Max(1, Phase2ConstellSurgeTick - Phase2ConstellClockActTick);
                 targetFallSpeed = MathHelper.Lerp(1.08f, 1.18f, Math.Clamp(kProg, 0f, 1f));
                 targetRollVel = _p2SpaceRollDir * 0.0020f;
@@ -780,7 +771,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2FallAttackTimer >= Phase2ConstellStartTicks)
             {
-                // АКТ 1 (0..5.0 с): Раскрытие витражной розы — плавное вращение + дыхание радиуса!
                 float a1Prog = (_p2FallAttackTimer - Phase2ConstellStartTicks) / (float)Math.Max(1, Phase2ConstellClockActTick - Phase2ConstellStartTicks);
                 targetFallSpeed = MathHelper.Lerp(1.02f, 1.10f, Math.Clamp(a1Prog, 0f, 1f));
                 targetRollVel = _p2SpaceRollDir * MathHelper.Lerp(0.0040f, 0.0048f, Math.Clamp(a1Prog, 0f, 1f));
@@ -792,10 +782,6 @@ public sealed partial class MinaTheWitchBoss
                 targetFallSpeed = MathHelper.Lerp(0.95f, 1.16f, Math.Clamp(lProg, 0f, 1f));
             }
 
-            // ЦВЕТОВАЯ ДРАМАТУРГИЯ ФИНАЛА 3D-ПАУТИНЫ (1470..1826):
-            // 1) Сразу резкий полный КРАСНЫЙ + ЧЁРНЫЙ (1470..1645)
-            // 2) Резкая ИНВЕРСИЯ: красное <-> чёрное (1645..1810)
-            // 3) В конце паутины: мгновенный ЧЁРНЫЙ + БЕЛЫЙ (1810..1826) -> обычный цветокор!
             if (!Main.dedServ)
             {
                 if (_p2FallAttackTimer >= Phase2ConstellSurgeTick && _p2FallAttackTimer < Phase2ConstellInvertTick)
@@ -838,7 +824,6 @@ public sealed partial class MinaTheWitchBoss
         }
         else if (inPhase2 && _p2CorridorAttackActive)
         {
-            // ГИПЕРСКОРОСТНОЕ ПАДЕНИЕ СКВОЗЬ СОТНИ ЛАЗЕРОВ КОРИДОРА!
             float cProg = Math.Clamp(_p2CorridorTimer / (float)Phase2CorridorDurationTicks, 0f, 1f);
             float rampIn = MathHelper.SmoothStep(0f, 1f, Math.Clamp(_p2CorridorTimer / 24f, 0f, 1f));
             float rampOut = _p2CorridorTimer > Phase2CorridorStopSpawnTicks
@@ -853,7 +838,6 @@ public sealed partial class MinaTheWitchBoss
         {
             if (_p2StarfallTimer < Phase2StarfallFlipTick)
             {
-                // 0..5 с: наклон экрана ВЛЕВО + звёзды падают ВЛЕВО-ВНИЗ (красные дамажат, белые на фоне!)
                 float r = MathHelper.SmoothStep(0f, 1f, Math.Clamp(_p2StarfallTimer / 26f, 0f, 1f));
                 targetTilt = -0.195f * r;
                 targetFallSpeed = 0.26f * r;
@@ -863,8 +847,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2StarfallTimer < Phase2StarfallTornadoTick)
             {
-                // 5..10 с («СТИРАЛЬНАЯ МАШИНКА»): экран НЕ останавливается — плавно и всё быстрее
-                // прокручивается на полный оборот (~340°), органично выходя прямо в угол восходящего вихря!
                 float p = (_p2StarfallTimer - Phase2StarfallFlipTick) / (float)(Phase2StarfallTornadoTick - Phase2StarfallFlipTick);
                 float washSpinVel = MathHelper.Lerp(0.0082f, 0.0325f, MathF.Pow(p, 1.25f));
                 _p2TiltAngleCurrent += washSpinVel;
@@ -880,8 +862,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2StarfallTimer < Phase2StarfallTornadoEndTick)
             {
-                // 10..17 с (7.0 с): ВОСХОДЯЩИЙ БЕЛЫЙ ВИХРЬ!
-                // Экран наклоняется так, чтобы белые звёзды улетали ВВЕРХ с лёгким закрутом; Мина — главная опасность!
                 float tProg = (_p2StarfallTimer - Phase2StarfallTornadoTick) / (float)(Phase2StarfallTornadoEndTick - Phase2StarfallTornadoTick);
                 float ramp = MathHelper.SmoothStep(0f, 1f, Math.Clamp((_p2StarfallTimer - Phase2StarfallTornadoTick) / 22f, 0f, 1f));
 
@@ -896,7 +876,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else if (_p2StarfallTimer < Phase2StarfallRainStartTick)
             {
-                // 17..18 с (1.0 с затишья): Мина перестала атаковать, экран плавно выравнивается!
                 float pPause = (_p2StarfallTimer - Phase2StarfallTornadoEndTick) / (float)(Phase2StarfallRainStartTick - Phase2StarfallTornadoEndTick);
                 float env = MathHelper.SmoothStep(1f, 0f, Math.Clamp(pPause * 1.15f, 0f, 1f));
                 targetTilt = -0.34f * env;
@@ -910,7 +889,6 @@ public sealed partial class MinaTheWitchBoss
             }
             else
             {
-                // 18..25.25 с: ХАОТИЧНЫЙ ЗВЁЗДНЫЙ ЛИВЕНЬ СВЕРХУ (огромная глубина белых + много красных!)
                 float rProg = (_p2StarfallTimer - Phase2StarfallRainStartTick) / (float)Math.Max(1, Phase2StarfallTotalTicks - Phase2StarfallRainStartTick);
                 float rainEnv = _p2StarfallTimer < Phase2StarfallRainEndTick
                     ? MathHelper.SmoothStep(0f, 1f, Math.Clamp((_p2StarfallTimer - Phase2StarfallRainStartTick) / 18f, 0f, 1f))
@@ -949,7 +927,6 @@ public sealed partial class MinaTheWitchBoss
         _p2SwirlAngleCurrent = MathHelper.Lerp(_p2SwirlAngleCurrent, targetSwirl, 0.12f);
         _p2TornadoVisual01 = MathHelper.Lerp(_p2TornadoVisual01, targetTornadoVis, 0.12f);
 
-        // Обновляем 2D-скорость и смещение фона (во время 4-тикового щелчка фон тоже на мгновение замирает!)
         if (_p2StarfallSnapFreezeTicks <= 0)
         {
             _p2BgDriftVel = Vector2.Lerp(_p2BgDriftVel, targetBgDriftVel, _p2StarfallAttackActive ? 0.18f : 0.08f);
@@ -960,11 +937,14 @@ public sealed partial class MinaTheWitchBoss
         if (_p2FallSpeed01 < 0.002f && targetFallSpeed <= 0f)
             _p2FallSpeed01 = 0f;
 
-        _p2SpaceRollVelocity = MathHelper.Lerp(_p2SpaceRollVelocity, targetRollVel, _p2WebSurgeActive ? 0.085f : 0.048f);
+        // Плавный ease-in разгон и мягкий реверс направления вращения паутины (без резкого рывка!)
+        bool reversingRoll = _p2SpaceRollVelocity * targetRollVel < 0f;
+        float rollLerpRate = reversingRoll ? 0.028f : (_p2WebSurgeActive ? 0.042f : 0.032f);
+        _p2SpaceRollVelocity = MathHelper.Lerp(_p2SpaceRollVelocity, targetRollVel, rollLerpRate);
         if (MathF.Abs(_p2SpaceRollVelocity) < 0.00005f && MathF.Abs(targetRollVel) <= 0.00001f)
             _p2SpaceRollVelocity = 0f;
 
-        _p2ForwardTwistFactor = MathHelper.Lerp(_p2ForwardTwistFactor, targetForwardTwist, targetForwardTwist > _p2ForwardTwistFactor ? 0.10f : 0.06f);
+        _p2ForwardTwistFactor = MathHelper.Lerp(_p2ForwardTwistFactor, targetForwardTwist, targetForwardTwist > _p2ForwardTwistFactor ? 0.06f : 0.05f);
         if (_p2ForwardTwistFactor < 0.002f && targetForwardTwist <= 0f)
             _p2ForwardTwistFactor = 0f;
 
@@ -984,23 +964,33 @@ public sealed partial class MinaTheWitchBoss
         }
         else
         {
+            // Плавный EASE-IN поворот (начинается с нулевой скорости -> плавно ускоряется -> мягко докручивается!)
             float snapDelta = 0f;
-            if (_p2WebClockFreezeTicks > 0)
+            if (_p2WebSnapDuration > 0 && _p2WebSnapElapsed < _p2WebSnapDuration)
             {
-                _p2WebClockFreezeTicks--;
-            }
-            else if (MathF.Abs(_p2WebSnapAngleRemaining) > 0.001f)
-            {
-                snapDelta = _p2WebSnapAngleRemaining * 0.28f;
-                if (MathF.Abs(snapDelta) < 0.004f) snapDelta = _p2WebSnapAngleRemaining;
+                static float EaseInTurnCurve(float u)
+                {
+                    u = Math.Clamp(u, 0f, 1f);
+                    return u < 0.65f
+                        ? 0.65f * MathF.Pow(u / 0.65f, 2.4f)
+                        : 1f - 0.35f * MathF.Pow((1f - u) / 0.35f, 2.0f);
+                }
+
+                float prevU = _p2WebSnapElapsed / (float)_p2WebSnapDuration;
+                _p2WebSnapElapsed++;
+                float nextU = _p2WebSnapElapsed / (float)_p2WebSnapDuration;
+                snapDelta = _p2WebSnapTotalAngle * (EaseInTurnCurve(nextU) - EaseInTurnCurve(prevU));
                 _p2WebSnapAngleRemaining -= snapDelta;
+                if (_p2WebSnapElapsed >= _p2WebSnapDuration)
+                {
+                    _p2WebSnapDuration = 0;
+                    _p2WebSnapAngleRemaining = 0f;
+                }
             }
 
-            float rollStep = _p2WebClockFreezeTicks > 0 ? 0f : (_p2SpaceRollVelocity + snapDelta);
-            _p2SpaceRollAngle = MathHelper.WrapAngle(_p2SpaceRollAngle + rollStep);
+            _p2SpaceRollAngle = MathHelper.WrapAngle(_p2SpaceRollAngle + _p2SpaceRollVelocity + snapDelta);
         }
 
-        // Дыхание витражной розы строго в Акте 1 (в Акте 2–3 радиус стабильный 1.0 — никаких подёргиваний вперёд-назад!)
         float targetBreath = 1.0f;
         if (IsPhase2ConstellationsActive && _p2FallAttackTimer < Phase2ConstellClockActTick)
         {
@@ -1014,7 +1004,6 @@ public sealed partial class MinaTheWitchBoss
         float zAdvance;
         if (inPhase2 && _p2CorridorAttackActive)
         {
-            // Синхронизируем скорость пролёта 8-слойного пространства ровно со скоростью скоростных белых лазеров!
             float cProg = Math.Clamp(_p2CorridorTimer / (float)Phase2CorridorStopSpawnTicks, 0f, 1f);
             float corrEnv = Math.Clamp(_p2FallSpeed01 / 1.36f, 0f, 1.15f);
             zAdvance = MathHelper.Lerp(CorridorBaseSpeedZ, CorridorBaseSpeedZ * 1.18f, cProg) * corrEnv;
@@ -1040,14 +1029,12 @@ public sealed partial class MinaTheWitchBoss
             if (_p2FallOffsetZ < 0f) _p2FallOffsetZ += EffectDrawing.Phase2AbyssZSpan;
         }
 
-        // Постобработка наклона экрана, «стиральной машинки» и восходящего вихря (ScreenTiltVortex.fxb)
         float wrappedTiltAbs = MathF.Abs(MathHelper.WrapAngle(_p2TiltAngleCurrent));
         float tiltVortexMag = isWashingMachine
             ? 1.0f
             : Math.Max(wrappedTiltAbs / 0.16f, Math.Max(_p2ArcBendCurrent, MathF.Abs(_p2SwirlAngleCurrent) / 0.25f));
         if (inPhase2 && tiltVortexMag > 0.01f && !Main.dedServ && Main.LocalPlayer is { active: true } lpTv)
         {
-            // Точный периодический зум под любой угол 0..360° (на 90°/270° полностью закрывает все 4 угла без растяжек!)
             float absSin = MathF.Abs(MathF.Sin(_p2TiltAngleCurrent));
             float absCos = MathF.Abs(MathF.Cos(_p2TiltAngleCurrent));
             float screenAspect = Math.Clamp(Main.screenWidth / (float)Math.Max(1, Main.screenHeight), 1.0f, 1.92f);
@@ -1077,7 +1064,6 @@ public sealed partial class MinaTheWitchBoss
             ScreenPostProcessSystem.TriggerFisheye(lp.Center, strength: -(0.28f + 0.09f * surgeBoost) * Math.Min(1.25f, fallNorm), radius: 1.00f, decay: 0.16f);
         }
 
-        // Обновление Z-лазеров
         for (int i = _p2LaserCount - 1; i >= 0; i--)
         {
             ref AbyssDepthLaser laser = ref _p2Lasers[i];
@@ -1118,7 +1104,6 @@ public sealed partial class MinaTheWitchBoss
     // =========================================================================
     // ATTACK 2 ENGINE: 5-LAYER 3D STARFALL + FLASH-SNAP + SIDE-VIEW 3D TORNADO
     // =========================================================================
-
     private void SpawnTiltedShootingStar(
         Player target,
         bool tiltLeft,
@@ -1129,9 +1114,6 @@ public sealed partial class MinaTheWitchBoss
         if (_p2ShootingStarCount >= MaxPhase2ShootingStars)
             return;
 
-        // СТРОГОЕ ЦВЕТОВОЕ ПРАВИЛО:
-        // - Звёзды на глубине игрока (z = 1.00, дамажат!) — ИСКЛЮЧИТЕЛЬНО КРАСНЫЕ (ColorKind = 5)!
-        // - Все фоновые и переднеплановые звёзды (не дамажат!) — ИСКЛЮЧИТЕЛЬНО БЕЛЫЕ (ColorKind = 4)!
         bool isDamaging = Main.rand.NextFloat() < 0.34f;
         float startZ;
         if (isDamaging)
@@ -1209,14 +1191,13 @@ public sealed partial class MinaTheWitchBoss
         if (isDamaging)
         {
             baseZ = 1.70f;
-            depthAmp = 0.70f; // Front = 1.00 (исключительно КРАСНЫЕ боевые звёзды, разрежённый прессинг!)
+            depthAmp = 0.70f;
             radiusX = Main.rand.NextFloat(1120f, 1340f);
             angVel = Main.rand.NextFloat(0.0088f, 0.0116f);
             yDrift = Main.rand.NextFloat(-2.4f, -1.0f);
         }
         else
         {
-            // 4 плотных слоя БЕЛЫХ звёзд, улетающих ВВЕРХ с лёгким спиральным закрутом!
             switch (tier % 4)
             {
                 case 0:
@@ -1413,7 +1394,6 @@ public sealed partial class MinaTheWitchBoss
             else
                 _p2TornadoCenter = target.Center;
 
-            // 1. 0..5 с: наклон влево (красные дамажат на z=1.0, белые на фоне!)
             if (_p2StarfallTimer < Phase2StarfallFlipTick - 6)
             {
                 if (_p2StarfallTimer % 2 == 0)
@@ -1421,7 +1401,6 @@ public sealed partial class MinaTheWitchBoss
                 if (_p2StarfallTimer % 5 == 0)
                     SpawnTiltedShootingStar(target, tiltLeft: true);
             }
-            // 2. 5..10 с: «СТИРАЛЬНАЯ МАШИНКА» — звёзды падают и всё сильнее загибаются в круговую траекторию!
             else if (_p2StarfallTimer >= Phase2StarfallFlipTick + 4 && _p2StarfallTimer < Phase2StarfallTornadoTick - 10)
             {
                 float washP = (_p2StarfallTimer - Phase2StarfallFlipTick) / (float)(Phase2StarfallTornadoTick - Phase2StarfallFlipTick);
@@ -1431,7 +1410,6 @@ public sealed partial class MinaTheWitchBoss
                 if (_p2StarfallTimer % 5 == 0)
                     SpawnTiltedShootingStar(target, tiltLeft: false, washingAngleOffset: _p2TiltAngleCurrent, curveVel: curveV);
             }
-            // 3. 10..17 с: ВОСХОДЯЩИЙ БЕЛЫЙ ВИХРЬ (много белых звёзд вверх + редкие красные отвлекающие!)
             else if (_p2StarfallTimer >= Phase2StarfallTornadoTick && _p2StarfallTimer < Phase2StarfallTornadoEndTick - 20)
             {
                 if (_p2StarfallTimer == Phase2StarfallTornadoTick + 1)
@@ -1458,7 +1436,6 @@ public sealed partial class MinaTheWitchBoss
                     }
                 }
             }
-            // 4. 18..24 с (через 1 секунду после остановки Мины!): ХАОТИЧНЫЙ ЗВЁЗДНЫЙ ЛИВЕНЬ СВЕРХУ!
             else if (_p2StarfallTimer >= Phase2StarfallRainStartTick && _p2StarfallTimer < Phase2StarfallRainEndTick)
             {
                 if (_p2ShootingStarCount < MaxPhase2ShootingStars - 14)
@@ -1508,14 +1485,12 @@ public sealed partial class MinaTheWitchBoss
                 }
                 else
                 {
-                    // Перед финальным ливнем звёзды НЕ исчезают на месте — они ускоряются и улетают ВВЕРХ за край экрана!
                     st.IsDamagingStar = false;
                     st.OrbitAngularVel *= 0.94f;
                     st.OrbitAngle = MathHelper.WrapAngle(st.OrbitAngle + st.OrbitAngularVel);
                     st.OrbitYDrift = Math.Max(-46f, st.OrbitYDrift - 1.45f);
                     st.OrbitYOffset += st.OrbitYDrift;
 
-                    // Не даём звёздам растаять по MaxAge, пока они не вылетят выше верхнего края экрана!
                     if (st.MaxAge - st.Age < 36)
                         st.MaxAge = st.Age + 36;
 
@@ -2133,14 +2108,6 @@ public sealed partial class MinaTheWitchBoss
         NPC.netUpdate = true;
     }
 
-    /// <summary>
-    /// Генерирует 3D-срез собора-астролябии с нарастающей сакральной геометрией по 3 актам:
-    ///   - Акт 1 (0..5.0 с): чистые Треугольники и Квадраты/Ромбы (дыхание витражной розы);
-    ///   - Акт 2 (5.0..9.5 с): перекрытые Гексаграммы (Звезда Давида) и Ирис-Астролябия (под щелчки часов);
-    ///   - Акт 3 (9.5..15.5 с): спиральные Лепестки-Ножницы и Двойной Калейдоскоп (под дуотон + штопор).
-    /// Соединяет соседние срезы полным набором продольных 3D-струн (isLongitudinal: true)
-    /// и выпускает золотисто-белые нити-натяжители прямо от Мины-звезды к новым вершинам!
-    /// </summary>
     private void SpawnFullScreen3DWebSlice(Player target, float baseZOverride = -1f)
     {
         if (Main.netMode == NetmodeID.MultiplayerClient)
@@ -2166,8 +2133,11 @@ public sealed partial class MinaTheWitchBoss
         float baseRot = (_p2ConstellCounter * (_p2WebSurgeActive ? 0.44f : 0.36f) + Main.rand.NextFloat(-0.12f, 0.12f)) - _p2SpaceRollAngle;
         float mirror = Main.rand.NextBool() ? 1f : -1f;
 
-        Vector2 velLead = Vector2.Clamp(target.velocity * 24f, new Vector2(-240f), new Vector2(240f));
-        Vector2 anchor = target.Center + velLead + Main.rand.NextVector2Circular(38f, 34f);
+        // В цветной паутине (Акты 1–2) чуть спокойнее упреждение, а в чёрно-красном Акте 3 якорь близко к центру игрока!
+        Vector2 velLead = webAct == 2
+            ? Vector2.Clamp(target.velocity * 10f, new Vector2(-85f), new Vector2(85f))
+            : Vector2.Clamp(target.velocity * 18f, new Vector2(-185f), new Vector2(185f));
+        Vector2 anchor = target.Center + velLead + Main.rand.NextVector2Circular(webAct == 2 ? 18f : 38f, webAct == 2 ? 16f : 34f);
         float z0 = baseZOverride > 0f ? baseZOverride : ConstellBaseSpawnZ;
 
         Vector2 LocalPt(float x, float y) => new Vector2(x * mirror, y).RotatedBy(baseRot);
@@ -2211,7 +2181,7 @@ public sealed partial class MinaTheWitchBoss
         for (int i = 0; i < ringCount; i++)
         {
             float ang = i * (MathHelper.TwoPi / ringCount) + midTwist + Main.rand.NextFloat(-0.07f, 0.07f);
-            float rad = Main.rand.NextFloat(540f, 725f);
+            float rad = Main.rand.NextFloat(595f, 765f);
             float zMidOff = webAct switch
             {
                 1 => ((i & 1) == 0 ? -0.20f : 0.24f),
@@ -2232,13 +2202,11 @@ public sealed partial class MinaTheWitchBoss
             AddConstellEdge(newMid[i], newOuter[i], (i & 1) == 0 ? primaryCol : tertiaryCol);
         }
 
-        // === ВНУТРЕННЯЯ САКРАЛЬНАЯ ГЕОМЕТРИЯ (НАРАСТАНИЕ ОТ АКТА 1 К АКТУ 3!) ===
         if (webAct == 0)
         {
             if (subShape == 0)
             {
-                // Акт 1a: САКРАЛЬНЫЙ ТРЕУГОЛЬНИК
-                const float triR = 315f;
+                const float triR = 395f;
                 Span<short> tri = stackalloc short[3];
                 for (int k = 0; k < 3; k++)
                 {
@@ -2255,8 +2223,7 @@ public sealed partial class MinaTheWitchBoss
             }
             else
             {
-                // Акт 1b: САКРАЛЬНЫЙ КВАДРАТ / ВИТРАЖНЫЙ РОМБ
-                const float sqR = 325f;
+                const float sqR = 405f;
                 Span<short> sq = stackalloc short[4];
                 for (int k = 0; k < 4; k++)
                 {
@@ -2277,8 +2244,7 @@ public sealed partial class MinaTheWitchBoss
         {
             if (subShape == 0)
             {
-                // Акт 2a: ПЕРЕКРЫТАЯ ГЕКСАГРАММА (Звезда Давида — два встречных треугольника!)
-                const float hexR = 355f;
+                const float hexR = 435f;
                 Span<short> tUp = stackalloc short[3];
                 Span<short> tDn = stackalloc short[3];
                 for (int k = 0; k < 3; k++)
@@ -2301,9 +2267,8 @@ public sealed partial class MinaTheWitchBoss
             }
             else
             {
-                // Акт 2b: ИРИС АСТРОЛЯБИИ (4 парных угловых шеврона вокруг центра!)
-                const float irisOuterR = 405f;
-                const float irisInnerR = 235f;
+                const float irisOuterR = 485f;
+                const float irisInnerR = 320f;
                 for (int k = 0; k < 4; k++)
                 {
                     float aBase = k * MathHelper.PiOver2;
@@ -2318,39 +2283,21 @@ public sealed partial class MinaTheWitchBoss
         }
         else
         {
-            if (subShape == 0)
+            // ЧЕРНО-КРАСНАЯ ПАУТИНА (Акт 3): ГАРАНТИРОВАННЫЙ ПРОСТОРНЫЙ КАРМАН В ЦЕНТРЕ (>= 350 px радиуса)!
+            // Ни одна нить и звезда не пересекает центр — все лепестки отведены наружу к кольцу `newMid`, делая финал паутины легче и честнее!
+            const int petals = 4;
+            for (int k = 0; k < petals; k++)
             {
-                // Акт 3a: СПИРАЛЬНЫЕ ЛЕПЕСТКИ-НОЖНИЦЫ (калейдоскоп вокруг чистого кармана!)
-                const int blades = 3;
-                for (int k = 0; k < blades; k++)
-                {
-                    float a0 = k * (MathHelper.TwoPi / blades);
-                    float a1 = a0 + 0.78f;
-                    short pInner = AddConstellStar(anchor, LocalPt(MathF.Cos(a0) * 230f, MathF.Sin(a0) * 230f), z0 + 0.08f, speedZ, tertiaryCol);
-                    short pTip = AddConstellStar(anchor, LocalPt(MathF.Cos(a1) * 440f, MathF.Sin(a1) * 440f), z0 + 0.44f, speedZ, (k & 1) == 0 ? primaryCol : secondaryCol);
-                    AddConstellEdge(pInner, pTip, (k & 1) == 0 ? primaryCol : secondaryCol);
-                    AddConstellEdge(pTip, newMid[(k * 2 + 1) % ringCount], tertiaryCol);
-                    if (tetherTargetCount < tetherTargets.Length) tetherTargets[tetherTargetCount++] = pInner;
-                    if (tetherTargetCount < tetherTargets.Length) tetherTargets[tetherTargetCount++] = pTip;
-                }
-            }
-            else
-            {
-                // Акт 3b: ДВОЙНОЙ КАЛЕЙДОСКОП (смещённая по Z трёхлучевая турбина!)
-                for (int k = 0; k < 3; k++)
-                {
-                    float aA = k * (MathHelper.TwoPi / 3f) + 0.25f;
-                    float aB = aA + 0.92f;
-                    short sA = AddConstellStar(anchor, LocalPt(MathF.Cos(aA) * 260f, MathF.Sin(aA) * 260f), z0 + 0.10f, speedZ, primaryCol);
-                    short sB = AddConstellStar(anchor, LocalPt(MathF.Cos(aB) * 395f, MathF.Sin(aB) * 395f), z0 + 0.48f, speedZ, secondaryCol);
-                    AddConstellEdge(sA, sB, primaryCol);
-                    AddConstellEdge(sB, newMid[(k * 2) % ringCount], secondaryCol);
-                    if (tetherTargetCount < tetherTargets.Length) tetherTargets[tetherTargetCount++] = sA;
-                }
+                float a0 = k * MathHelper.PiOver2 + (subShape == 0 ? 0.18f : 0.56f);
+                float a1 = a0 + 0.34f;
+                short pRim = AddConstellStar(anchor, LocalPt(MathF.Cos(a0) * 355f, MathF.Sin(a0) * 355f), z0 + 0.10f, speedZ, tertiaryCol);
+                short pOuter = AddConstellStar(anchor, LocalPt(MathF.Cos(a1) * 485f, MathF.Sin(a1) * 485f), z0 + 0.36f, speedZ, (k & 1) == 0 ? primaryCol : secondaryCol);
+                AddConstellEdge(pRim, pOuter, (k & 1) == 0 ? primaryCol : secondaryCol);
+                AddConstellEdge(pOuter, newMid[(k * 2) % ringCount], tertiaryCol);
+                if (tetherTargetCount < tetherTargets.Length) tetherTargets[tetherTargetCount++] = pRim;
             }
         }
 
-        // === ПОЛНЫЕ ПРОДОЛЬНЫЕ 3D-СТРУНЫ СОБОРА (isLongitudinal: true -> бегущая волна тока!) ===
         int twistStep = _p2SpaceRollDir >= 0f ? 1 : (ringCount - 1);
 
         if (_p2PrevExtendedCount > 0)
@@ -2386,7 +2333,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // === МИНА-ЗВЕЗДА ФИЗИЧЕСКИ «ПЛЕТЁТ» СРЕЗ: выстреливает золотисто-белые нити-натяжители к вершинам! ===
         int tCap = Math.Min(6, tetherTargetCount);
         for (int i = 0; i < tCap; i++)
             AddMinaWeaveTether(tetherTargets[i], tertiaryCol, maxAge: _p2WebSurgeActive ? 14 : 17, isFlipBurst: false);
@@ -2439,14 +2385,16 @@ public sealed partial class MinaTheWitchBoss
                 TriggerPhase2FinalSixSecondSurge(target);
             }
 
-            // АКТ 2 (5.0..9.5 с): ЩЕЛЧКИ АСТРОНОМИЧЕСКИХ ЧАСОВ каждые ~1.3 с (3-тиковое зависание + резкий доворот на 38°!)
             if (_p2FallAttackTimer >= Phase2ConstellClockActTick &&
                 _p2FallAttackTimer < Phase2ConstellSurgeTick - 12 &&
                 _p2FallAttackTimer >= _p2NextWebClockSnapTick)
             {
-                _p2NextWebClockSnapTick = _p2FallAttackTimer + 78;
-                _p2WebClockFreezeTicks = 3;
-                _p2WebSnapAngleRemaining = _p2SpaceRollDir * 0.66f;
+                _p2NextWebClockSnapTick = _p2FallAttackTimer + 84;
+                _p2WebClockFreezeTicks = 0;
+                _p2WebSnapTotalAngle = _p2SpaceRollDir * 0.56f;
+                _p2WebSnapAngleRemaining = _p2WebSnapTotalAngle;
+                _p2WebSnapElapsed = 0;
+                _p2WebSnapDuration = 30; // 0.50 с плавный ease-in поворот!
                 _p2WebSnapGlint = 1.0f;
                 TriggerMinaStarClockWhip();
 
@@ -2483,13 +2431,14 @@ public sealed partial class MinaTheWitchBoss
                 }
             }
 
-            // АКТ 3 — МОМЕНТ ИНВЕРСИИ (RED+BLACK, 1645):
-            // Мина-звезда проносится по дуге и ФИЗИЧЕСКИ ПЕРЕВОРАЧИВАЕТ направление вращения всей паутины!
             if (_p2FallAttackTimer == Phase2ConstellInvertTick)
             {
                 _p2SpaceRollDir = -_p2SpaceRollDir;
                 _p2WebSnapGlint = 1.0f;
-                _p2WebSnapAngleRemaining = _p2SpaceRollDir * 0.42f;
+                _p2WebSnapTotalAngle = _p2SpaceRollDir * 0.36f;
+                _p2WebSnapAngleRemaining = _p2WebSnapTotalAngle;
+                _p2WebSnapElapsed = 0;
+                _p2WebSnapDuration = 26; // Плавный ease-in разворот!
                 TriggerMinaStarInversionSweep(target);
 
                 for (int i = 0; i < _p2PrevMidCount; i++)
@@ -2518,7 +2467,6 @@ public sealed partial class MinaTheWitchBoss
 
             if (_p2FallAttackTimer >= Phase2FallAttackDurationTicks)
             {
-                // Сразу ПОСЛЕ 3D-паутины: выход из формы звезды и мгновенный запуск Скоростного Лазерного Коридора!
                 _p2FallAttackActive = false;
                 _p2FallAttackTimer = 0;
                 _p2WebSurgeActive = false;
@@ -2594,8 +2542,6 @@ public sealed partial class MinaTheWitchBoss
             }
         }
 
-        // Во время 3D-паутины Мина превращается в летающую звезду (не атакует);
-        // во время падающих звёзд (0..10 с) спокойно парит в медитации (не атакует)!
         if (IsPhase2ChannelingAttack)
         {
             _palmAge = 0;
@@ -2672,7 +2618,6 @@ public sealed partial class MinaTheWitchBoss
 
             if (st.IsCombatTornadoStar && _p2TornadoVisual01 > 0.05f)
             {
-                // Пока боевая звезда заходит справа (-0.65..+1.50 рад), показываем подсказку на её точной высоте пролёта!
                 float a = st.OrbitAngle;
                 if (a >= -0.65f && a <= 1.50f)
                 {

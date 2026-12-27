@@ -28,16 +28,6 @@ public static partial class EffectDrawing
         bool IsLongitudinal
     );
 
-    /// <summary>
-    /// Боевое препятствие Акта 2 (ИСКЛЮЧИТЕЛЬНО светящиеся 3D-созвездия, БЕЗ сплошной заливки!):
-    ///   Kind 0 = HorizontalWall (горизонтальная стена-созвездие)
-    ///   Kind 1 = SideWall (боковая стена-созвездие)
-    ///   Kind 2 = TriCutoutCircle (круговое созвездие с 3 треугольными вырезами для пролёта!)
-    ///   Kind 3 = Ring45Pocket (круговое созвездие с 45°-карманом для пролёта)
-    ///   Kind 4 = GridConstell (сетка-созвездие 3x3 с открытой ячейкой: AuxA = openCol, AuxB = openRow)
-    ///   Kind 5 = MovingPocketWall (стена-созвездие с движущимся карманом: AuxA = pocketOffset, AuxB = pocketHalfSize, AuxInt = 0:Horiz / 1:Vert)
-    ///   Kind 6 = CornerTriangle (диагональный треугольник-созвездие; AuxInt 0=TL, 1=TR, 2=BL, 3=BR — отражённый свободный угол!)
-    /// </summary>
     public readonly record struct Phase3ConstellObstacleSnapshot(
         Vector2 CenterWorld,
         float HalfSizeX,
@@ -55,18 +45,6 @@ public static partial class EffectDrawing
         float RedHighlight01 = 1f
     );
 
-    /// <summary>
-    /// Декоративное космическое тело на флангах Акта 2 (100% НЕ дамажит, летит сбоку с Z-VectorBlur!):
-    ///   Kind 0 = Раскалённая магмовая планета
-    ///   Kind 1 = Ослепительная звезда-гигант
-    ///   Kind 2 = Сатурн (золотистые полосы + широкие 3D-кольца со щелью Кассини!)
-    ///   Kind 3 = Лазурный газовый гигант с ледяными кольцами
-    ///   Kind 4 = Багрово-янтарный газовый гигант (Юпитер)
-    ///   Kind 5 = Пустотная разломная сфера
-    ///   Kind 6 = Релятивистский пульсар (вращающиеся двойные джеты!)
-    ///   Kind 7 = Боковое декоративное созвездие с Z-VectorBlur
-    ///   Kind 8 = Боковой вращающийся глиф с Z-VectorBlur
-    /// </summary>
     public readonly record struct Phase3ScenicBodySnapshot(
         Vector2 CenterWorld,
         float RadiusWorld,
@@ -79,7 +57,7 @@ public static partial class EffectDrawing
     );
 
     public readonly record struct Phase3TransitionRenderState(
-        byte Stage,              // 1 = Whiteout, 2 = Act1 White/InkWeb, 3 = Flicker, 4 = Act2 Black/ConstellBlocks
+        byte Stage, // 1 = Whiteout, 2 = Act1 White/InkWeb, 3 = Flicker, 4 = Act2 Black/ConstellBlocks
         float WhiteoutAlpha,
         float ZOffset,
         float ZSpeed01,
@@ -216,7 +194,6 @@ public static partial class EffectDrawing
             return;
         }
 
-        // АКТ 2 (Фон z > 1.05): красивая космическая туманность из атаки созвездий красной сферы (DrawMinaDeepSky)!
         Vector2 playerPx = Vector2.Transform(state.PlayerWorld - Main.screenPosition, view) + pad;
         float nebulaRadius = MathF.Sqrt(viewportWidth * viewportWidth + viewportHeight * viewportHeight) * 0.72f + 220f;
         Viewport targetVp = new(0, 0, viewportWidth, viewportHeight);
@@ -335,7 +312,6 @@ public static partial class EffectDrawing
             return;
         }
 
-        // АКТ 2 (Передний план z <= 1.05): пролетающие фланговые планеты + боевые созвездия + баллистика Мины + зелёная звёздочка!
         int fgCount = 0;
         int sCap = Math.Min(scenicBodies.Length, 64);
         for (int i = 0; i < sCap && fgCount < Phase3SortScratchCap; i++)
@@ -396,7 +372,6 @@ public static partial class EffectDrawing
         Color inkFine = new(34, 36, 48);
         Color boostEmerald = new(16, 172, 104);
 
-        // Острые тонкие штрихи скорости строго по периферии (без жирных размытых серых полос в центре!)
         const int lineCount = 64;
         for (int i = 0; i < lineCount; i++)
         {
@@ -538,7 +513,6 @@ public static partial class EffectDrawing
                     float lineW = Math.Clamp(baseW * invZ * (1f + 0.45f * planePeak), 1.0f, 18f);
                     float rot = d.ToRotation();
 
-                    // Идеально выровненный ало-пепельный кант (через тот же pixel — 0 сдвига и 0 зазоров на стыках!)
                     if (planePeak > 0.05f || !edge.IsLongitudinal)
                     {
                         Color haloCol = Color.Lerp(inkSlate, dangerCrimson, planePeak * 0.92f);
@@ -602,9 +576,6 @@ public static partial class EffectDrawing
             0f, diamOrig, new Vector2((sz * 0.26f) / diamond.Width, (sz * 0.26f) / diamond.Height), SpriteEffects.None, 0f);
     }
 
-    /// <summary>
-    /// Убегающая Мина в форме красной звезды в ЧЕСТНОМ 3D-пространстве (X, Y, Z) с 3D-шлейфом глубины!
-    /// </summary>
     private static void DrawPhase3FleeingMinaStar(
         SpriteBatch sb,
         Vector2 worldPos,
@@ -633,7 +604,6 @@ public static partial class EffectDrawing
         Color inkBlack = new(10, 4, 14);
         Color vividRed = new(232, 16, 48);
 
-        // 1. Честный 3D-шлейф полёта Мины (каждая точка проецируется со своим реальным Z — сразу читается нырок в глубину!)
         if (trail3D.Length >= 2)
         {
             Vector2 prevSc = sc;
@@ -660,7 +630,6 @@ public static partial class EffectDrawing
                         rot, ribOrig, new Vector2((len + 2f) / ribbon.Width, (w * 0.75f) / ribbon.Height), SpriteEffects.None, 0f);
                 }
 
-                // Перспективные кольца глубины вдоль траектории Мины (подчёркивают движение по оси Z!)
                 if (k == 3 || k == 6 || k == 9)
                 {
                     float rD = Math.Clamp(64f * tInvZ * inv, 10f, 88f);
@@ -672,7 +641,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 2. Сама звезда Мины с выраженным 1/z масштабированием
         float invZ = 1f / safeZ;
         float pulse = 0.88f + 0.12f * MathF.Sin(time * 18f);
         float sz = Math.Clamp(142f * MathF.Pow(invZ, 1.12f), 22f, 210f) * pulse;
@@ -717,7 +685,6 @@ public static partial class EffectDrawing
         Vector2 ribOrig = new(0f, ribbon.Height * 0.5f);
         Vector2 diamOrig = diamond.Size() * 0.5f;
 
-        // Периферийный гиперскоростной поток звёзд (центр остаётся чистым и тёмным для идеальной читаемости созвездий!)
         const int starCount = 92;
         float speedStretch = 0.26f + 0.58f * Math.Clamp(zSpeed01, 0f, 1.6f);
         for (int i = 0; i < starCount; i++)
@@ -726,7 +693,6 @@ public static partial class EffectDrawing
             float z = Math.Max(0.28f, 5.20f - baseZ);
             float zTail = z + speedStretch;
             float ang = Hash01(i * 19.7f + 1.3f) * MathHelper.TwoPi;
-            // Выталкиваем лучи подальше от центра (rad >= 340 px) — убирает «белые спички» по центру экрана!
             float rad = MathHelper.Lerp(340f, 1480f, Hash01(i * 43.1f + 7.4f));
 
             Vector2 off = ang.ToRotationVector2() * rad;
@@ -768,8 +734,6 @@ public static partial class EffectDrawing
                 MathHelper.PiOver2, diamOrig, new Vector2(sz / diamond.Width, (sz * 0.22f) / diamond.Height), SpriteEffects.None, 0f);
         }
     }
-
-    // === ХЕЛПЕРЫ 3D-СОЗВЕЗДИЙ АКТА 2: БЕЛАЯ СЕТКА + ПРОГРЕССИВНАЯ КРАСНАЯ ПОДСВЕТКА 1–2 БЛИЖАЙШИХ ФИГУР ===
 
     private static float VertexDepthZ(float baseZ, float seed, int index, float amp = 0.055f)
     {
@@ -855,7 +819,6 @@ public static partial class EffectDrawing
 
                 if (wg > 0.04f)
                 {
-                    // Широкое неоново-красное свечение разгорается пропорционально wg (0 на дальних фигурах, 100% на ближайшей!)
                     sb.Draw(ribbon, prevSc, null, Emission(primary, Math.Clamp(0.38f * wg * (1f + 0.40f * warnGlow) * aSeg, 0f, 1f)),
                         rot, ribOrig, new Vector2((len + 6f) / ribbon.Width, (coreW * 5.6f) / ribbon.Height), SpriteEffects.None, 0f);
                 }
@@ -878,7 +841,6 @@ public static partial class EffectDrawing
             prevSc = curSc;
         }
 
-        // Бегающие блики-вспышки вдоль линий
         float zMin = Math.Min(safeZA, safeZB);
         if (allowGlint && zMin <= 3.65f)
         {
@@ -1038,7 +1000,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 1. Внутренние звёзды и белые перекрёстные 3D-нити сетки
         float innerAlpha = alpha * 0.78f;
         for (int r = 0; r < rows; r++)
         {
@@ -1069,7 +1030,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 2. Горизонтальные и вертикальные рёбра (красные ТОЛЬКО когда rHot > 0!)
         for (int r = 0; r < gRows; r++)
         {
             bool outerRow = (r == 0 || r == rows);
@@ -1109,7 +1069,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // 3. Звёздные узлы по вершинам
         for (int r = 0; r < gRows; r++)
         {
             for (int c = 0; c < gCols; c++)
@@ -1184,7 +1143,6 @@ public static partial class EffectDrawing
         float spin = time * 2.3f + obs.Seed;
         float innerA = alpha * 0.76f;
 
-        // 1. Внутренняя БЕЛАЯ 3D-сетка треугольника
         DrawConstellSegment3D(sb, m01, z01, m02, z02, canvasCenter, canvasSize, view, pad, 4.4f, whitePrimary, whiteInner, whiteAccent, innerA, warnGlow, obs.Seed + 1f, time, isOutline: false);
         DrawConstellSegment3D(sb, m01, z01, m12, baseZ, canvasCenter, canvasSize, view, pad, 4.4f, whitePrimary, whiteInner, whiteAccent, innerA, warnGlow, obs.Seed + 2f, time, isOutline: false);
         DrawConstellSegment3D(sb, m02, z02, m12, baseZ, canvasCenter, canvasSize, view, pad, 4.4f, whitePrimary, whiteInner, whiteAccent, innerA, warnGlow, obs.Seed + 3f, time, isOutline: false);
@@ -1201,13 +1159,11 @@ public static partial class EffectDrawing
         DrawConstellSegment3D(sb, v0, z0, v1, baseZ, canvasCenter, canvasSize, view, pad, 9.0f, whitePrimary, whiteEdge, whiteAccent, alpha * 0.88f, warnGlow, obs.Seed + 20f, time, isOutline: true);
         DrawConstellSegment3D(sb, v0, z0, v2, baseZ, canvasCenter, canvasSize, view, pad, 9.0f, whitePrimary, whiteEdge, whiteAccent, alpha * 0.88f, warnGlow, obs.Seed + 21f, time, isOutline: true);
 
-        // 2. Главная диагональ-гипотенуза: белая на дальних фигурах -> вспыхивает ЯРКО-КРАСНЫМ у 1–2 ближайших!
         float hypW = MathHelper.Lerp(9.6f, 13.8f, rHot);
         float hypA = MathHelper.Lerp(alpha * 0.90f, alpha, rHot);
         DrawConstellSegment3D(sb, v1, baseZ, m12, baseZ, canvasCenter, canvasSize, view, pad, hypW, winPrimary, winEdge, winAccent, hypA, warnGlow, obs.Seed + 22f, time, isOutline: true, allowGlint: true, windowGlow01: rHot);
         DrawConstellSegment3D(sb, m12, baseZ, v2, baseZ, canvasCenter, canvasSize, view, pad, hypW, winPrimary, winEdge, winAccent, hypA, warnGlow, obs.Seed + 23f, time, isOutline: true, allowGlint: true, windowGlow01: rHot);
 
-        // 3. Звёздные узлы
         DrawConstellNode3D(sb, v0, z0, canvasCenter, canvasSize, view, pad, 26f, whitePrimary, whiteAccent, alpha * 0.88f, warnGlow, spin);
         DrawConstellNode3D(sb, m01, z01, canvasCenter, canvasSize, view, pad, 19f, whitePrimary, whiteAccent, innerA, warnGlow, spin + 0.9f);
         DrawConstellNode3D(sb, m02, z02, canvasCenter, canvasSize, view, pad, 19f, whitePrimary, whiteAccent, innerA, warnGlow, spin + 1.5f);
@@ -1264,7 +1220,7 @@ public static partial class EffectDrawing
 
         switch (obs.Kind)
         {
-            case 0: // Горизонтальная стена-созвездие
+            case 0:
             {
                 float dy = obs.CenterWorld.Y - arenaCenterWorld.Y;
                 int redMask = dy < -25f ? 2 : (dy > 25f ? 1 : (1 | 2));
@@ -1273,7 +1229,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 1: // Боковая стена-созвездие
+            case 1:
             {
                 float dx = obs.CenterWorld.X - arenaCenterWorld.X;
                 int redMask = dx < -25f ? 8 : (dx > 25f ? 4 : (4 | 8));
@@ -1282,7 +1238,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 2: // КРУГОВОЕ СОЗВЕЗДИЕ С 3 ВЫРЕЗАМИ-ТРЕУГОЛЬНИКАМИ ДЛЯ ПРОЛЁТА!
+            case 2:
             {
                 float baseZ = z;
                 float outerR = obs.HalfSizeX;
@@ -1308,7 +1264,6 @@ public static partial class EffectDrawing
 
                 float whiteLobeA = alpha * MathHelper.Lerp(0.62f, 0.90f, warnGlow);
 
-                // 1. Центральный белый треугольник-ступица
                 DrawConstellNode3D(sb, obs.CenterWorld, baseZ, canvasCenter, canvasSize, view, pad, 28f, whitePrimary, whiteAccent, whiteLobeA, warnGlow, spin);
                 for (int m = 0; m < 3; m++)
                 {
@@ -1319,7 +1274,6 @@ public static partial class EffectDrawing
                         4.2f, whitePrimary, whiteInner, whiteAccent, whiteLobeA * 0.78f, warnGlow, obs.Seed + m * 4.3f, time, isOutline: false, allowGlint: false);
                 }
 
-                // 2. Три белых сектора-лепестка между вырезами
                 const int lobeSegs = 4;
                 Span<Vector2> arcOut = stackalloc Vector2[lobeSegs + 1];
                 Span<Vector2> arcMid = stackalloc Vector2[lobeSegs + 1];
@@ -1371,7 +1325,6 @@ public static partial class EffectDrawing
                     }
                 }
 
-                // 3. Три треугольных выреза для пролёта (подсвечиваются красным ТОЛЬКО у 1–2 ближайших фигур!)
                 float cutW = MathHelper.Lerp(9.6f, 14.0f, rHot);
                 float cutA = MathHelper.Lerp(whiteLobeA, alpha, rHot);
                 float apexSz = MathHelper.Lerp(24f, 36f, rHot);
@@ -1393,7 +1346,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 3: // КРУГОВОЕ СОЗВЕЗДИЕ С КАРМАНОМ 45° / КЛАССИЧЕСКАЯ СПИРАЛЬ (красные створки ТОЛЬКО на 1–2 ближайших кольцах!)
+            case 3:
             {
                 float baseZ = z;
                 float outerR = obs.HalfSizeX;
@@ -1461,7 +1414,6 @@ public static partial class EffectDrawing
                             3.8f, whitePrimary, whiteInner, whiteAccent, whiteArcAlpha * 0.66f, warnGlow, obs.Seed + k * 8.1f, time, isOutline: false, allowGlint: false);
                 }
 
-                // Створки 45°-кармана: белые в глубине -> вспыхивают ЯРКО-КРАСНЫМ у 1–2 ближайших слоёв!
                 float doorW = MathHelper.Lerp(9.2f, 14.2f, rHot);
                 DrawConstellSegment3D(sb, inW[0], baseZ, outW[0], baseZ, canvasCenter, canvasSize, view, pad,
                     doorW, winPrimary, winEdge, winAccent, doorA, warnGlow, obs.Seed + 91f, time, isOutline: true, allowGlint: true, windowGlow01: rHot);
@@ -1487,7 +1439,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 4: // СЕТКА-СОЗВЕЗДИЕ 3x3
+            case 4:
             {
                 const int cols = 3;
                 const int rows = 3;
@@ -1531,7 +1483,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 5: // СТЕНА-СОЗВЕЗДИЕ С ДВИЖУЩИМСЯ КАРМАНОМ
+            case 5:
             {
                 bool verticalGlide = obs.AuxInt == 1;
                 float beaconSz = MathHelper.Lerp(24f, 36f, rHot);
@@ -1578,7 +1530,7 @@ public static partial class EffectDrawing
                 break;
             }
 
-            case 6: // Отражаемый угловой треугольник
+            case 6:
                 DrawConstellTriangleMesh(sb, in obs, canvasCenter, canvasSize, view, pad, alpha, warnGlow, time);
                 break;
         }
@@ -1601,7 +1553,7 @@ public static partial class EffectDrawing
     {
         switch (kind)
         {
-            case 0: // Раскалённая магмовая планета
+            case 0:
                 colDark = new Vector4(0.06f, 0.03f, 0.04f, 1f);
                 colMid = new Vector4(1.00f, 0.22f, 0.05f, 1f);
                 colHot = new Vector4(1.00f, 0.88f, 0.36f, 1f);
@@ -1610,7 +1562,7 @@ public static partial class EffectDrawing
                 gapStr = 0f; spinSpd = 0.46f; sphereRadiusInQuad = 0.60f;
                 break;
 
-            case 1: // Ослепительная звезда-гигант
+            case 1:
                 colDark = new Vector4(0.92f, 0.22f, 0.05f, 1f);
                 colMid = new Vector4(1.00f, 0.68f, 0.18f, 1f);
                 colHot = new Vector4(1.00f, 0.97f, 0.84f, 1f);
@@ -1619,7 +1571,7 @@ public static partial class EffectDrawing
                 gapStr = 0f; spinSpd = 0.52f; sphereRadiusInQuad = 0.60f;
                 break;
 
-            case 2: // САТУРН (золотисто-кремовые пояса + широкие 3D-кольца со щелью Кассини!)
+            case 2:
                 colDark = new Vector4(0.32f, 0.22f, 0.12f, 1f);
                 colMid = new Vector4(0.86f, 0.70f, 0.44f, 1f);
                 colHot = new Vector4(1.00f, 0.93f, 0.74f, 1f);
@@ -1628,7 +1580,7 @@ public static partial class EffectDrawing
                 gapStr = 1.0f; spinSpd = 0.32f; sphereRadiusInQuad = 0.39f;
                 break;
 
-            case 3: // Лазурный газовый гигант с ледяными кольцами
+            case 3:
                 colDark = new Vector4(0.07f, 0.10f, 0.30f, 1f);
                 colMid = new Vector4(0.20f, 0.56f, 0.98f, 1f);
                 colHot = new Vector4(0.78f, 0.95f, 1.00f, 1f);
@@ -1637,7 +1589,7 @@ public static partial class EffectDrawing
                 gapStr = 0.45f; spinSpd = 0.36f; sphereRadiusInQuad = 0.39f;
                 break;
 
-            case 4: // Багрово-янтарный газовый гигант (Юпитер)
+            case 4:
                 colDark = new Vector4(0.24f, 0.06f, 0.05f, 1f);
                 colMid = new Vector4(0.84f, 0.32f, 0.14f, 1f);
                 colHot = new Vector4(1.00f, 0.78f, 0.52f, 1f);
@@ -1646,7 +1598,7 @@ public static partial class EffectDrawing
                 gapStr = 0f; spinSpd = 0.38f; sphereRadiusInQuad = 0.60f;
                 break;
 
-            case 5: // Пустотная разломная сфера
+            case 5:
                 colDark = new Vector4(0.05f, 0.02f, 0.10f, 1f);
                 colMid = new Vector4(0.78f, 0.22f, 1.00f, 1f);
                 colHot = new Vector4(1.00f, 0.28f, 0.56f, 1f);
@@ -1655,7 +1607,7 @@ public static partial class EffectDrawing
                 gapStr = 0f; spinSpd = 0.44f; sphereRadiusInQuad = 0.60f;
                 break;
 
-            default: // Kind 6: РЕЛЯТИВИСТСКИЙ ПУЛЬСАР (двойные вращающиеся полярные джеты!)
+            default:
                 colDark = new Vector4(0.08f, 0.28f, 0.65f, 1f);
                 colMid = new Vector4(0.38f, 0.88f, 1.00f, 1f);
                 colHot = new Vector4(1.00f, 1.00f, 1.00f, 1f);
@@ -1679,7 +1631,6 @@ public static partial class EffectDrawing
         if (z <= Phase2NearClipZ || z >= body.SpawnDepthZ + 0.12f)
             return;
 
-        // Плавное длинное проявление из глубины космоса (4.2 единицы Z + квадратичный ease-in — НИКАКОГО спавна «из воздуха»!)
         float rawSpawn = Math.Clamp((body.SpawnDepthZ - z) / 4.2f, 0f, 1f);
         float smoothSpawn = rawSpawn * rawSpawn * (3f - 2f * rawSpawn);
         float spawnFade = smoothSpawn * smoothSpawn;
@@ -1719,7 +1670,6 @@ public static partial class EffectDrawing
         Vector2 diamOrig = diamond.Size() * 0.5f;
         Color atmoRgb = new(cAtmo.X, cAtmo.Y, cAtmo.Z);
 
-        // В самой дальней глубине (z > 6.5) планета рождается как далёкая мерцающая точка-звезда!
         if (rawSpawn < 0.65f)
         {
             float starEnv = MathHelper.SmoothStep(0f, 1f, Math.Clamp(rawSpawn / 0.35f, 0f, 1f)) * (1f - MathHelper.SmoothStep(0.35f, 0.65f, rawSpawn));
@@ -1735,7 +1685,6 @@ public static partial class EffectDrawing
         if (alpha <= 0.015f)
             return;
 
-        // 1. Усиленный плавный Z-VectorBlur шлейф короны позади летящей планеты / Сатурна / пульсара!
         float blurSpanZ = Math.Clamp(body.SpeedZ * 8.4f, 0.44f, 1.05f);
         Vector2 tailFar = ProjectPhase3Point(body.CenterWorld, z + blurSpanZ, canvasCenter, view, pad);
         Vector2 blurSeg = sc - tailFar;
@@ -1765,7 +1714,6 @@ public static partial class EffectDrawing
             sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp,
                 DepthStencilState.None, RasterizerState.CullNone, fx, Matrix.Identity);
 
-            // 5 плотно посаженных Z-VectorBlur эхо-слоёв + чёткая главная планета (гладкий motion blur БЕЗ «двоения»!)
             const int blurSteps = 5;
             for (int echo = blurSteps; echo >= 0; echo--)
             {
@@ -1810,9 +1758,6 @@ public static partial class EffectDrawing
         }
     }
 
-    /// <summary>
-    /// Декоративное обычное созвездие в боковом пролёте (Kind = 7) с усиленным 4-ступенчатым Z-VectorBlur!
-    /// </summary>
     private static void DrawPhase3ScenicFlankConstellation(
         SpriteBatch sb,
         in Phase3ScenicBodySnapshot body,
@@ -1855,7 +1800,6 @@ public static partial class EffectDrawing
         Color col = (((int)body.Seed & 1) == 0) ? new Color(148, 220, 255) : new Color(196, 174, 255);
         float blurSpanZ = Math.Clamp(body.SpeedZ * 8.2f, 0.42f, 0.96f);
 
-        // 4 плотных Z-VectorBlur эха созвездия назад по глубине!
         for (int eb = 4; eb >= 1; eb--)
         {
             float frac = eb / 4f;
@@ -1879,7 +1823,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // Радиальные Z-росчерки от каждой звезды созвездия
         float lineW = Math.Clamp(4.2f * invZ, 1.3f, 11.5f);
         for (int n = 0; n < 4; n++)
         {
@@ -1893,7 +1836,6 @@ public static partial class EffectDrawing
             }
         }
 
-        // Основной чёткий контур и звёздные узлы
         for (int n = 0; n < 3; n++)
         {
             Vector2 d = scPts[n + 1] - scPts[n];
@@ -1918,9 +1860,6 @@ public static partial class EffectDrawing
         }
     }
 
-    /// <summary>
-    /// Декоративный вращающийся глиф в боковом пролёте (Kind = 8) с усиленным 4-ступенчатым Z-VectorBlur!
-    /// </summary>
     private static void DrawPhase3ScenicFlankGlyph(
         SpriteBatch sb,
         in Phase3ScenicBodySnapshot body,
@@ -1952,7 +1891,6 @@ public static partial class EffectDrawing
 
         float blurSpanZ = Math.Clamp(body.SpeedZ * 8.2f, 0.42f, 0.96f);
 
-        // 4 мягких Z-VectorBlur эха глифа назад по глубине!
         for (int eb = 4; eb >= 1; eb--)
         {
             float frac = eb / 4f;
@@ -1972,8 +1910,25 @@ public static partial class EffectDrawing
     }
 
     // =========================================================================
-    // PLAYER FORM: EMERALD-GREEN STAR + SILKY TRAIL + CLEAN PROGRESS BAR
+    // PLAYER FORM: EMERALD-GREEN STAR + SILKY TRAIL + CLEAN PROGRESS BAR + HINTS
     // =========================================================================
+    private static void DrawOutlinedHintText(
+        SpriteBatch sb,
+        DynamicSpriteFont font,
+        string text,
+        Vector2 pos,
+        float scale,
+        Color outline,
+        Color fill)
+    {
+        Vector2 orig = font.MeasureString(text) * 0.5f;
+        sb.DrawString(font, text, pos + new Vector2(-1.6f, 0f), outline, 0f, orig, scale, SpriteEffects.None, 0f);
+        sb.DrawString(font, text, pos + new Vector2(1.6f, 0f), outline, 0f, orig, scale, SpriteEffects.None, 0f);
+        sb.DrawString(font, text, pos + new Vector2(0f, -1.6f), outline, 0f, orig, scale, SpriteEffects.None, 0f);
+        sb.DrawString(font, text, pos + new Vector2(0f, 1.6f), outline, 0f, orig, scale, SpriteEffects.None, 0f);
+        sb.DrawString(font, text, pos, fill, 0f, orig, scale, SpriteEffects.None, 0f);
+    }
+
     private static void DrawPhase3PlayerGreenStar(
         SpriteBatch sb,
         in Phase3TransitionRenderState state,
@@ -2106,7 +2061,6 @@ public static partial class EffectDrawing
                 spin, shockOrig, 22f / shock.Width, SpriteEffects.None, 0f);
             if (boosting)
             {
-                // Импульсные изумрудные кольца +40% форсажа в Акте 2!
                 float bPhase = (time * 4.4f) % 1f;
                 float bRing = MathHelper.Lerp(28f, 84f, bPhase);
                 sb.Draw(shock, headSc, null, Emission(vividEmerald, (1f - bPhase) * 0.92f * op),
@@ -2123,28 +2077,30 @@ public static partial class EffectDrawing
         sb.Draw(pixel, barOrigin, new Rectangle(0, 0, 1, 1), barBg, 0f, Vector2.Zero, new Vector2(barW, 4.5f), SpriteEffects.None, 0f);
         sb.Draw(pixel, barOrigin, new Rectangle(0, 0, 1, 1), barFg, 0f, Vector2.Zero, new Vector2(barW * Math.Clamp(barProgress, 0f, 1f), 4.5f), SpriteEffects.None, 0f);
 
-        // Надпись над зелёной звёздочкой в первые секунды Акта 1 И Акта 2: «SPACEBAR MOVE FASTER»
+        // Подсказки управления вокруг зелёной звёздочки:
+        // - В Акте 1 (первые 3с ознакомления + 1с на старте паутины): СВЕРХУ "WASD", СНИЗУ "SPACEBAR to fall faster"!
+        // - В Акте 2: СВЕРХУ "SPACEBAR MOVE FASTER"!
         if (state.BoostHintAlpha > 0.02f)
         {
             float ha = Math.Clamp(state.BoostHintAlpha * op, 0f, 1f);
             DynamicSpriteFont font = FontAssets.MouseText.Value;
-            const string hintText = "SPACEBAR MOVE FASTER";
-            Vector2 textSize = font.MeasureString(hintText);
-            float textScale = 0.94f + 0.05f * MathF.Sin(time * 9.5f);
-            float bobY = MathF.Sin(time * 7.5f) * 3.5f;
-            Vector2 textPos = headSc + new Vector2(0f, -48f + bobY);
+            float textScale = 0.96f + 0.04f * MathF.Sin(time * 9.5f);
+            float bobY = MathF.Sin(time * 7.5f) * 3.0f;
 
             Color outline = (onWhiteBg ? new Color(6, 20, 14) : new Color(2, 8, 6)) * (0.96f * ha);
             Color fill = onWhiteBg
                 ? (boosting ? new Color(18, 224, 118) : new Color(10, 152, 82)) * ha
                 : (boosting ? new Color(172, 255, 212) : new Color(68, 248, 156)) * ha;
-            Vector2 orig = textSize * 0.5f;
 
-            sb.DrawString(font, hintText, textPos + new Vector2(-1.6f, 0f), outline, 0f, orig, textScale, SpriteEffects.None, 0f);
-            sb.DrawString(font, hintText, textPos + new Vector2(1.6f, 0f), outline, 0f, orig, textScale, SpriteEffects.None, 0f);
-            sb.DrawString(font, hintText, textPos + new Vector2(0f, -1.6f), outline, 0f, orig, textScale, SpriteEffects.None, 0f);
-            sb.DrawString(font, hintText, textPos + new Vector2(0f, 1.6f), outline, 0f, orig, textScale, SpriteEffects.None, 0f);
-            sb.DrawString(font, hintText, textPos, fill, 0f, orig, textScale, SpriteEffects.None, 0f);
+            if (state.Stage == 2)
+            {
+                DrawOutlinedHintText(sb, font, "WASD", headSc + new Vector2(0f, -46f + bobY), textScale * 1.12f, outline, fill);
+                DrawOutlinedHintText(sb, font, "SPACEBAR to fall faster", headSc + new Vector2(0f, 54f - bobY * 0.45f), textScale * 0.92f, outline, fill);
+            }
+            else
+            {
+                DrawOutlinedHintText(sb, font, "SPACEBAR MOVE FASTER", headSc + new Vector2(0f, -48f + bobY), textScale, outline, fill);
+            }
         }
     }
 }

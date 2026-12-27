@@ -310,7 +310,8 @@ public sealed partial class MinaTheWitchBoss
     private const float Phase3VoidCameraZoom = 0.85f;            // Камера отдаляется ровно до 85%
 
     // Атака 1 (2× хаотичные рывки + минимум 3 финта + 10 парирований)
-    private const int Phase3VoidCrossTelegraphTicks = 19;        // 19 тиков = 316.7 мс (+10 мс к реакции, крест в движении!)
+    private const int Phase3VoidCrossTelegraphTicks = 17;        // 17 тиков = ~283 мс (-2 тика, чуть строже окно парирования!)
+    private const int Phase3Attack1IntroDelayTicks = 120;        // 2.00 с задержка в начале Атаки 1 перед первым рывком Мины!
     private const int Phase3VoidCrossLockLastTicks = 3;          // Последние 3 тика (~50 мс) фиксируется точка цели
     private const int Phase3VoidMinFeintsBetweenLunges = 3;      // Минимум 3 обязательных рывка перед повторным ударом!
     private const int Phase3VoidLungeTicks = 4;                  // 4 тика — 2× скорость выпада!
@@ -323,6 +324,7 @@ public sealed partial class MinaTheWitchBoss
 
     // Атака 2 (Белая вспышка / Чистая 60 FPS дуэль: победа строго <= 232 мс, всё что выше — проигрыш!)
     private const int Phase3IaijutsuParryTarget = 4;             // 4 успешных парирования -> 3.0 с стан!
+    private const int Phase3IaijutsuIntroBufferTicks = 150;      // 2.5 с буферного времени при старте Атаки 2 ДО начала отсчёта до белого экрана!
     private const int Phase3IaijutsuStunTicks = 180;             // 3.0 с стан после 4 парирований!
     private const int Phase3IaijutsuReactionWindowMs = 232;      // Ровно <= 232 мс = парирование, >= 233 мс = LATE!
     private const int Phase3IaijutsuFastCommentMs = 205;         // < 205 мс (тик ~200 мс и быстрее) -> Мина комментирует реакцию!
@@ -449,6 +451,8 @@ public sealed partial class MinaTheWitchBoss
     private bool _p3IaijutsuVisualShown;
     private long _p3IaijutsuVisualFlashStamp;
     private int _p3IaijutsuRoundGraceTicks;
+    private int _p3IaijutsuIntroBufferTicks;
+    private int _p3VoidAttack1IntroDelayTicks;
     private bool _p3IaijutsuFakeoutArmed;
     private int _p3IaijutsuFakeoutDelayTicks;
     private float _p3IaijutsuFakeoutFlash;
@@ -615,6 +619,8 @@ public sealed partial class MinaTheWitchBoss
         _p3IaijutsuVisualShown = false;
         _p3IaijutsuVisualFlashStamp = 0;
         _p3IaijutsuRoundGraceTicks = 0;
+        _p3IaijutsuIntroBufferTicks = 0;
+        _p3VoidAttack1IntroDelayTicks = 0;
         _p3IaijutsuFakeoutArmed = false;
         _p3IaijutsuFakeoutDelayTicks = 0;
         _p3IaijutsuFakeoutFlash = 0f;
@@ -814,8 +820,12 @@ public sealed partial class MinaTheWitchBoss
         NPC.dontTakeDamage = true;
         NPC.damage = 0;
         NPC.Center = ClampMinaToPhase3Screen(target.Center + new Vector2(360f, -140f));
+        NPC.velocity = Vector2.Zero;
+        NPC.rotation = 0f;
+        SetAnimState(MinaAnimState.Hover, forceRestart: true);
 
-        RollNextPhase3ChaoticBurst(target);
+        // 2.00 с задержка перед стартом хаотичных рывков, чтобы Мина не срывалась мгновенно!
+        _p3VoidAttack1IntroDelayTicks = Phase3Attack1IntroDelayTicks;
         NPC.netUpdate = true;
     }
 
@@ -833,6 +843,8 @@ public sealed partial class MinaTheWitchBoss
         NPC.damage = 0;
 
         SetupPhase3IaijutsuRound(target);
+        _p3IaijutsuIntroBufferTicks = Phase3IaijutsuIntroBufferTicks;
+        _p3IaijutsuRoundGraceTicks = Phase3IaijutsuIntroBufferTicks + 18;
         NPC.netUpdate = true;
     }
 
@@ -922,6 +934,21 @@ public sealed partial class MinaTheWitchBoss
     {
         NPC.dontTakeDamage = true;
         NPC.damage = 0;
+
+        if (_p3VoidAttack1IntroDelayTicks > 0)
+        {
+            _p3VoidAttack1IntroDelayTicks--;
+            Vector2 hoverGoal = ClampMinaToPhase3Screen(target.Center + new Vector2(340f, -150f + MathF.Sin(Main.GlobalTimeWrappedHourly * 3.4f) * 18f));
+            Vector2 delta = hoverGoal - NPC.Center;
+            if (delta.Length() > 14f)
+                delta = Vector2.Normalize(delta) * 14f;
+            NPC.velocity = Vector2.Lerp(NPC.velocity, delta, 0.14f);
+            NPC.Center = ClampMinaToPhase3Screen(NPC.Center + NPC.velocity);
+            NPC.rotation = MathHelper.Lerp(NPC.rotation, 0f, 0.22f);
+            NPC.spriteDirection = target.Center.X >= NPC.Center.X ? 1 : -1;
+            SetAnimState(MinaAnimState.Hover);
+            return;
+        }
 
         if (_p3VoidAction == Phase3VoidAction.None)
             RollNextPhase3ChaoticBurst(target);
@@ -1499,6 +1526,14 @@ public sealed partial class MinaTheWitchBoss
                 NPC.spriteDirection = _p3IaijutsuPlayerAnchor.X >= NPC.Center.X ? 1 : -1;
                 SetAnimState(MinaAnimState.Hover);
 
+                // Стартовый буфер 2.5 с перед началом отсчёта до белого экрана (без фальстартов!)
+                if (_p3IaijutsuIntroBufferTicks > 0)
+                {
+                    _p3IaijutsuIntroBufferTicks--;
+                    _p3IaijutsuStageTick = 0;
+                    break;
+                }
+
                 if (_p3IaijutsuFakeoutArmed)
                 {
                     if (_p3IaijutsuStageTick >= _p3IaijutsuFakeoutDelayTicks)
@@ -1972,10 +2007,16 @@ public sealed partial class MinaTheWitchBoss
             return true;
         }
 
+        // Во время 2-секундной стартовой задержки Атаки 1 дэш свободный (без наказания за фальстарт!)
+        if (_p3VoidAttack1IntroDelayTicks > 0)
+            return true;
+
         // АТАКА 1 (Хаотичные 2×-рывки + наказание за ложный дэш + счётчик 10 парирований):
+        // Уменьшено раннее окно на 2 тика: дэш ДО появления звезды на Мине (_p3VoidActionTick < 2) уже считается фальстартом!
         bool validAttackWindow =
-            _p3VoidAction is Phase3VoidAction.MovingCrossTelegraph or Phase3VoidAction.HyperLungeStrike
-            || (_p3VoidAction == Phase3VoidAction.LungeSlideThrough && _p3VoidActionTick <= 2);
+            (_p3VoidAction == Phase3VoidAction.MovingCrossTelegraph && _p3VoidActionTick >= 2)
+            || _p3VoidAction == Phase3VoidAction.HyperLungeStrike
+            || (_p3VoidAction == Phase3VoidAction.LungeSlideThrough && _p3VoidActionTick <= 1);
 
         if (validAttackWindow)
         {
